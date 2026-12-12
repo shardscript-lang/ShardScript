@@ -47,10 +47,11 @@ namespace
 #endif
 }
 
-SharedLibrary::SharedLibrary(const std::filesystem::path& path)
+SharedLibrary::SharedLibrary(const std::filesystem::path& path, bool deferedLoad)
 {
 	m_path = path;
-	load();
+	if (!deferedLoad)
+		load();
 }
 
 SharedLibrary::SharedLibrary(LibraryHandle handle)
@@ -92,7 +93,7 @@ void SharedLibrary::load()
 	unload();
 
 #if defined(_WIN32)
-	m_handle = static_cast<LibraryHandle>(::LoadLibraryW(m_path.c_str()));
+	m_handle = static_cast<LibraryHandle>(::LoadLibraryW(m_path.wstring().c_str()));
 	if (m_handle == nullptr)
 		throw std::runtime_error(build_load_error(m_path, get_last_error_message()).c_str());
 
@@ -114,7 +115,7 @@ bool SharedLibrary::try_load()
 	unload();
 
 #if defined(_WIN32)
-	m_handle = static_cast<LibraryHandle>(::LoadLibraryW(m_path.c_str()));
+	m_handle = static_cast<LibraryHandle>(::LoadLibraryW(m_path.wstring().c_str()));
 	if (m_handle == nullptr)
 		return false;
 

@@ -40,9 +40,9 @@ namespace shard
 		friend bool operator==(std::nullptr_t, const ObjectInstance& value) noexcept { return value.is_null(); }
 		friend bool operator!=(std::nullptr_t, const ObjectInstance& value) noexcept { return !value.is_null(); }
 
-		const TypeShape* get_shape() const { return m_shape; }
-		std::byte* get_memory() const { return m_memory; }
-		GarbageCollector* get_collector() const { return m_collector; }
+		SHARD_FORCE_INLINE GarbageCollector* get_collector() const { return m_collector; }
+		SHARD_FORCE_INLINE const TypeShape* get_shape() const { return m_shape; }
+		SHARD_FORCE_INLINE std::byte* get_memory() const { return m_memory; }
 
 		// The type behind a reference instance: the slot may be declared wider than the
 		// value, and the header is the authority (a scalar has none).

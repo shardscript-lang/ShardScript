@@ -76,10 +76,14 @@ namespace
 
 		state.set_return_integer(state.get_argument(0).get_field(currentField).as_integer());
 	}
-}
 
-namespace
-{
+	bool is_reference_value(const ObjectInstance& value)
+	{
+		return value != nullptr
+			&& value.get_shape() != nullptr
+			&& value.get_shape()->is_reference();
+	};
+
 	// the collector retains a doomed instance and hands it over after the sweep
 	void run_finalizer(void* context, std::byte* payload)
 	{
@@ -1140,6 +1144,7 @@ namespace
 
 		std::byte* pointer = nullptr;
 		std::memcpy(&pointer, address, sizeof(std::byte*));
+
 		if (pointer == nullptr)
 		{
 			ObjectInstance cell = collector.allocate_instance(shape);
@@ -1179,43 +1184,43 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		case OpCode::LOADCONST_BOOLEAN:
 		{
-			bool value = decoder.absorb_boolean();
-			frame->push_entry(m_primitiveShapes.boolean, false, &value, sizeof(bool));
+			shard_bool_t value = decoder.absorb_boolean();
+			frame->push_entry(m_primitiveShapes.boolean, false, &value, sizeof(shard_bool_t));
 			break;
 		}
 
 		case OpCode::LOADCONST_INTEGER8:
 		{
-			std::int64_t value = decoder.absorb_uint8();
-			frame->push_entry(m_primitiveShapes.integer, false, &value, sizeof(std::int64_t));
+			shard_byte_t value = decoder.absorb_byte();
+			frame->push_entry(m_primitiveShapes.integer, false, &value, sizeof(shard_byte_t));
 			break;
 		}
 
 		case OpCode::LOADCONST_INTEGER64:
 		{
-			std::int64_t value = decoder.absorb_int64();
-			frame->push_entry(m_primitiveShapes.integer, false, &value, sizeof(std::int64_t));
+			shard_int_t value = decoder.absorb_int64();
+			frame->push_entry(m_primitiveShapes.integer, false, &value, sizeof(shard_int_t));
 			break;
 		}
 
 		case OpCode::LOADCONST_NATIVE_INTEGER:
 		{
-			std::intptr_t value = decoder.absorb_int_ptr();
-			frame->push_entry(m_primitiveShapes.nint, false, &value, sizeof(std::intptr_t));
+			shard_nint_t value = decoder.absorb_int_ptr();
+			frame->push_entry(m_primitiveShapes.nint, false, &value, sizeof(shard_nint_t));
 			break;
 		}
 
 		case OpCode::LOADCONST_RATIONAL64:
 		{
-			double value = decoder.absorb_float64();
-			frame->push_entry(m_primitiveShapes.floatReal, false, &value, sizeof(double));
+			shard_float_t value = decoder.absorb_float64();
+			frame->push_entry(m_primitiveShapes.floatReal, false, &value, sizeof(shard_float_t));
 			break;
 		}
 
 		case OpCode::LOADCONST_CHAR:
 		{
-			wchar_t value = decoder.absorb_char16();
-			frame->push_entry(m_primitiveShapes.character, false, &value, sizeof(wchar_t));
+			shard_char_t value = decoder.absorb_char16();
+			frame->push_entry(m_primitiveShapes.character, false, &value, sizeof(shard_char_t));
 			break;
 		}
 
@@ -1419,6 +1424,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 			ScalarResult result;
 			PrimitiveStatus status = PrimitiveMath::binary_math(opcode, m_primitiveShapes, left, right, result);
+			
 			if (status == PrimitiveStatus::DivideByZero)
 			{
 				raise_runtime_exception(L"DivideByZeroException");
@@ -1487,15 +1493,14 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 			if (opcode == OpCode::COMPARE_EQUAL || opcode == OpCode::COMPARE_NOTEQUAL)
 			{
 				bool stringValues = left.get_shape() == m_primitiveShapes.string && right.get_shape() == m_primitiveShapes.string;
-				bool referenceValues = !stringValues && ((left.get_shape() != nullptr && left.get_shape()->is_reference())
-					|| (right.get_shape() != nullptr && right.get_shape()->is_reference()));
+				bool referenceValues = !stringValues && (is_reference_value(left) || is_reference_value(right));
+
 				if (left == nullptr || right == nullptr || referenceValues)
 				{
-					bool equal = left == nullptr || right == nullptr
-						? (left == nullptr) == (right == nullptr)
-						: left.get_memory() == right.get_memory();
+					bool equal = left.get_memory() == right.get_memory();
 					if (opcode == OpCode::COMPARE_NOTEQUAL)
 						equal = !equal;
+					
 					frame->push_entry(m_primitiveShapes.boolean, false, &equal, sizeof(bool));
 					break;
 				}
@@ -1899,9 +1904,11 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 			if (destination != nullptr)
 				m_collector.pin(destination);
+
 			const TypeShape* destinationShape = destination != nullptr ? destination.get_shape() : nullptr;
 			const std::size_t destinationBytes = destinationShape != nullptr ? destinationShape->get_size() : 0;
 			ObjectInstance result = invoke(method, span, destination.get_memory(), destinationBytes, layout);
+
 			if (destination != nullptr)
 				m_collector.unpin(1);
 
@@ -1909,6 +1916,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 				frame->set_return_result(result);
 			else
 				frame->set_local(slot, result);
+
 			break;
 		}
 

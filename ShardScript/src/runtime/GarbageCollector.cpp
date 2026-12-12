@@ -290,6 +290,7 @@ ObjectInstance GarbageCollector::allocate_block(const TypeShape* shape, std::siz
 
 	++m_stats.liveObjects;
 	m_stats.liveBytes += totalBytes;
+
 	++m_schedule.allocationsSinceReconcile;
 	m_schedule.bytesSinceReconcile += totalBytes;
 

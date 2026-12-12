@@ -37,6 +37,13 @@ using namespace shard::interpreter;
 
 namespace
 {
+	void enable_utf8_output()
+	{
+#if defined(_WIN32)
+		SetConsoleOutputCP(CP_UTF8);
+#endif
+	}
+
 	void enable_console_colors()
 	{
 #if defined(_WIN32)
@@ -139,6 +146,7 @@ namespace
 int main(int argc, char* argv[])
 {
 	setlocale(LC_ALL, "");
+	enable_utf8_output();
 	enable_console_colors();
 
 	char** argvInterpreter = argv;

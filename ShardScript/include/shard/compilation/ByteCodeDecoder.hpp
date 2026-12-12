@@ -81,11 +81,12 @@ namespace shard
 
 		SHARD_FORCE_INLINE OpCode absorb_opcode() { return absorb_value<OpCode>(); }
 
-		SHARD_FORCE_INLINE bool absorb_boolean() { return absorb_value<bool>(); }
-		SHARD_FORCE_INLINE std::int64_t absorb_int64() { return absorb_value<std::int64_t>(); }
-		SHARD_FORCE_INLINE std::intptr_t absorb_int_ptr() { return absorb_value<std::intptr_t>(); }
-		SHARD_FORCE_INLINE double absorb_float64() { return absorb_value<double>(); }
-		SHARD_FORCE_INLINE wchar_t absorb_char16() { return absorb_value<wchar_t>(); }
+		SHARD_FORCE_INLINE shard_bool_t absorb_boolean() { return absorb_value<shard_bool_t>(); }
+		SHARD_FORCE_INLINE shard_byte_t absorb_byte() { return absorb_value<shard_byte_t>(); }
+		SHARD_FORCE_INLINE shard_int_t absorb_int64() { return absorb_value<shard_int_t>(); }
+		SHARD_FORCE_INLINE shard_nint_t absorb_int_ptr() { return absorb_value<shard_nint_t>(); }
+		SHARD_FORCE_INLINE shard_float_t absorb_float64() { return absorb_value<shard_float_t>(); }
+		SHARD_FORCE_INLINE shard_char_t absorb_char16() { return absorb_value<shard_char_t>(); }
 		SHARD_FORCE_INLINE std::size_t absorb_string() { return absorb_value<std::size_t>(); }
 
 		SHARD_FORCE_INLINE std::uint8_t absorb_uint8() { return absorb_value<std::uint8_t>(); }

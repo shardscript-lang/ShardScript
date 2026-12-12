@@ -34,14 +34,14 @@ namespace shard
 // Microsoft / MinGW
 #if defined(_MSC_VER) || defined(__MINGW32__) || defined(__MINGW64__) || defined(__WIN32)
 	#define SHARDLIB_EXPORT __declspec(dllexport)
-	#define SHARDLIB_GETMETADATA extern "C" __declspec(dllexport) void SHARDLIB_GETMETADATA_FUNCNAME(shard::ShardLibMetadata& lib)
-	#define SHARDLIB_ENTRYPOINT extern "C" __declspec(dllexport) void SHARDLIB_ENTRYPOINT_FUNCNAME(shard::CompilationContext& context)
+	#define SHARDLIB_GETMETADATA(metadata) extern "C" __declspec(dllexport) void SHARDLIB_GETMETADATA_FUNCNAME(shard::ShardLibMetadata& metadata)
+	#define SHARDLIB_ENTRYPOINT(context) extern "C" __declspec(dllexport) void SHARDLIB_ENTRYPOINT_FUNCNAME(shard::CompilationContext& context)
 
 //  GCC / Clang
 #elif defined(__GNUC__)
 	#define SHARDLIB_EXPORT __attribute__((visibility("default")))
-	#define SHARDLIB_GETMETADATA extern "C" __attribute__((visibility("default"))) void SHARDLIB_GETMETADATA_FUNCNAME(shard::ShardLibMetadata& lib)
-	#define SHARDLIB_ENTRYPOINT extern "C" __attribute__((visibility("default"))) void SHARDLIB_ENTRYPOINT_FUNCNAME(shard::CompilationContext& context)
+	#define SHARDLIB_GETMETADATA(metadata) extern "C" __attribute__((visibility("default"))) void SHARDLIB_GETMETADATA_FUNCNAME(shard::ShardLibMetadata& metadata)
+	#define SHARDLIB_ENTRYPOINT(context) extern "C" __attribute__((visibility("default"))) void SHARDLIB_ENTRYPOINT_FUNCNAME(shard::CompilationContext& context)
 
 #else
 	#error Unknown vendor, please define SHARDLIB_EXPORT, SHARDLIB_GETMETADATA, and SHARDLIB_ENTRYPOINT for your compiler.

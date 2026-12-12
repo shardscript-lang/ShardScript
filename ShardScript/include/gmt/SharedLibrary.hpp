@@ -14,7 +14,7 @@ namespace gmt
 	public:
 		~SharedLibrary();
 		
-		explicit SharedLibrary(const std::filesystem::path& path);
+		explicit SharedLibrary(const std::filesystem::path& path, bool deferedLoad = false);
 		explicit SharedLibrary(LibraryHandle handle);
 
 		SharedLibrary(const SharedLibrary&) = delete;
@@ -23,11 +23,11 @@ namespace gmt
 		SharedLibrary(SharedLibrary&& other) noexcept;
 		SharedLibrary& operator=(SharedLibrary&& other) noexcept;
 
-		void load();
 		void unload();
+		void load();
+		bool try_load();
 
 		bool is_loaded() const;
-		bool try_load();
 
 		LibraryHandle get_handle() const;
 		const std::filesystem::path& get_path() const;
