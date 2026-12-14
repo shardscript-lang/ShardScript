@@ -70,6 +70,8 @@ void FrameLayout::build_slot_plans() const
 	const std::size_t localCount = static_cast<std::size_t>(m_argumentCount) + static_cast<std::size_t>(m_variableCount);
 	m_slotPlans.assign(localCount, FrameSlotPlan{});
 	m_slotPlansComplete = true;
+	m_plannedLocalsBytes = 0;
+	m_hasReturnSlot = false;
 
 	for (std::size_t i = 0; i < localCount; ++i)
 	{
@@ -89,7 +91,7 @@ void FrameLayout::build_slot_plans() const
 			StructSymbol* type = i < m_argumentTypes.size()
 				? m_argumentTypes[i]
 				: nullptr;
-			
+
 			// a missing receiver type is open by convention: the value carries its shape
 			isOpen = type == nullptr || type->get_kind() == SyntaxKind::TypeParameter;
 			isNullable = type != nullptr && type->get_kind() == SyntaxKind::NullableType;
@@ -119,31 +121,40 @@ void FrameLayout::build_slot_plans() const
 
 		if (shape != nullptr)
 		{
-			bool ownsData = !shape->is_reference();
-			if (!isArgument)
+			if (!isArgument && !isNullable && verdict == PlacementVerdict::ReturnSlot)
 			{
-				ownsData = verdict == PlacementVerdict::Stack
-					&& (!shape->is_reference() || shape->get_size() > 0);
+				flags = flags | ReturnSlotFlag;
+				m_hasReturnSlot = true;
 			}
+			else
+			{
+				bool ownsData = !shape->is_reference();
+				if (!isArgument)
+				{
+					ownsData = verdict == PlacementVerdict::Stack
+						&& (!shape->is_reference() || shape->get_size() > 0);
+				}
 
-			if (ownsData)
-			{
-				const std::size_t slotBytes = slot_data_bytes(shape);
-				if (slotBytes > 0xFFFFFFFF)
+				if (ownsData)
 				{
-					// the plan packs byte counts into 32 bits; a slot this large
-					// goes through the size_t path instead
-					m_slotPlansComplete = false;
+					const std::size_t slotBytes = slot_data_bytes(shape);
+					if (slotBytes > 0xFFFFFFFF)
+					{
+						// the plan packs byte counts into 32 bits; a slot this large
+						// goes through the size_t path instead
+						m_slotPlansComplete = false;
+					}
+					else
+					{
+						flags = flags | FrameSlotFlag::OwnsData;
+						plan.dataBytes = static_cast<std::uint32_t>(slotBytes);
+						m_plannedLocalsBytes += slotBytes;
+					}
 				}
-				else
+				else if (!isArgument && !shape->is_reference() && !isNullable)
 				{
-					flags = flags | FrameSlotFlag::OwnsData;
-					plan.dataBytes = static_cast<std::uint32_t>(slotBytes);
+					flags = flags | FrameSlotFlag::HeapCell;
 				}
-			}
-			else if (!isArgument && !shape->is_reference() && !isNullable)
-			{
-				flags = flags | FrameSlotFlag::HeapCell;
 			}
 		}
 		else if (!isOpen)
@@ -181,11 +192,15 @@ std::size_t FrameLayout::planned_locals_bytes() const
 	if (!m_slotPlansReady)
 		build_slot_plans();
 
-	std::size_t bytes = 0;
-	for (const FrameSlotPlan& plan : m_slotPlans)
-		bytes += plan.dataBytes;
+	return m_plannedLocalsBytes;
+}
 
-	return bytes;
+bool FrameLayout::has_return_slot() const
+{
+	if (!m_slotPlansReady)
+		build_slot_plans();
+
+	return m_hasReturnSlot;
 }
 
 void FrameLayout::reset_arguments()

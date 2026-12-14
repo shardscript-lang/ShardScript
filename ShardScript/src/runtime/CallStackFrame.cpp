@@ -225,7 +225,13 @@ CallStackFrame* CallStackFrame::create(MethodSymbol* method, const FrameLayout* 
 	std::size_t evalStride = EntryHeaderSize + gmt::align_up((std::max)(evalSlotPayload, sizeof(void*)), sizeof(void*));
 	std::size_t evalCapacity = 64;
 	if (layout != nullptr && layout->is_complete())
-		evalCapacity = (std::max)(static_cast<std::size_t>(layout->get_max_eval_depth()), static_cast<std::size_t>(8));
+	{
+		const std::size_t depth = static_cast<std::size_t>(layout->get_max_eval_depth());
+		if (depth == 0 && (method == nullptr || method->get_calling_convention() != CallingConvention::Managed))
+			evalCapacity = 0;
+		else
+			evalCapacity = (std::max)(depth, static_cast<std::size_t>(8));
+	}
 
 	const std::size_t objectBytes = gmt::align_up(sizeof(CallStackFrame), sizeof(void*));
 	const std::size_t metadataBytes = static_cast<std::size_t>(localCount) * sizeof(CallStackFrame::LocalSlot);
@@ -278,84 +284,164 @@ CallStackFrame* CallStackFrame::create(MethodSymbol* method, const FrameLayout* 
 	}
 
 	std::size_t cursor = 0;
-	for (std::size_t i = 0; i < localCount; ++i)
+	if (planned)
 	{
-		LocalSlot& local = frame->m_localSlots[i];
-		local.shape = local_shape(i);
-		local.dataAddress = nullptr;
-		StructSymbol* type = local_type(i);
-		local.isNullable = type != nullptr && type->get_kind() == SyntaxKind::NullableType;
-
-		// a returned value is built where the caller reads it: the frame's return slot,
-		// which already carries the declared shape's header
-		if (i >= argumentCount && local.shape != nullptr && !local.isNullable
-			&& frame->m_layout != nullptr
-			&& frame->m_layout->get_variable_slots()[i - argumentCount].verdict == PlacementVerdict::ReturnSlot)
+		for (std::size_t i = 0; i < localCount; ++i)
 		{
-			if (frame->m_returnEntry != nullptr)
+			const FrameSlotPlan& plan = plans[i];
+			LocalSlot& local = frame->m_localSlots[i];
+			local.shape = plan.shape;
+			local.dataAddress = nullptr;
+			local.isNullable = has_flag(plan.flags, FrameSlotFlag::Nullable);
+			local.isOpen = has_flag(plan.flags, FrameSlotFlag::Open);
+
+			if (has_flag(plan.flags, FrameLayout::ReturnSlotFlag))
 			{
-				local.dataAddress = frame->m_returnEntry;
-				frame->m_variableSlots[i] = local.dataAddress;
+				if (frame->m_returnEntry != nullptr)
+				{
+					local.dataAddress = frame->m_returnEntry;
+					frame->m_variableSlots[i] = local.dataAddress;
+					continue;
+				}
+
+				if (collector != nullptr && local.shape != nullptr)
+				{
+					ObjectInstance cell = collector->allocate_instance(local.shape);
+					collector->pin(cell);
+					++initializationPins;
+					frame->m_variableSlots[i] = cell.get_memory();
+				}
+
 				continue;
 			}
 
-			// no return storage to borrow (a zero-size or void return): the value
-			// travels as a heap object instead of landing in a recycled frame
-			if (collector != nullptr)
+			if (has_flag(plan.flags, FrameSlotFlag::OwnsData))
 			{
+				std::byte* slotBlock = frame->m_localsRegion + cursor;
+				const std::size_t blockBytes = plan.dataBytes;
+				write_frame_object_header(slotBlock, local.shape);
+
+				local.dataAddress = slotBlock + OBJECT_HEADER_BYTES;
+				cursor += blockBytes;
+
+				if (!local.isNullable)
+					frame->m_variableSlots[i] = local.dataAddress;
+
+				if (local.shape->is_reference() && !local.shape->is_native_layout())
+				{
+					std::size_t fieldCursor = OBJECT_HEADER_BYTES + gmt::align_up(local.shape->get_size(), sizeof(void*));
+					for (std::size_t j = 0; j < local.shape->get_slot_count(); ++j)
+					{
+						const TypeShape::SlotInfo& field = local.shape->get_slot(static_cast<std::uint32_t>(j));
+						if (field.fieldShape == nullptr || field.fieldShape->is_reference() || field.isNullable)
+							continue;
+
+						std::byte* cell = slotBlock + fieldCursor;
+						write_frame_object_header(cell, field.fieldShape);
+						fieldCursor += OBJECT_HEADER_BYTES + gmt::align_up(field.fieldShape->get_size(), sizeof(void*));
+
+						std::byte* cellPayload = cell + OBJECT_HEADER_BYTES;
+						std::memcpy(local.dataAddress + field.offset, &cellPayload, sizeof(std::byte*));
+					}
+				}
+
+				continue;
+			}
+
+			if (has_flag(plan.flags, FrameSlotFlag::HeapCell))
+			{
+				if (collector == nullptr)
+					throw std::runtime_error("a heap local requires a garbage collector");
+
 				ObjectInstance cell = collector->allocate_instance(local.shape);
 				collector->pin(cell);
 				++initializationPins;
 				frame->m_variableSlots[i] = cell.get_memory();
 			}
-
-			continue;
 		}
-
-		if (owns_local_data(i, local.shape))
+	}
+	else
+	{
+		for (std::size_t i = 0; i < localCount; ++i)
 		{
-			// in-place storage: the object keeps its own header, so a reference to
-			// it identifies itself as frame storage wherever it travels
-			std::byte* block = frame->m_localsRegion + cursor;
-			const std::size_t blockBytes = data_bytes(local.shape);
-			write_frame_object_header(block, local.shape);
+			LocalSlot& local = frame->m_localSlots[i];
+			local.shape = local_shape(i);
+			local.dataAddress = nullptr;
+			StructSymbol* type = local_type(i);
+			local.isNullable = type != nullptr && type->get_kind() == SyntaxKind::NullableType;
+			local.isOpen = type == nullptr || type->get_kind() == SyntaxKind::TypeParameter;
 
-			local.dataAddress = block + OBJECT_HEADER_BYTES;
-			cursor += blockBytes;
-
-			if (!local.isNullable)
-				frame->m_variableSlots[i] = local.dataAddress;
-
-			if (local.shape->is_reference() && !local.shape->is_native_layout())
+			// a returned value is built where the caller reads it: the frame's return slot,
+			// which already carries the declared shape's header
+			if (i >= argumentCount && local.shape != nullptr && !local.isNullable
+				&& frame->m_layout != nullptr
+				&& frame->m_layout->get_variable_slots()[i - argumentCount].verdict == PlacementVerdict::ReturnSlot)
 			{
-				std::size_t fieldCursor = OBJECT_HEADER_BYTES + gmt::align_up(local.shape->get_size(), sizeof(void*));
-				for (std::size_t j = 0; j < local.shape->get_slot_count(); ++j)
+				if (frame->m_returnEntry != nullptr)
 				{
-					const TypeShape::SlotInfo& field = local.shape->get_slot(static_cast<std::uint32_t>(j));
-					if (field.fieldShape == nullptr || field.fieldShape->is_reference() || field.isNullable)
-						continue;
-
-					std::byte* cell = frame->m_localsRegion + cursor - blockBytes + fieldCursor;
-					write_frame_object_header(cell, field.fieldShape);
-					fieldCursor += OBJECT_HEADER_BYTES + gmt::align_up(field.fieldShape->get_size(), sizeof(void*));
-
-					std::byte* cellPayload = cell + OBJECT_HEADER_BYTES;
-					std::memcpy(local.dataAddress + field.offset, &cellPayload, sizeof(std::byte*));
+					local.dataAddress = frame->m_returnEntry;
+					frame->m_variableSlots[i] = local.dataAddress;
+					continue;
 				}
+
+				// no return storage to borrow (a zero-size or void return): the value
+				// travels as a heap object instead of landing in a recycled frame
+				if (collector != nullptr)
+				{
+					ObjectInstance cell = collector->allocate_instance(local.shape);
+					collector->pin(cell);
+					++initializationPins;
+					frame->m_variableSlots[i] = cell.get_memory();
+				}
+
+				continue;
 			}
 
-			continue;
-		}
+			if (owns_local_data(i, local.shape))
+			{
+				// in-place storage: the object keeps its own header, so a reference to
+				// it identifies itself as frame storage wherever it travels
+				std::byte* slotBlock = frame->m_localsRegion + cursor;
+				const std::size_t blockBytes = data_bytes(local.shape);
+				write_frame_object_header(slotBlock, local.shape);
 
-		if (i >= argumentCount && local.shape != nullptr && !local.shape->is_reference() && !local.isNullable)
-		{
-			if (collector == nullptr)
-				throw std::runtime_error("a heap local requires a garbage collector");
+				local.dataAddress = slotBlock + OBJECT_HEADER_BYTES;
+				cursor += blockBytes;
 
-			ObjectInstance cell = collector->allocate_instance(local.shape);
-			collector->pin(cell);
-			++initializationPins;
-			frame->m_variableSlots[i] = cell.get_memory();
+				if (!local.isNullable)
+					frame->m_variableSlots[i] = local.dataAddress;
+
+				if (local.shape->is_reference() && !local.shape->is_native_layout())
+				{
+					std::size_t fieldCursor = OBJECT_HEADER_BYTES + gmt::align_up(local.shape->get_size(), sizeof(void*));
+					for (std::size_t j = 0; j < local.shape->get_slot_count(); ++j)
+					{
+						const TypeShape::SlotInfo& field = local.shape->get_slot(static_cast<std::uint32_t>(j));
+						if (field.fieldShape == nullptr || field.fieldShape->is_reference() || field.isNullable)
+							continue;
+
+						std::byte* cell = slotBlock + fieldCursor;
+						write_frame_object_header(cell, field.fieldShape);
+						fieldCursor += OBJECT_HEADER_BYTES + gmt::align_up(field.fieldShape->get_size(), sizeof(void*));
+
+						std::byte* cellPayload = cell + OBJECT_HEADER_BYTES;
+						std::memcpy(local.dataAddress + field.offset, &cellPayload, sizeof(std::byte*));
+					}
+				}
+
+				continue;
+			}
+
+			if (i >= argumentCount && local.shape != nullptr && !local.shape->is_reference() && !local.isNullable)
+			{
+				if (collector == nullptr)
+					throw std::runtime_error("a heap local requires a garbage collector");
+
+				ObjectInstance cell = collector->allocate_instance(local.shape);
+				collector->pin(cell);
+				++initializationPins;
+				frame->m_variableSlots[i] = cell.get_memory();
+			}
 		}
 	}
 

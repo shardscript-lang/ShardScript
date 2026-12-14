@@ -773,7 +773,11 @@ ObjectInstance VirtualMachine::invoke_managed(MethodSymbol* method, std::span<co
 	std::size_t returnBytes = destinationBytes;
 	bool ownsEntry = false;
 
-	if (payloadBytes > 0 && (returnEntry == nullptr || returnBytes < payloadBytes))
+	const bool isValueReturn = returnShape != nullptr && !returnShape->is_reference();
+	const bool needsReturnBuffer = isValueReturn || layout == nullptr || layout->has_return_slot();
+	const bool missingStorage = returnEntry == nullptr || returnBytes < payloadBytes;
+
+	if (payloadBytes > 0 && needsReturnBuffer && missingStorage)
 	{
 		ObjectInstance storage = m_collector.allocate_instance(returnShape);
 		m_collector.pin(storage);
@@ -1871,7 +1875,11 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 			}
 
 			bool hasResult = method->get_is_async() || !is_void_method(method);
-			ObjectInstance destination = hasResult ? frame->ensure_local_storage(returnSlot) : ObjectInstance::null();
+			const bool isManagedTarget = target->get_calling_convention() == CallingConvention::Managed;
+			const bool calleeNeedsBuffer = isManagedTarget && (layout == nullptr || layout->has_return_slot());
+			ObjectInstance destination = hasResult
+				? frame->get_inline_or_value_storage(returnSlot, calleeNeedsBuffer)
+				: ObjectInstance::null();
 			if (destination != nullptr)
 				m_collector.pin(destination);
 

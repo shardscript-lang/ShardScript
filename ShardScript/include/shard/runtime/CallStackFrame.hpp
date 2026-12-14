@@ -173,13 +173,29 @@ namespace shard
 		bool m_runnable = false;
 		bool m_hasAsyncChildren = false;
 
-		SHARD_FORCE_INLINE bool has_async_children() const { return m_hasAsyncChildren; }
-
 		// ---- ctors -------------------------------------------------------------
 
 		CallStackFrame() = default;
 
 		// ---- methods -----------------------------------------------------------
+
+		SHARD_FORCE_INLINE bool has_async_children() const { return m_hasAsyncChildren; }
+
+		SHARD_FORCE_INLINE ObjectInstance get_inline_or_value_storage(std::uint16_t slot, bool calleeNeedsBuffer)
+		{
+			LocalSlot& local = m_localSlots[slot];
+			if (local.dataAddress != nullptr)
+			{
+				header_of(local.dataAddress)->clear_finalized();
+				return ObjectInstance(local.shape, local.dataAddress, m_collector);
+			}
+
+			const bool isValueSlot = local.shape != nullptr && !local.shape->is_reference();
+			if (calleeNeedsBuffer || isValueSlot)
+				return ensure_local_storage(slot);
+
+			return ObjectInstance::null();
+		}
 
 		SHARD_FORCE_INLINE FrameEntryView entry_view(std::byte* entry) const
 		{

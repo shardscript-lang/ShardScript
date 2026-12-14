@@ -67,6 +67,8 @@ namespace shard
 	/// </summary>
 	class SHARD_API FrameLayout
 	{
+		static constexpr FrameSlotFlag ReturnSlotFlag = static_cast<FrameSlotFlag>(1u << 4);
+
 		// ---- fields ------------------------------------------------------------
 
 		gmt::vector<FrameSlotRecipe> m_variableSlots;
@@ -80,26 +82,29 @@ namespace shard
 		gmt::vector<const TypeShape*> m_variableShapes;
 
 		/// <summary>
-		/// The return shape, resolved lazily on the first call, which keeps generic instantiations
-		/// correct even when they share the open method's declaration layout.
-		/// </summary>
-		mutable const TypeShape* m_returnShape = nullptr;
-		mutable bool m_returnShapeResolved = false;
-
-		std::uint16_t m_argumentCount = 0; // eval-stack arguments, including the implicit 'this'
-		std::uint16_t m_variableCount = 0; // locals and compiler-generated temporaries
-		std::uint32_t m_maxEvalDepth = 0;
-		std::size_t m_evalSlotPayload = 0;
-		std::size_t m_localsBytes = 0;
-		bool m_isComplete = false;
-
-		/// <summary>
 		/// Filled by build_slot_plans once the layout stops changing, so the runtime never resolves
 		/// a slot through the shape cache again.
 		/// </summary>
 		mutable gmt::vector<FrameSlotPlan> m_slotPlans;
+
+		/// <summary>
+		/// The return shape, resolved lazily on the first call, which keeps generic instantiations
+		/// correct even when they share the open method's declaration layout.
+		/// </summary>
+		mutable const TypeShape* m_returnShape = nullptr;
+		std::size_t m_evalSlotPayload = 0;
+		std::size_t m_localsBytes = 0;
+		mutable std::size_t m_plannedLocalsBytes = 0;
+
+		std::uint32_t m_maxEvalDepth = 0;
+		std::uint16_t m_argumentCount = 0; // eval-stack arguments, including the implicit 'this'
+		std::uint16_t m_variableCount = 0; // locals and compiler-generated temporaries
+
+		mutable bool m_returnShapeResolved = false;
+		bool m_isComplete = false;
 		mutable bool m_slotPlansReady = false;
 		mutable bool m_slotPlansComplete = true;
+		mutable bool m_hasReturnSlot = false;
 
 		// ---- methods -----------------------------------------------------------
 
@@ -110,8 +115,10 @@ namespace shard
 		std::span<const FrameSlotPlan> ensure_slot_plans() const;
 		bool slot_plans_complete() const;
 		std::size_t planned_locals_bytes() const;
+		bool has_return_slot() const;
 
 		friend class CallStackFrame;
+		friend class VirtualMachine;
 
 	public:
 		// ---- fields ------------------------------------------------------------
