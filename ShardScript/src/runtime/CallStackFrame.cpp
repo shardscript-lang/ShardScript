@@ -247,14 +247,13 @@ CallStackFrame* CallStackFrame::create(MethodSymbol* method, const FrameLayout* 
 			evalCapacity = (std::max)(depth, static_cast<std::size_t>(8));
 	}
 
-	const std::size_t objectBytes = gmt::align_up(sizeof(CallStackFrame), sizeof(void*));
+	const std::size_t objectBytes = gmt::align_up(sizeof(CallStackFrame), alignof(CallStackFrame::LocalSlot));
 	const std::size_t metadataBytes = static_cast<std::size_t>(localCount) * sizeof(CallStackFrame::LocalSlot);
-	const std::size_t slotBytes = static_cast<std::size_t>(localCount) * sizeof(void*);
-	const std::size_t totalBytes = objectBytes + metadataBytes + slotBytes + localsBytes + evalStride * evalCapacity;
+	const std::size_t totalBytes = objectBytes + metadataBytes + localsBytes + evalStride * evalCapacity;
 
 	std::byte* block = pool != nullptr
 		? pool->acquire(totalBytes)
-		: static_cast<std::byte*>(gmt::mem_alloc(totalBytes));
+		: static_cast<std::byte*>(gmt::mem_alloc_aligned(totalBytes, 64));
 
 	CallStackFrame* frame = new (block) CallStackFrame();
 	frame->m_blockBytes = totalBytes;
@@ -269,13 +268,11 @@ CallStackFrame* CallStackFrame::create(MethodSymbol* method, const FrameLayout* 
 	frame->m_returnSlot = ObjectInstance(returnShape, nullptr, collector);
 
 	frame->m_localSlots = reinterpret_cast<LocalSlot*>(block + objectBytes);
-	frame->m_variableSlots = reinterpret_cast<std::byte**>(reinterpret_cast<std::byte*>(frame->m_localSlots) + metadataBytes);
-	frame->m_localsRegion = reinterpret_cast<std::byte*>(frame->m_variableSlots) + slotBytes;
+	frame->m_localsRegion = reinterpret_cast<std::byte*>(frame->m_localSlots) + metadataBytes;
 	frame->m_evalRegion = frame->m_localsRegion + localsBytes;
 	frame->m_evalStride = evalStride;
 	frame->m_evalCapacity = static_cast<std::uint32_t>(evalCapacity);
 
-	std::memset(frame->m_variableSlots, 0, slotBytes);
 	if (localsBytes > 0)
 		std::memset(frame->m_localsRegion, 0, localsBytes);
 
@@ -306,24 +303,28 @@ CallStackFrame* CallStackFrame::create(MethodSymbol* method, const FrameLayout* 
 			LocalSlot& local = frame->m_localSlots[i];
 			local.shape = plan.shape;
 			local.dataAddress = nullptr;
-			local.isNullable = has_flag(plan.flags, FrameSlotFlag::Nullable);
-			local.isOpen = has_flag(plan.flags, FrameSlotFlag::Open);
+			local.value = nullptr;
+
+			const bool isNullable = has_flag(plan.flags, FrameSlotFlag::Nullable);
+			const bool isOpen = has_flag(plan.flags, FrameSlotFlag::Open);
+			local.flags = static_cast<std::uint8_t>((isNullable ? LocalSlot::FlagNullable : 0u) | (isOpen ? LocalSlot::FlagOpen : 0u));
+			local.update_shape_cache();
 
 			if (has_flag(plan.flags, FrameLayout::ReturnSlotFlag))
 			{
 				if (frame->m_returnEntry != nullptr)
 				{
 					local.dataAddress = frame->m_returnEntry;
-					frame->m_variableSlots[i] = local.dataAddress;
+					local.value = local.dataAddress;
 					continue;
 				}
 
-				if (collector != nullptr && local.shape != nullptr)
+				if ((collector != nullptr) && (local.shape != nullptr))
 				{
 					ObjectInstance cell = collector->allocate_instance(local.shape);
 					collector->pin(cell);
 					++initializationPins;
-					frame->m_variableSlots[i] = cell.get_memory();
+					local.value = cell.get_memory();
 				}
 
 				continue;
@@ -338,15 +339,15 @@ CallStackFrame* CallStackFrame::create(MethodSymbol* method, const FrameLayout* 
 				local.dataAddress = slotBlock + OBJECT_HEADER_BYTES;
 				cursor += blockBytes;
 
-				if (!local.isNullable)
-					frame->m_variableSlots[i] = local.dataAddress;
+				if (!isNullable)
+					local.value = local.dataAddress;
 
 				if (local.shape->is_reference() && local.shape->has_inline_scalar_cells())
 				{
 					std::size_t fieldCursor = OBJECT_HEADER_BYTES + gmt::align_up(local.shape->get_size(), sizeof(void*));
 					for (const TypeShape::SlotInfo& field : local.shape->slots_span())
 					{
-						if (field.fieldShape == nullptr || field.isReference || field.isNullable)
+						if ((field.fieldShape == nullptr) || field.isReference || field.isNullable)
 							continue;
 
 						std::byte* cell = slotBlock + fieldCursor;
@@ -369,7 +370,7 @@ CallStackFrame* CallStackFrame::create(MethodSymbol* method, const FrameLayout* 
 				ObjectInstance cell = collector->allocate_instance(local.shape);
 				collector->pin(cell);
 				++initializationPins;
-				frame->m_variableSlots[i] = cell.get_memory();
+				local.value = cell.get_memory();
 			}
 		}
 	}
@@ -380,20 +381,24 @@ CallStackFrame* CallStackFrame::create(MethodSymbol* method, const FrameLayout* 
 			LocalSlot& local = frame->m_localSlots[i];
 			local.shape = local_shape(i);
 			local.dataAddress = nullptr;
+			local.value = nullptr;
+
 			StructSymbol* type = local_type(i);
-			local.isNullable = type != nullptr && type->get_kind() == SyntaxKind::NullableType;
-			local.isOpen = type == nullptr || type->get_kind() == SyntaxKind::TypeParameter;
+			const bool isNullable = (type != nullptr) && (type->get_kind() == SyntaxKind::NullableType);
+			const bool isOpen = (type == nullptr) || (type->get_kind() == SyntaxKind::TypeParameter);
+			local.flags = static_cast<std::uint8_t>((isNullable ? LocalSlot::FlagNullable : 0u) | (isOpen ? LocalSlot::FlagOpen : 0u));
+			local.update_shape_cache();
 
 			// a returned value is built where the caller reads it: the frame's return slot,
 			// which already carries the declared shape's header
-			if (i >= argumentCount && local.shape != nullptr && !local.isNullable
-				&& frame->m_layout != nullptr
-				&& frame->m_layout->get_variable_slots()[i - argumentCount].verdict == PlacementVerdict::ReturnSlot)
+			if ((i >= argumentCount) && (local.shape != nullptr) && !isNullable
+				&& (frame->m_layout != nullptr)
+				&& (frame->m_layout->get_variable_slots()[i - argumentCount].verdict == PlacementVerdict::ReturnSlot))
 			{
 				if (frame->m_returnEntry != nullptr)
 				{
 					local.dataAddress = frame->m_returnEntry;
-					frame->m_variableSlots[i] = local.dataAddress;
+					local.value = local.dataAddress;
 					continue;
 				}
 
@@ -404,7 +409,7 @@ CallStackFrame* CallStackFrame::create(MethodSymbol* method, const FrameLayout* 
 					ObjectInstance cell = collector->allocate_instance(local.shape);
 					collector->pin(cell);
 					++initializationPins;
-					frame->m_variableSlots[i] = cell.get_memory();
+					local.value = cell.get_memory();
 				}
 
 				continue;
@@ -421,15 +426,15 @@ CallStackFrame* CallStackFrame::create(MethodSymbol* method, const FrameLayout* 
 				local.dataAddress = slotBlock + OBJECT_HEADER_BYTES;
 				cursor += blockBytes;
 
-				if (!local.isNullable)
-					frame->m_variableSlots[i] = local.dataAddress;
+				if (!isNullable)
+					local.value = local.dataAddress;
 
 				if (local.shape->is_reference() && local.shape->has_inline_scalar_cells())
 				{
 					std::size_t fieldCursor = OBJECT_HEADER_BYTES + gmt::align_up(local.shape->get_size(), sizeof(void*));
 					for (const TypeShape::SlotInfo& field : local.shape->slots_span())
 					{
-						if (field.fieldShape == nullptr || field.isReference || field.isNullable)
+						if ((field.fieldShape == nullptr) || field.isReference || field.isNullable)
 							continue;
 
 						std::byte* cell = slotBlock + fieldCursor;
@@ -444,7 +449,7 @@ CallStackFrame* CallStackFrame::create(MethodSymbol* method, const FrameLayout* 
 				continue;
 			}
 
-			if (i >= argumentCount && local.shape != nullptr && !local.shape->is_reference() && !local.isNullable)
+			if ((i >= argumentCount) && (local.shape != nullptr) && !local.shape->is_reference() && !isNullable)
 			{
 				if (collector == nullptr)
 					throw std::runtime_error("a heap local requires a garbage collector");
@@ -452,7 +457,7 @@ CallStackFrame* CallStackFrame::create(MethodSymbol* method, const FrameLayout* 
 				ObjectInstance cell = collector->allocate_instance(local.shape);
 				collector->pin(cell);
 				++initializationPins;
-				frame->m_variableSlots[i] = cell.get_memory();
+				local.value = cell.get_memory();
 			}
 		}
 	}
@@ -496,17 +501,17 @@ ObjectInstance CallStackFrame::ensure_local_storage(std::uint16_t slot)
 		return ObjectInstance(local.shape, local.dataAddress, m_collector);
 	}
 
-	if (m_variableSlots[slot] != nullptr)
+	if (local.value != nullptr)
 	{
-		header_of(m_variableSlots[slot])->clear_finalized();
+		header_of(local.value)->clear_finalized();
 		return get_local(slot);
 	}
 
-	if (m_collector == nullptr || local.shape == nullptr)
+	if ((m_collector == nullptr) || (local.shape == nullptr))
 		return ObjectInstance::null();
 
 	ObjectInstance instance = m_collector->allocate_instance(local.shape);
-	m_variableSlots[slot] = instance.get_memory();
+	local.value = instance.get_memory();
 	return instance;
 }
 
@@ -515,13 +520,13 @@ FrameEntryView CallStackFrame::get_local_view(std::uint16_t slot) const
 	FrameEntryView view{};
 	view.shape = m_localSlots[slot].shape;
 	view.isReferenceStorage = true;
-	view.payloadAddress = reinterpret_cast<std::byte*>(m_variableSlots + slot);
+	view.payloadAddress = reinterpret_cast<std::byte*>(&m_localSlots[slot].value);
 	return view;
 }
 
 std::byte* CallStackFrame::get_local_entry(std::uint16_t slot) const
 {
-	return reinterpret_cast<std::byte*>(m_variableSlots + slot);
+	return reinterpret_cast<std::byte*>(&m_localSlots[slot].value);
 }
 
 FrameEntryView CallStackFrame::get_return_view() const

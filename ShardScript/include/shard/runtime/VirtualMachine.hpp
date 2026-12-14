@@ -47,26 +47,31 @@ namespace shard
 
 		// ---- fields ------------------------------------------------------------
 
+		// ---- hot dispatch state ------------------------------------------------
+
 		VirtualProgramImage& m_program;
 		SemanticModel& m_model;
 		PragmaticModel& m_pragmatic;
-
-		GarbageCollector m_collector;
-		PrimitiveShapes m_primitiveShapes;
-
-		bool m_hasUnhandledException = false;
-		ObjectInstance m_unhandledException;
-		ObjectInstance* m_exceptionCapture = nullptr;
-
 		CallStackFrame* m_currentFrame = nullptr;
-		FrameBlockPool m_framePool;
+		PrimitiveShapes m_primitiveShapes;
 		gmt::vector<ObjectInstance> m_stringLiteralCache;
+
+		// ---- runtime pools and collector ---------------------------------------
+
+		FrameBlockPool m_framePool;
+		GarbageCollector m_collector;
+
+		// ---- cold async, exception and interactive state -----------------------
 
 		/// <summary>
 		/// The async task table, runnable queue and libuv loop. Declared after the collector so it
 		/// is torn down before the collector disappears.
 		/// </summary>
 		gmt::unique_ptr<AsyncRuntime> m_async;
+
+		ObjectInstance* m_exceptionCapture = nullptr;
+		ObjectInstance m_unhandledException;
+		bool m_hasUnhandledException = false;
 
 		/// <summary>
 		/// The line the prompt is running, and its locals carried from one line to the next.

@@ -108,70 +108,77 @@ namespace shard
 		// ---- types -------------------------------------------------------------
 
 		/// <summary>
-		/// One local or argument slot, and the storage behind it.
+		/// One local or argument slot, its backing storage, current value pointer, and cached scalar size.
 		/// </summary>
-		struct LocalSlot
+		struct alignas(32) LocalSlot
 		{
+			static constexpr std::uint8_t FlagNullable = 1u << 0;
+			static constexpr std::uint8_t FlagOpen = 1u << 1;
+			static constexpr std::uint8_t FlagInlineValue = 1u << 2;
+
 			const TypeShape* shape = nullptr;
 			std::byte* dataAddress = nullptr;
-			bool isNullable = false;
-			bool isOpen = false; // names a type parameter: the stored value owns the shape
+			std::byte* value = nullptr;
+			std::uint32_t valueSize = 0;
+			std::uint8_t flags = 0;
+
+			SHARD_FORCE_INLINE void update_shape_cache()
+			{
+				if ((shape != nullptr) && !shape->is_reference())
+				{
+					valueSize = static_cast<std::uint32_t>(shape->get_size());
+					flags = static_cast<std::uint8_t>(flags | FlagInlineValue);
+				}
+				else
+				{
+					valueSize = 0;
+					flags = static_cast<std::uint8_t>(flags & ~FlagInlineValue);
+				}
+			}
 		};
+
+		static_assert(sizeof(LocalSlot) == 32);
 
 		// ---- fields ------------------------------------------------------------
 
-		// ---- links -------------------------------------------------------------
-
-		MethodSymbol* m_method = nullptr;
-		CallStackFrame* m_previous = nullptr;
-		GarbageCollector* m_collector = nullptr;
-
-		CallStackFrame* m_activePrevious = nullptr;
-		CallStackFrame* m_activeNext = nullptr;
-
-		// ---- eval stack --------------------------------------------------------
+		// ---- hot cache line 0 (64 bytes) ---------------------------------------
 
 		std::byte* m_evalRegion = nullptr;
 		std::size_t m_evalStride = 0;
-		std::uint32_t m_evalCapacity = 0;
-		std::uint32_t m_evalDepth = 0;
-
-		// ---- locals ------------------------------------------------------------
-
 		LocalSlot* m_localSlots = nullptr;
-		std::byte** m_variableSlots = nullptr;
+		GarbageCollector* m_collector = nullptr;
+		MethodSymbol* m_method = nullptr;
+		CallStackFrame* m_previous = nullptr;
+		std::uint32_t m_evalDepth = 0;
+		std::uint32_t m_evalCapacity = 0;
 		std::uint16_t m_localCount = 0;
 		std::uint16_t m_argumentCount = 0;
-		std::uint16_t m_variableCount = 0;
-		std::byte* m_localsRegion = nullptr;
-
-		// ---- return ------------------------------------------------------------
-
-		const TypeShape* m_returnShape = nullptr;
-		std::byte* m_returnEntry = nullptr;
-		ObjectInstance m_returnSlot;
-
-		// ---- code --------------------------------------------------------------
-
-		const FrameLayout* m_layout = nullptr;
-		std::size_t m_blockBytes = 0;
-		std::size_t m_instructionPointer = 0;
 		InterruptionReason m_interruption = InterruptionReason::None;
 
-		// ---- unwinding ---------------------------------------------------------
+		// ---- warm lifecycle and frame links ------------------------------------
 
+		CallStackFrame* m_activePrevious = nullptr;
+		CallStackFrame* m_activeNext = nullptr;
+		std::byte* m_localsRegion = nullptr;
+		const TypeShape* m_returnShape = nullptr;
+		std::byte* m_returnEntry = nullptr;
+		const FrameLayout* m_layout = nullptr;
+		std::size_t m_blockBytes = 0;
+		std::uint16_t m_variableCount = 0;
+		bool m_hasAsyncChildren = false;
+		bool m_suspendedAtReturn = false;
+		bool m_runnable = false;
+
+		// ---- cold return, unwinding and async state ----------------------------
+
+		ObjectInstance m_returnSlot;
+		std::size_t m_instructionPointer = 0;
+		std::byte* m_asyncState = nullptr;
+		std::byte* m_awaitedState = nullptr;
+		std::uint32_t m_pendingChildren = 0;
 		ObjectInstance m_currentException;
 		gmt::vector<std::size_t> m_deferStack;
 		gmt::vector<ExceptionHandlerRecord> m_exceptionHandlers;
-
-		// ---- async -------------------------------------------------------------
-
-		std::uint32_t m_pendingChildren = 0;
-		std::byte* m_asyncState = nullptr;
-		std::byte* m_awaitedState = nullptr;
-		bool m_suspendedAtReturn = false;
-		bool m_runnable = false;
-		bool m_hasAsyncChildren = false;
 
 		// ---- ctors -------------------------------------------------------------
 
@@ -217,18 +224,18 @@ namespace shard
 		{
 			if ((m_evalDepth > 0) && (slot < m_localCount)) [[likely]]
 			{
-				const LocalSlot& local = m_localSlots[slot];
+				LocalSlot& local = m_localSlots[slot];
 				std::byte* const topEntry = entry_at(m_evalDepth - 1);
 				const auto* const topHeader = reinterpret_cast<const ObjectHeader*>(topEntry);
 
-				const bool inlineValue = (local.dataAddress != nullptr) && !local.isOpen
-					&& (local.shape != nullptr) && !local.shape->is_reference();
-
-				if (inlineValue && (topHeader->control == ObjectHeader::STACK_PINNED) && (topHeader->shape == local.shape)) [[likely]]
+				const bool inlineNonOpen = (local.flags & (LocalSlot::FlagInlineValue | LocalSlot::FlagOpen)) == LocalSlot::FlagInlineValue;
+				if ((local.dataAddress != nullptr) && inlineNonOpen
+					&& (topHeader->control == ObjectHeader::STACK_PINNED)
+					&& (topHeader->shape == local.shape)) [[likely]]
 				{
 					--m_evalDepth;
-					m_variableSlots[slot] = local.dataAddress;
-					copy_scalar_payload(local.dataAddress, topEntry + EntryHeaderSize, local.shape->get_size());
+					local.value = local.dataAddress;
+					copy_scalar_payload(local.dataAddress, topEntry + EntryHeaderSize, local.valueSize);
 					return;
 				}
 			}
@@ -416,7 +423,8 @@ namespace shard
 
 		SHARD_FORCE_INLINE ObjectInstance get_local(std::uint16_t slot) const
 		{
-			return ObjectInstance(m_localSlots[slot].shape, m_variableSlots[slot], m_collector);
+			const LocalSlot& local = m_localSlots[slot];
+			return ObjectInstance(local.shape, local.value, m_collector);
 		}
 
 		SHARD_FORCE_INLINE void set_local(std::uint16_t slot, ObjectInstance value)
@@ -425,30 +433,33 @@ namespace shard
 				throw_slot_out_of_range();
 
 			LocalSlot& local = m_localSlots[slot];
-			if ((value.get_shape() != nullptr) && ((local.shape == nullptr) || local.isOpen)) [[unlikely]]
-				local.shape = value.get_shape();
-
-			if ((local.shape == nullptr) || local.shape->is_reference())
+			if ((value.get_shape() != nullptr) && ((local.shape == nullptr) || ((local.flags & LocalSlot::FlagOpen) != 0))) [[unlikely]]
 			{
-				m_variableSlots[slot] = value.get_memory();
+				local.shape = value.get_shape();
+				local.update_shape_cache();
+			}
+
+			if ((local.flags & LocalSlot::FlagInlineValue) == 0)
+			{
+				local.value = value.get_memory();
 				return;
 			}
 
 			if (value == nullptr) [[unlikely]]
 			{
-				m_variableSlots[slot] = nullptr;
+				local.value = nullptr;
 				return;
 			}
 
 			std::byte* destination = local.dataAddress;
 			if (destination == nullptr)
-				destination = m_variableSlots[slot];
+				destination = local.value;
 
 			if (destination == nullptr) [[unlikely]]
 				destination = allocate_local_cell(slot);
 
-			m_variableSlots[slot] = destination;
-			copy_scalar_payload(destination, value.get_memory(), local.shape->get_size());
+			local.value = destination;
+			copy_scalar_payload(destination, value.get_memory(), local.valueSize);
 		}
 
 		/// <summary>
@@ -461,38 +472,41 @@ namespace shard
 				throw_slot_out_of_range();
 
 			LocalSlot& local = m_localSlots[slot];
-			if ((local.shape == nullptr) || local.shape->is_reference())
+			if ((local.flags & LocalSlot::FlagInlineValue) == 0)
 			{
 				const TypeShape* concrete = value.get_concrete_shape();
 				if (concrete != nullptr)
+				{
 					local.shape = concrete;
+					local.update_shape_cache();
+				}
 
-				m_variableSlots[slot] = value.get_memory();
+				local.value = value.get_memory();
 				return;
 			}
 
 			// a value argument with no storage of its own stays in the caller's
 			if ((value == nullptr) || (local.dataAddress == nullptr))
 			{
-				m_variableSlots[slot] = value.get_memory();
+				local.value = value.get_memory();
 				return;
 			}
 
-			copy_scalar_payload(local.dataAddress, value.get_memory(), local.shape->get_size());
-			m_variableSlots[slot] = local.dataAddress;
+			copy_scalar_payload(local.dataAddress, value.get_memory(), local.valueSize);
+			local.value = local.dataAddress;
 		}
 
 		SHARD_FORCE_INLINE void push_local(std::uint16_t slot)
 		{
 			const LocalSlot& local = m_localSlots[slot];
-			std::byte* pointer = m_variableSlots[slot];
-			if (pointer == nullptr || local.shape == nullptr || local.shape->is_reference())
+			std::byte* const pointer = local.value;
+			if (((local.flags & LocalSlot::FlagInlineValue) != 0) && (pointer != nullptr)) [[likely]]
 			{
-				push_entry(local.shape, true, &pointer, sizeof(std::byte*));
+				push_entry(local.shape, false, pointer, local.valueSize);
 				return;
 			}
 
-			push_entry(local.shape, false, pointer, local.shape->get_size());
+			push_entry(local.shape, true, &pointer, sizeof(std::byte*));
 		}
 
 		ObjectInstance get_local_address(std::uint16_t slot);
