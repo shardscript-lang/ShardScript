@@ -109,6 +109,7 @@ namespace shard
 		// ---- methods -----------------------------------------------------------
 
 		static FrameSlotRecipe make_recipe(StructSymbol* type);
+		static std::size_t slot_data_bytes(const TypeShape* shape);
 
 		void invalidate_slot_plans();
 		void build_slot_plans() const;

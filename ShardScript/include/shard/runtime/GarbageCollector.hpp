@@ -224,6 +224,9 @@ namespace shard
 
 		// ---- methods -----------------------------------------------------------
 
+		template<typename F>
+		static void for_each_reference_slot(const TypeShape* shape, std::byte* payload, F&& visit);
+
 		ObjectInstance allocate_block(const TypeShape* shape, std::size_t payloadBytes);
 		void destroy_object(std::byte* payload);
 

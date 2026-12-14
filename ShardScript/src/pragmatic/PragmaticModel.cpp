@@ -152,7 +152,9 @@ TypeShape* PragmaticModel::find_type_shape(SemanticModel& model, StructSymbol* b
 TypeShape* PragmaticModel::find_or_create_type_shape(SemanticModel& model, StructSymbol* baseType, std::span<StructSymbol* const> genericArgs)
 {
 	TypeShape* shape = m_typeShapeCache.find_or_create_type_shape(model, baseType, genericArgs);
-	fill_vtable(model, shape);
+	if (shape != nullptr && !shape->is_vtable_checked() && m_interfaceSlotCount > 0)
+		fill_vtable(model, shape);
+
 	return shape;
 }
 
@@ -184,28 +186,41 @@ std::uint32_t PragmaticModel::get_interface_slot_count() const
 
 void PragmaticModel::fill_vtable(SemanticModel& model, TypeShape* shape)
 {
-	if ((shape == nullptr) || shape->has_vtable() || (m_interfaceSlotCount == 0))
+	if (shape == nullptr || shape->is_vtable_checked() || m_interfaceSlotCount == 0)
 		return;
 
-	StructSymbol* baseType = shape->get_base_type();
-	if ((baseType == nullptr) || baseType->get_kind() == SyntaxKind::InterfaceDeclaration)
+	if (shape->has_vtable())
+	{
+		shape->mark_vtable_checked();
 		return;
+	}
+
+	StructSymbol* baseType = shape->get_base_type();
+	if (baseType == nullptr || baseType->get_kind() == SyntaxKind::InterfaceDeclaration)
+	{
+		shape->mark_vtable_checked();
+		return;
+	}
 
 	StructSymbol* definition = baseType;
 	if (baseType->get_kind() == SyntaxKind::GenericType)
 		definition = static_cast<GenericTypeSymbol*>(baseType)->get_underlaying_type();
 
-	if ((definition == nullptr) || definition->interfaces.empty())
+	if (definition == nullptr || definition->interfaces.empty())
+	{
+		shape->mark_vtable_checked();
 		return;
+	}
 
 	gmt::vector<MethodSymbol*> entries(m_interfaceSlotCount, nullptr);
-	gmt::unordered_set<StructSymbol*> visited;
+	gmt::small_vector<StructSymbol*, 8> visited;
 
 	fill_vtable_for_interfaces(model, baseType, definition, entries, visited);
 	shape->set_vtable(std::move(entries));
+	shape->mark_vtable_checked();
 }
 
-void PragmaticModel::fill_vtable_for_interfaces(SemanticModel& model, StructSymbol* concrete, StructSymbol* source, gmt::vector<MethodSymbol*>& entries, gmt::unordered_set<StructSymbol*>& visited)
+void PragmaticModel::fill_vtable_for_interfaces(SemanticModel& model, StructSymbol* concrete, StructSymbol* source, gmt::vector<MethodSymbol*>& entries, gmt::small_vector<StructSymbol*, 8>& visited)
 {
 	GenericTypeSymbol* concreteGeneric = nullptr;
 	if (concrete != nullptr && concrete->get_kind() == SyntaxKind::GenericType)
@@ -230,9 +245,23 @@ void PragmaticModel::fill_vtable_for_interfaces(SemanticModel& model, StructSymb
 		}
 
 		StructSymbol* definition = constructed != nullptr ? constructed->get_underlaying_type() : interfaceType;
-		if ((definition == nullptr) || !visited.insert(definition).second)
+		if (definition == nullptr)
 			continue;
 
+		bool seen = false;
+		for (std::size_t i = 0; i < visited.size(); ++i)
+		{
+			if (visited[i] == definition)
+			{
+				seen = true;
+				break;
+			}
+		}
+
+		if (seen)
+			continue;
+
+		visited.push_back(definition);
 		fill_vtable_for_interface(model, concrete, definition, constructed, entries);
 		fill_vtable_for_interfaces(model, concrete, definition, entries, visited);
 	}

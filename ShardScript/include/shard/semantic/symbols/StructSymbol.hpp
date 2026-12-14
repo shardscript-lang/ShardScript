@@ -25,6 +25,8 @@ namespace shard
 	/// because TypeParameterSymbol derives from this class.
 	/// </summary>
 	class TypeParameterSymbol;
+	class TypeShape;
+	class TypeShapeCache;
 
 	/// <summary>
 	/// One named type: what it derives from, what it implements, and the members declared in it. The
@@ -32,6 +34,11 @@ namespace shard
 	/// </summary>
 	class SHARD_API StructSymbol : public MemberSymbol
 	{
+		std::uint64_t m_cachedShapeCacheId = 0;
+		TypeShape* m_cachedShape = nullptr;
+
+		friend class TypeShapeCache;
+
 	public:
 		// ---- fields ------------------------------------------------------------
 

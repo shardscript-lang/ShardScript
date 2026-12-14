@@ -12,11 +12,14 @@
 #include <shard/semantic/symbols/StructSymbol.hpp>
 #include <shard/semantic/symbols/TypeParameterSymbol.hpp>
 
+#include <gmt/Allocator.hpp>
 #include <gmt/Containers.hpp>
 #include <gmt/Strings.hpp>
 
+#include <atomic>
 #include <cstdint>
 #include <limits>
+#include <new>
 #include <stdexcept>
 #include <string>
 
@@ -116,13 +119,28 @@ namespace
 
 namespace
 {
-	constexpr std::size_t NoSlot = static_cast<std::size_t>(-1);
 	constexpr std::size_t InitialBuckets = 64;
+	std::atomic<std::uint64_t> g_nextShapeCacheId{ 1 };
 }
 
 TypeShapeCache::TypeShapeCache()
+	: m_cacheId(g_nextShapeCacheId.fetch_add(1, std::memory_order_relaxed))
 {
 	rehash(InitialBuckets);
+}
+
+TypeShapeCache::~TypeShapeCache()
+{
+	for (ShapeBlock* block : m_shapeBlocks)
+	{
+		TypeShape* shapes = reinterpret_cast<TypeShape*>(block->storage);
+		for (std::size_t i = 0; i < block->count; ++i)
+			shapes[i].~TypeShape();
+
+		gmt::mem_free(block);
+	}
+
+	m_shapeBlocks.clear();
 }
 
 std::size_t TypeShapeCache::hash_key(const void* key)
@@ -132,19 +150,34 @@ std::size_t TypeShapeCache::hash_key(const void* key)
 	return static_cast<std::size_t>(mixed);
 }
 
-std::size_t TypeShapeCache::probe(StructSymbol* keyType) const
+TypeShape* TypeShapeCache::allocate_shape(StructSymbol* keyType, std::span<StructSymbol* const> genericArgs)
+{
+	if (m_shapeBlocks.empty() || m_shapeBlocks.back()->count >= ShapeBlockCapacity)
+	{
+		void* raw = gmt::mem_alloc_aligned(sizeof(ShapeBlock), alignof(ShapeBlock));
+		auto* block = new (raw) ShapeBlock{};
+		m_shapeBlocks.push_back(block);
+	}
+
+	ShapeBlock* block = m_shapeBlocks.back();
+	TypeShape* slot = reinterpret_cast<TypeShape*>(block->storage) + block->count;
+	++block->count;
+	return new (slot) TypeShape(keyType, genericArgs);
+}
+
+TypeShape* TypeShapeCache::probe(const StructSymbol* keyType) const
 {
 	const std::size_t mask = m_buckets.size() - 1;
 	std::size_t slot = hash_key(keyType) & mask;
 
 	while (true)
 	{
-		const std::uint32_t entry = m_buckets[slot];
-		if (entry == 0)
-			return NoSlot;
+		const Bucket& bucket = m_buckets[slot];
+		if (bucket.key == nullptr)
+			return nullptr;
 
-		if (m_shapes[entry - 1].get_base_type() == keyType)
-			return slot;
+		if (bucket.key == keyType)
+			return bucket.shape;
 
 		slot = (slot + 1) & mask;
 	}
@@ -152,32 +185,35 @@ std::size_t TypeShapeCache::probe(StructSymbol* keyType) const
 
 void TypeShapeCache::rehash(std::size_t capacity)
 {
-	gmt::vector<std::uint32_t> fresh(capacity, 0);
+	gmt::vector<Bucket> fresh(capacity, Bucket{});
 	const std::size_t mask = capacity - 1;
 
-	for (std::size_t index = 0; index < m_shapes.size(); ++index)
+	for (const Bucket& bucket : m_buckets)
 	{
-		std::size_t slot = hash_key(m_shapes[index].get_base_type()) & mask;
-		while (fresh[slot] != 0)
+		if (bucket.key == nullptr)
+			continue;
+
+		std::size_t slot = hash_key(bucket.key) & mask;
+		while (fresh[slot].key != nullptr)
 			slot = (slot + 1) & mask;
 
-		fresh[slot] = static_cast<std::uint32_t>(index + 1);
+		fresh[slot] = bucket;
 	}
 
 	m_buckets = std::move(fresh);
 }
 
-void TypeShapeCache::insert(StructSymbol* keyType)
+void TypeShapeCache::insert(const StructSymbol* keyType, TypeShape* shape)
 {
 	if ((m_count + 1) * 10 >= m_buckets.size() * 7)
 		rehash(m_buckets.size() * 2);
 
 	const std::size_t mask = m_buckets.size() - 1;
 	std::size_t slot = hash_key(keyType) & mask;
-	while (m_buckets[slot] != 0)
+	while (m_buckets[slot].key != nullptr)
 		slot = (slot + 1) & mask;
 
-	m_buckets[slot] = static_cast<std::uint32_t>(m_shapes.size()); // index + 1 of the newest shape
+	m_buckets[slot] = Bucket{ keyType, shape };
 	++m_count;
 }
 
@@ -189,54 +225,76 @@ void TypeShapeCache::remember(const TypeShape* shape) const
 
 TypeShape* TypeShapeCache::find_type_shape(SemanticModel& model, StructSymbol* baseType, std::span<StructSymbol* const> genericArgs) const
 {
+	if (genericArgs.empty() && baseType != nullptr && baseType->m_cachedShapeCacheId == m_cacheId)
+		return baseType->m_cachedShape;
+
 	StructSymbol* keyType = resolve_shape_key(model.get_table(), baseType, genericArgs, false);
 	if (keyType == nullptr)
 		return nullptr;
+
+	if (keyType->m_cachedShapeCacheId == m_cacheId)
+		return keyType->m_cachedShape;
 
 	const std::size_t memoSlot = hash_key(keyType) & (MemoSize - 1);
 	const TypeShape* cached = m_memo[memoSlot];
 	if (cached != nullptr && cached->get_base_type() == keyType)
 		return const_cast<TypeShape*>(cached);
 
-	const std::size_t slot = probe(keyType);
-	if (slot == NoSlot)
+	TypeShape* shape = probe(keyType);
+	if (shape == nullptr)
 		return nullptr;
 
-	TypeShape* shape = const_cast<TypeShape*>(&m_shapes[m_buckets[slot] - 1]);
+	keyType->m_cachedShapeCacheId = m_cacheId;
+	keyType->m_cachedShape = shape;
 	remember(shape);
 	return shape;
 }
 
 TypeShape* TypeShapeCache::find_or_create_type_shape(SemanticModel& model, StructSymbol* baseType, std::span<StructSymbol* const> genericArgs)
 {
+	if (genericArgs.empty() && baseType != nullptr && baseType->m_cachedShapeCacheId == m_cacheId)
+		return baseType->m_cachedShape;
+
 	StructSymbol* keyType = resolve_shape_key(model.get_table(), baseType, genericArgs, true);
 	if (keyType == nullptr)
 		throw std::runtime_error("cannot build a type shape for a null base type");
+
+	if (keyType->m_cachedShapeCacheId == m_cacheId)
+		return keyType->m_cachedShape;
 
 	reject_unsubstituted_type_parameter(keyType);
 
 	const std::size_t memoSlot = hash_key(keyType) & (MemoSize - 1);
 	const TypeShape* cached = m_memo[memoSlot];
 	if (cached != nullptr && cached->get_base_type() == keyType)
-		return const_cast<TypeShape*>(cached);
-
-	const std::size_t slot = probe(keyType);
-	if (slot != NoSlot)
 	{
-		TypeShape* existing = &m_shapes[m_buckets[slot] - 1];
+		TypeShape* resolved = const_cast<TypeShape*>(cached);
+		keyType->m_cachedShapeCacheId = m_cacheId;
+		keyType->m_cachedShape = resolved;
+		return resolved;
+	}
+
+	TypeShape* existing = probe(keyType);
+	if (existing != nullptr)
+	{
+		keyType->m_cachedShapeCacheId = m_cacheId;
+		keyType->m_cachedShape = existing;
 		remember(existing);
 		return existing;
 	}
 
-	TypeShape& shape = m_shapes.emplace_back(keyType, genericArgs);
+	TypeShape* shape = allocate_shape(keyType, genericArgs);
 
 	// the shape becomes findable before it is built: a self-referential type
 	// reaches this same key while its slots are still being laid out, and the
 	// partially built shape is what breaks that cycle
-	insert(keyType);
-	build(&shape, model);
-	remember(&shape);
-	return &shape;
+	insert(keyType, shape);
+	keyType->m_cachedShapeCacheId = m_cacheId;
+	keyType->m_cachedShape = shape;
+
+	build(shape, model);
+	remember(shape);
+	return shape;
 }
 
 void TypeShapeCache::build(TypeShape* shape, SemanticModel& model)
@@ -274,13 +332,13 @@ void TypeShapeCache::build(TypeShape* shape, SemanticModel& model)
 
 		shape->set_kind(kind, flags, 0);
 		shape->m_elementShape = elementShape;
-		shape->m_size = sizeof(std::int64_t) + sizeof(void*) * arrayType->get_length();
+		shape->m_size = static_cast<std::uint32_t>(sizeof(std::int64_t) + sizeof(void*) * arrayType->get_length());
 		return;
 	}
 
 	if (baseType->get_kind() == SyntaxKind::EnumDeclaration)
 	{
-		shape->m_size = sizeof(std::int64_t);
+		shape->m_size = static_cast<std::uint32_t>(sizeof(std::int64_t));
 		return;
 	}
 
@@ -308,6 +366,13 @@ void TypeShapeCache::build(TypeShape* shape, SemanticModel& model)
 		}
 	}
 
+	if (!fieldOwner->fields.empty())
+		shape->m_slots.reserve(fieldOwner->fields.size());
+
+	bool hasNonWeakSlots = false;
+	bool hasWeakFields = false;
+	bool hasInlineScalarCells = false;
+
 	std::size_t offset = 0;
 	for (FieldSymbol* field : fieldOwner->fields)
 	{
@@ -330,10 +395,19 @@ void TypeShapeCache::build(TypeShape* shape, SemanticModel& model)
 		slot.isWeak = field->get_is_weak();
 
 		slot.fieldShape = find_or_create_type_shape(model, fieldType);
+		slot.isReference = slot.fieldShape != nullptr && slot.fieldShape->is_reference();
+
+		if (slot.isWeak)
+			hasWeakFields = true;
+		else
+			hasNonWeakSlots = true;
+
+		if (!nativeLayout && slot.fieldShape != nullptr && !slot.isReference && !slot.isNullable)
+			hasInlineScalarCells = true;
 
 		// a reference field is a pointer inline whatever it points at; only a
 		// scalar field contributes its own size to the packed layout
-		const bool inlineScalar = nativeLayout && !slot.fieldShape->is_reference();
+		const bool inlineScalar = nativeLayout && !slot.isReference;
 		offset += inlineScalar ? slot.fieldShape->get_size() : sizeof(void*);
 		shape->m_slots.push_back(slot);
 	}
@@ -342,19 +416,29 @@ void TypeShapeCache::build(TypeShape* shape, SemanticModel& model)
 		throw std::length_error("type shape exceeds the 65535 field slot limit");
 
 	shape->set_kind(kind, flags, shape->m_slots.size());
+	if (hasNonWeakSlots)
+		shape->set_internal_bit(TypeShape::HasNonWeakSlotsBit);
+
+	if (hasWeakFields)
+		shape->set_internal_bit(TypeShape::HasWeakFieldsBit);
+
+	if (hasInlineScalarCells)
+		shape->set_internal_bit(TypeShape::HasInlineScalarCellsBit);
 
 	if (nativeLayout)
 	{
 		const std::uint32_t declared = get_declared_native_bytes(fieldOwner);
-		shape->m_size = declared > 0 ? declared : offset;
+		shape->m_size = declared > 0 ? declared : static_cast<std::uint32_t>(offset);
 	}
 	else if (offset == 0)
 	{
-		shape->m_size = baseTypePrimitiveSize.has_value() ? baseTypePrimitiveSize.value() : offset;
+		shape->m_size = baseTypePrimitiveSize.has_value()
+			? static_cast<std::uint32_t>(baseTypePrimitiveSize.value())
+			: static_cast<std::uint32_t>(offset);
 	}
 	else
 	{
-		shape->m_size = offset;
+		shape->m_size = static_cast<std::uint32_t>(offset);
 	}
 
 	// a fieldless struct occupies one byte by convention: an empty payload has no

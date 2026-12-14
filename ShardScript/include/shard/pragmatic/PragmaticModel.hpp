@@ -17,6 +17,7 @@
 #include <gmt/Arena.hpp>
 #include <gmt/Containers.hpp>
 #include <gmt/Ref.hpp>
+#include <gmt/SmallVector.hpp>
 
 #include <optional>
 #include <unordered_map>
@@ -93,7 +94,7 @@ namespace shard
 		FrameLayout* allocate_frame_layout();
 
 		void fill_vtable(SemanticModel& model, TypeShape* shape);
-		void fill_vtable_for_interfaces(SemanticModel& model, StructSymbol* concrete, StructSymbol* source, gmt::vector<MethodSymbol*>& entries, gmt::unordered_set<StructSymbol*>& visited);
+		void fill_vtable_for_interfaces(SemanticModel& model, StructSymbol* concrete, StructSymbol* source, gmt::vector<MethodSymbol*>& entries, gmt::small_vector<StructSymbol*, 8>& visited);
 		void fill_vtable_for_interface(SemanticModel& model, StructSymbol* concrete, StructSymbol* interfaceType, GenericTypeSymbol* interfaceWithin, gmt::vector<MethodSymbol*>& entries);
 		void assign_vtable_entry(SemanticModel& model, StructSymbol* concrete, MethodSymbol* member, GenericTypeSymbol* interfaceWithin, gmt::vector<MethodSymbol*>& entries);
 

@@ -190,13 +190,12 @@ CallStackFrame* CallStackFrame::create(MethodSymbol* method, const FrameLayout* 
 			return 0;
 
 		std::size_t bytes = OBJECT_HEADER_BYTES + gmt::align_up(shape->get_size(), sizeof(void*));
-		if (!shape->is_reference() || shape->is_native_layout())
+		if (!shape->is_reference() || !shape->has_inline_scalar_cells())
 			return bytes;
 
-		for (std::size_t i = 0; i < shape->get_slot_count(); ++i)
+		for (const TypeShape::SlotInfo& field : shape->slots_span())
 		{
-			const TypeShape::SlotInfo& field = shape->get_slot(static_cast<std::uint32_t>(i));
-			if (field.fieldShape != nullptr && !field.fieldShape->is_reference() && !field.isNullable)
+			if (field.fieldShape != nullptr && !field.isReference && !field.isNullable)
 				bytes += OBJECT_HEADER_BYTES + gmt::align_up(field.fieldShape->get_size(), sizeof(void*));
 		}
 
@@ -327,13 +326,12 @@ CallStackFrame* CallStackFrame::create(MethodSymbol* method, const FrameLayout* 
 				if (!local.isNullable)
 					frame->m_variableSlots[i] = local.dataAddress;
 
-				if (local.shape->is_reference() && !local.shape->is_native_layout())
+				if (local.shape->is_reference() && local.shape->has_inline_scalar_cells())
 				{
 					std::size_t fieldCursor = OBJECT_HEADER_BYTES + gmt::align_up(local.shape->get_size(), sizeof(void*));
-					for (std::size_t j = 0; j < local.shape->get_slot_count(); ++j)
+					for (const TypeShape::SlotInfo& field : local.shape->slots_span())
 					{
-						const TypeShape::SlotInfo& field = local.shape->get_slot(static_cast<std::uint32_t>(j));
-						if (field.fieldShape == nullptr || field.fieldShape->is_reference() || field.isNullable)
+						if (field.fieldShape == nullptr || field.isReference || field.isNullable)
 							continue;
 
 						std::byte* cell = slotBlock + fieldCursor;
@@ -411,13 +409,12 @@ CallStackFrame* CallStackFrame::create(MethodSymbol* method, const FrameLayout* 
 				if (!local.isNullable)
 					frame->m_variableSlots[i] = local.dataAddress;
 
-				if (local.shape->is_reference() && !local.shape->is_native_layout())
+				if (local.shape->is_reference() && local.shape->has_inline_scalar_cells())
 				{
 					std::size_t fieldCursor = OBJECT_HEADER_BYTES + gmt::align_up(local.shape->get_size(), sizeof(void*));
-					for (std::size_t j = 0; j < local.shape->get_slot_count(); ++j)
+					for (const TypeShape::SlotInfo& field : local.shape->slots_span())
 					{
-						const TypeShape::SlotInfo& field = local.shape->get_slot(static_cast<std::uint32_t>(j));
-						if (field.fieldShape == nullptr || field.fieldShape->is_reference() || field.isNullable)
+						if (field.fieldShape == nullptr || field.isReference || field.isNullable)
 							continue;
 
 						std::byte* cell = slotBlock + fieldCursor;

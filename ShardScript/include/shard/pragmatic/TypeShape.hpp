@@ -61,31 +61,42 @@ namespace shard
 			std::uint32_t offset;
 			bool isNullable = false;
 			bool isWeak = false; // observes its target without keeping it alive
+			bool isReference = false;
 		};
 
 	private:
 		friend class TypeShapeCache;
+		friend class PragmaticModel;
+		friend class GarbageCollector;
+		friend class CallStackFrame;
+		friend class FrameLayout;
+		friend class ObjectInstance;
 
 		// ---- fields ------------------------------------------------------------
 
+		static constexpr std::uint32_t ValueKindShift = 0;
+		static constexpr std::uint32_t ShapeFlagShift = 8;
+		static constexpr std::uint32_t SlotCountShift = 16;
+		static constexpr std::uint32_t SlotCountMask = 0xFFFFu;
+
+		static constexpr std::uint8_t VtableCheckedBit = 1u << 3;
+		static constexpr std::uint8_t HasNonWeakSlotsBit = 1u << 4;
+		static constexpr std::uint8_t HasWeakFieldsBit = 1u << 5;
+		static constexpr std::uint8_t HasInlineScalarCellsBit = 1u << 6;
+
 		/// <summary>
-		/// Size, kind word, base type and element shape come first because nearly every opcode
-		/// reads one of them; the kind word stays next to the size so the group shares a cache line.
+		/// Hot runtime fields are packed into the first cache line (bytes 0..55): size, kind/flags,
+		/// drop method, element shape, base type and field slots.
 		/// </summary>
-		std::size_t m_size = 0;
+		std::uint32_t m_size = 0;
 		std::uint32_t m_kindBits = 0;
-		StructSymbol* m_baseType = nullptr;
-		TypeShape* m_elementShape = nullptr;
-
-		gmt::vector<StructSymbol*> m_genericArguments;
-		gmt::vector<SlotInfo> m_slots;
-		gmt::vector<MethodSymbol*> m_vtable;
 		MethodSymbol* m_dropMethod = nullptr;
+		TypeShape* m_elementShape = nullptr;
+		StructSymbol* m_baseType = nullptr;
+		gmt::vector<SlotInfo> m_slots;
 
-		static constexpr unsigned ValueKindShift = 0;
-		static constexpr unsigned ShapeFlagShift = 8;
-		static constexpr unsigned SlotCountShift = 16;
-		static constexpr unsigned SlotCountMask = 0xFFFF;
+		gmt::vector<MethodSymbol*> m_vtable;
+		gmt::vector<StructSymbol*> m_genericArguments;
 
 		// ---- methods -----------------------------------------------------------
 
@@ -100,6 +111,27 @@ namespace shard
 		{
 			const std::uint32_t kept = m_kindBits & ~(0xFFu << ShapeFlagShift);
 			m_kindBits = kept | (static_cast<std::uint32_t>(flags) << ShapeFlagShift);
+		}
+
+		SHARD_FORCE_INLINE void set_internal_bit(std::uint8_t bit)
+		{
+			m_kindBits |= (static_cast<std::uint32_t>(bit) << ShapeFlagShift);
+		}
+
+		SHARD_FORCE_INLINE bool has_internal_bit(std::uint8_t bit) const
+		{
+			return (m_kindBits & (static_cast<std::uint32_t>(bit) << ShapeFlagShift)) != 0;
+		}
+
+		SHARD_FORCE_INLINE bool is_vtable_checked() const { return has_internal_bit(VtableCheckedBit); }
+		SHARD_FORCE_INLINE void mark_vtable_checked() { set_internal_bit(VtableCheckedBit); }
+		SHARD_FORCE_INLINE bool has_non_weak_slots() const { return has_internal_bit(HasNonWeakSlotsBit); }
+		SHARD_FORCE_INLINE bool has_weak_fields() const { return has_internal_bit(HasWeakFieldsBit); }
+		SHARD_FORCE_INLINE bool has_inline_scalar_cells() const { return has_internal_bit(HasInlineScalarCellsBit); }
+
+		SHARD_FORCE_INLINE std::span<const SlotInfo> slots_span() const
+		{
+			return std::span<const SlotInfo>(m_slots.data(), m_slots.size());
 		}
 
 	public:

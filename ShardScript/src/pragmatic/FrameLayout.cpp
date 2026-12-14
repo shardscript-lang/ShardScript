@@ -10,37 +10,21 @@
 
 using namespace shard;
 
-namespace
+std::size_t FrameLayout::slot_data_bytes(const TypeShape* shape)
 {
-	std::size_t inline_cell_bytes(const TypeShape* shape)
-	{
-		// a stack-placed reference shape embeds a cell for every non-reference,
-		// non-nullable field the value owns; each cell carries its own header.
-		// a native-layout payload stores its fields inline, so it needs none
-		if (shape->is_native_layout())
-			return 0;
-
-		std::size_t bytes = 0;
-		for (std::size_t i = 0; i < shape->get_slot_count(); ++i)
-		{
-			const TypeShape::SlotInfo& field = shape->get_slot(static_cast<std::uint32_t>(i));
-			if (field.fieldShape == nullptr || field.fieldShape->is_reference() || field.isNullable)
-				continue;
-
-			bytes += OBJECT_HEADER_BYTES + gmt::align_up(field.fieldShape->get_size(), sizeof(void*));
-		}
-
+	std::size_t bytes = OBJECT_HEADER_BYTES + gmt::align_up(shape->get_size(), sizeof(void*));
+	if (!shape->is_reference() || !shape->has_inline_scalar_cells())
 		return bytes;
-	}
 
-	std::size_t slot_data_bytes(const TypeShape* shape)
+	for (const TypeShape::SlotInfo& field : shape->slots_span())
 	{
-		std::size_t bytes = OBJECT_HEADER_BYTES + gmt::align_up(shape->get_size(), sizeof(void*));
-		if (!shape->is_reference())
-			return bytes;
+		if (field.fieldShape == nullptr || field.isReference || field.isNullable)
+			continue;
 
-		return bytes + inline_cell_bytes(shape);
+		bytes += OBJECT_HEADER_BYTES + gmt::align_up(field.fieldShape->get_size(), sizeof(void*));
 	}
+
+	return bytes;
 }
 
 FrameSlotRecipe FrameLayout::make_recipe(StructSymbol* type)

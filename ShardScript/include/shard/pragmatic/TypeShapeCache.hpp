@@ -7,6 +7,7 @@
 #include <shard/semantic/symbols/StructSymbol.hpp>
 
 #include <gmt/Containers.hpp>
+#include <gmt/FlatMap.hpp>
 #include <gmt/Ref.hpp>
 
 #include <cstddef>
@@ -22,36 +23,54 @@ namespace shard
 	/// </summary>
 	class SHARD_API TypeShapeCache
 	{
-		// ---- fields ------------------------------------------------------------
+		// ---- types -------------------------------------------------------------
 
-		/// <summary>
-		/// Nodes never move once pushed, so a TypeShape* handed to a caller (or registered by a
-		/// native plugin) stays valid for the cache's lifetime.
-		/// </summary>
-		gmt::deque<TypeShape> m_shapes;
-
-		/// <summary>
-		/// The open-addressed key index: 0 means empty, otherwise shape index + 1.
-		/// </summary>
-		gmt::vector<std::uint32_t> m_buckets;
-		std::size_t m_count = 0;
-
+		static constexpr std::size_t ShapeBlockCapacity = 64;
 		static constexpr std::size_t MemoSize = 8;
 
+		struct ShapeBlock
+		{
+			alignas(TypeShape) std::byte storage[sizeof(TypeShape) * ShapeBlockCapacity];
+			std::size_t count = 0;
+		};
+
+		struct Bucket
+		{
+			const StructSymbol* key = nullptr;
+			TypeShape* shape = nullptr;
+		};
+
+		// ---- fields ------------------------------------------------------------
+
+		std::uint64_t m_cacheId = 0;
+
 		/// <summary>
-		/// Last-hit memo. The same handful of shapes repeat on nearly every opcode, so a
-		/// direct-mapped line avoids the table probe entirely.
+		/// Fixed-capacity contiguous chunks so TypeShape* addresses never relocate once allocated
+		/// while avoiding per-node heap allocations.
+		/// </summary>
+		gmt::vector<ShapeBlock*> m_shapeBlocks;
+
+		/// <summary>
+		/// Flat open-addressed key-to-shape index storing keys inline to avoid chasing into shape
+		/// blocks on probe collisions.
+		/// </summary>
+		gmt::vector<Bucket> m_buckets;
+		std::size_t m_count = 0;
+
+		/// <summary>
+		/// Last-hit memo for open-world generic lookups.
 		/// </summary>
 		mutable const TypeShape* m_memo[MemoSize] = {};
 
-		gmt::unordered_map<const StructSymbol*, std::uint32_t> m_nativeLayouts;
+		gmt::FlatMap<const StructSymbol*, std::uint32_t> m_nativeLayouts;
 
 		// ---- methods -----------------------------------------------------------
 
 		static std::size_t hash_key(const void* key);
-		std::size_t probe(StructSymbol* keyType) const;
+		TypeShape* allocate_shape(StructSymbol* keyType, std::span<StructSymbol* const> genericArgs);
+		TypeShape* probe(const StructSymbol* keyType) const;
 		void rehash(std::size_t capacity);
-		void insert(StructSymbol* keyType);
+		void insert(const StructSymbol* keyType, TypeShape* shape);
 		void remember(const TypeShape* shape) const;
 
 		void build(TypeShape* shape, SemanticModel& model);
@@ -60,7 +79,7 @@ namespace shard
 		// ---- ctors -------------------------------------------------------------
 
 		TypeShapeCache();
-		~TypeShapeCache() = default;
+		~TypeShapeCache();
 
 		TypeShapeCache(const TypeShapeCache&) = delete;
 		TypeShapeCache& operator=(const TypeShapeCache&) = delete;
@@ -68,6 +87,7 @@ namespace shard
 		// ---- methods -----------------------------------------------------------
 
 		TypeShape* find_type_shape(SemanticModel& model, StructSymbol* baseType, std::span<StructSymbol* const> genericArgs = {}) const;
+
 		// ---- native layout -----------------------------------------------------
 
 		/// <summary>
@@ -76,13 +96,19 @@ namespace shard
 		/// </summary>
 		void declare_native_layout(StructSymbol* type, std::uint32_t declaredBytes = 0)
 		{
-			if (type != nullptr)
-				m_nativeLayouts[type] = declaredBytes;
+			if (type == nullptr)
+				return;
+
+			std::uint32_t* existing = m_nativeLayouts.find(type);
+			if (existing != nullptr)
+				*existing = declaredBytes;
+			else
+				m_nativeLayouts.try_emplace(type, declaredBytes);
 		}
 
 		bool is_native_layout(const StructSymbol* type) const
 		{
-			return type != nullptr && m_nativeLayouts.find(type) != m_nativeLayouts.end();
+			return type != nullptr && m_nativeLayouts.find(type) != nullptr;
 		}
 
 		std::uint32_t get_declared_native_bytes(const StructSymbol* type) const
@@ -90,8 +116,8 @@ namespace shard
 			if (type == nullptr)
 				return 0;
 
-			const auto it = m_nativeLayouts.find(type);
-			return it != m_nativeLayouts.end() ? it->second : 0;
+			const std::uint32_t* found = m_nativeLayouts.find(type);
+			return found != nullptr ? *found : 0;
 		}
 
 		TypeShape* find_or_create_type_shape(SemanticModel& model, StructSymbol* baseType, std::span<StructSymbol* const> genericArgs = {});

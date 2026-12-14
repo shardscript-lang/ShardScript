@@ -47,63 +47,65 @@ namespace
 	// elements hold one pointer per element, an array of inline values holds a
 	// single pointer to the block its elements share, and a struct holds one
 	// pointer per field. Strings and scalars own nothing.
-	template<typename F>
-	void for_each_reference_slot(const TypeShape* shape, std::byte* payload, F&& visit)
+}
+
+template<typename F>
+void GarbageCollector::for_each_reference_slot(const TypeShape* shape, std::byte* payload, F&& visit)
+{
+	if (shape == nullptr)
+		return;
+
+	// a native-layout payload is a C struct the binding owns; none of its slots
+	// is a managed reference
+	if (shape->is_native_layout())
+		return;
+
+	if (shape->get_value_kind() == TypeShape::ValueKind::String)
+		return;
+
+	if (shape->is_array())
 	{
-		if (shape == nullptr)
+		std::int64_t length = 0;
+		std::memcpy(&length, payload, sizeof(std::int64_t));
+
+		const TypeShape* elementShape = shape->get_element_shape();
+		if (elementShape == nullptr)
 			return;
 
-		// a native-layout payload is a C struct the binding owns; none of its slots
-		// is a managed reference
-		if (shape->is_native_layout())
-			return;
-
-		if (shape->get_value_kind() == TypeShape::ValueKind::String)
-			return;
-
-		if (shape->is_array())
+		if (!elementShape->is_reference() && !shape->has_nullable_elements())
 		{
-			std::int64_t length = 0;
-			std::memcpy(&length, payload, sizeof(std::int64_t));
-
-			const TypeShape* elementShape = shape->get_element_shape();
-			if (elementShape == nullptr)
-				return;
-
-			if (!elementShape->is_reference() && !shape->has_nullable_elements())
+			if (length > 0)
 			{
-				if (length > 0)
-				{
-					std::byte* block = nullptr;
-					std::memcpy(&block, payload + sizeof(std::int64_t), sizeof(std::byte*));
-					visit(block);
-				}
-
-				return;
-			}
-
-			for (std::int64_t i = 0; i < length; ++i)
-			{
-				std::byte* element = nullptr;
-				std::memcpy(&element, payload + sizeof(std::int64_t) + static_cast<std::size_t>(i) * sizeof(std::byte*), sizeof(std::byte*));
-				visit(element);
+				std::byte* block = nullptr;
+				std::memcpy(&block, payload + sizeof(std::int64_t), sizeof(std::byte*));
+				visit(block);
 			}
 
 			return;
 		}
 
-		for (std::size_t i = 0; i < shape->get_slot_count(); ++i)
+		for (std::int64_t i = 0; i < length; ++i)
 		{
-			const TypeShape::SlotInfo& slot = shape->get_slot(static_cast<std::uint32_t>(i));
-
-			// a weak field observes its target: it neither keeps it alive nor counts
-			if (slot.isWeak)
-				continue;
-
-			std::byte* field = nullptr;
-			std::memcpy(&field, payload + slot.offset, sizeof(std::byte*));
-			visit(field);
+			std::byte* element = nullptr;
+			std::memcpy(&element, payload + sizeof(std::int64_t) + static_cast<std::size_t>(i) * sizeof(std::byte*), sizeof(std::byte*));
+			visit(element);
 		}
+
+		return;
+	}
+
+	if (!shape->has_non_weak_slots())
+		return;
+
+	for (const TypeShape::SlotInfo& slot : shape->slots_span())
+	{
+		// a weak field observes its target: it neither keeps it alive nor counts
+		if (slot.isWeak)
+			continue;
+
+		std::byte* field = nullptr;
+		std::memcpy(&field, payload + slot.offset, sizeof(std::byte*));
+		visit(field);
 	}
 }
 
@@ -303,23 +305,22 @@ ObjectInstance GarbageCollector::allocate_block(const TypeShape* shape, std::siz
 ObjectInstance GarbageCollector::allocate_instance(const TypeShape* shape)
 {
 	ObjectInstance instance = allocate_block(shape, shape->get_size());
+	if (!shape->has_inline_scalar_cells())
+		return instance;
+
 	pin(instance);
 
 	// inline value fields own a cell of their own; the cell is referenced from a
 	// field of a heap object, so it is counted like any other field target. A
 	// native-layout payload stores its fields inline and owns no cells
-	if (!shape->is_native_layout())
+	for (const TypeShape::SlotInfo& slot : shape->slots_span())
 	{
-		for (std::size_t i = 0; i < shape->get_slot_count(); ++i)
-		{
-			const TypeShape::SlotInfo& slot = shape->get_slot(static_cast<std::uint32_t>(i));
-			if (slot.fieldShape == nullptr || slot.fieldShape->is_reference() || slot.isNullable)
-				continue;
+		if (slot.fieldShape == nullptr || slot.isReference || slot.isNullable)
+			continue;
 
-			ObjectInstance cell = allocate_instance(slot.fieldShape);
-			std::byte* pointer = cell.get_memory();
-			store_pointer(instance.get_memory() + slot.offset, pointer, true);
-		}
+		ObjectInstance cell = allocate_instance(slot.fieldShape);
+		std::byte* pointer = cell.get_memory();
+		store_pointer(instance.get_memory() + slot.offset, pointer, true);
 	}
 
 	unpin(1);
@@ -827,15 +828,17 @@ void GarbageCollector::copy_payload(std::byte* destination, std::byte* source, c
 		release(previous[i]);
 
 	// a copied weak field observes the same target from its new address
-	for (std::size_t i = 0; i < shape->get_slot_count(); ++i)
+	if (shape->has_weak_fields())
 	{
-		const TypeShape::SlotInfo& slot = shape->get_slot(static_cast<std::uint32_t>(i));
-		if (!slot.isWeak)
-			continue;
+		for (const TypeShape::SlotInfo& slot : shape->slots_span())
+		{
+			if (!slot.isWeak)
+				continue;
 
-		std::byte* target = nullptr;
-		std::memcpy(&target, destination + slot.offset, sizeof(std::byte*));
-		register_weak_slot(destination + slot.offset, target);
+			std::byte* target = nullptr;
+			std::memcpy(&target, destination + slot.offset, sizeof(std::byte*));
+			register_weak_slot(destination + slot.offset, target);
+		}
 	}
 }
 
