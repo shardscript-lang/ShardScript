@@ -1,52 +1,34 @@
 #pragma once
 #include <shard/Definitions.hpp>
 
-#include <shard/parsing/SyntaxTree.hpp>
-#include <shard/parsing/nodes/BlockSyntax.hpp>
-#include <shard/parsing/nodes/ExpressionSyntax.hpp>
-#include <shard/parsing/nodes/StatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/ExpressionStatementSyntax.hpp>
-#include <shard/parsing/nodes/expressions/BinaryExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/IndexatorExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/LambdaExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/MemberAccessExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/ObjectExpressionSyntax.hpp>
-#include <shard/parsing/nodes/lists/ArgumentsListSyntax.hpp>
-#include <shard/parsing/nodes/members/StructDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/types/IdentifierNameTypeSyntax.hpp>
-#include <shard/parsing/nodes/types/QualifiedNameTypeSyntax.hpp>
-#include <shard/pragmatic/FrameLayout.hpp>
-#include <shard/pragmatic/PragmaticModel.hpp>
-#include <shard/pragmatic/TypeShape.hpp>
-#include <shard/semantic/SemanticModel.hpp>
-#include <shard/semantic/symbols/AccessorSymbol.hpp>
-#include <shard/semantic/symbols/FieldSymbol.hpp>
-#include <shard/semantic/symbols/GenericMethodSymbol.hpp>
-#include <shard/semantic/symbols/MethodSymbol.hpp>
-#include <shard/semantic/symbols/ParameterSymbol.hpp>
-#include <shard/semantic/symbols/StructSymbol.hpp>
-#include <shard/semantic/symbols/VariableSymbol.hpp>
-
-
-#include <shard/semantic/SemanticVisitor.hpp>
-
 #include <shard/compilation/ByteCodeEncoder.hpp>
 #include <shard/compilation/OperationCode.hpp>
-#include <shard/compilation/VirtualProgramImage.hpp>
+
+#include <shard/parsing/SyntaxToken.hpp>
+#include <shard/parsing/TokenType.hpp>
 
 #include <shard/pragmatic/PlacementVerdict.hpp>
 
+#include <shard/semantic/SemanticVisitor.hpp>
+
 #include <gmt/Containers.hpp>
-#include <gmt/Ref.hpp>
 
 #include <cstddef>
 #include <cstdint>
 #include <optional>
-#include <unordered_set>
-#include <vector>
+#include <utility>
 
 namespace shard
 {
+	class AccessorSymbol;
+	class FieldSymbol;
+	class FrameLayout;
+	class GenericMethodSymbol;
+	class PragmaticModel;
+	class TypeShape;
+	class VariableSymbol;
+	class VirtualProgramImage;
+
 	class SHARD_API ByteCodeEmitter final : public SemanticVisitor
 	{
 		/// <summary>

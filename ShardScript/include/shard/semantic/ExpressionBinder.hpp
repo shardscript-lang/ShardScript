@@ -1,85 +1,22 @@
 #pragma once
 #include <shard/Definitions.hpp>
 
-#include <shard/parsing/SyntaxVisitor.hpp>
-#include <shard/semantic/SemanticModel.hpp>
+#include <shard/parsing/SyntaxToken.hpp>
+#include <shard/parsing/TextLocation.hpp>
+#include <shard/parsing/TokenType.hpp>
+
 #include <shard/semantic/SemanticVisitor.hpp>
 #include <shard/semantic/SymbolFactory.hpp>
 
-#include <shard/parsing/nodes/TranslationUnitSyntax.hpp>
-#include <shard/parsing/nodes/MemberDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/TypeSyntax.hpp>
-#include <shard/parsing/nodes/BlockSyntax.hpp>
-
-#include <shard/parsing/nodes/directives/UsingDirectiveSyntax.hpp>
-
-#include <shard/parsing/nodes/lists/ParametersListSyntax.hpp>
-#include <shard/parsing/nodes/lists/ArgumentsListSyntax.hpp>
-#include <shard/parsing/nodes/lists/TypeArgumentsListSyntax.hpp>
-
-#include <shard/parsing/nodes/blocks/ArrowClauseSyntax.hpp>
-#include <shard/parsing/nodes/blocks/StatementsBlockSyntax.hpp>
-
-#include <shard/parsing/nodes/statements/ConditionalClauseSyntax.hpp>
-#include <shard/parsing/nodes/statements/DeferBlockSyntax.hpp>
-#include <shard/parsing/nodes/statements/DeferStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/DeferVariableSyntax.hpp>
-#include <shard/parsing/nodes/statements/ExpressionStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/ReturnStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/ThrowStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/TryStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/VariableStatementSyntax.hpp>
-
-#include <shard/parsing/nodes/expressions/AwaitExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/BinaryExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/CastExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/CollectionExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/IfExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/IndexatorExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/InvokationExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/IsExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/LambdaExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/LiteralExpressionsSyntax.hpp>
-#include <shard/parsing/nodes/expressions/MemberAccessExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/ObjectExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/RangeExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/UnaryExpressionSyntax.hpp>
-
-#include <shard/parsing/nodes/loops/ForInStatementSyntax.hpp>
-#include <shard/parsing/nodes/loops/UntilStatementSyntax.hpp>
-#include <shard/parsing/nodes/loops/WhileStatementSyntax.hpp>
-
-#include <shard/parsing/nodes/members/AccessorDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/ConstructorDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/EnumDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/FieldDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/FunctionDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/IndexatorDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/InterfaceDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/OperatorDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/PropertyDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/StructDeclarationSyntax.hpp>
-
-#include <shard/parsing/nodes/types/ArrayTypeSyntax.hpp>
-#include <shard/parsing/nodes/types/GenericTypeSyntax.hpp>
-#include <shard/parsing/nodes/types/IdentifierNameTypeSyntax.hpp>
-#include <shard/parsing/nodes/types/NullableTypeSyntax.hpp>
-#include <shard/parsing/nodes/types/PredefinedTypeSyntax.hpp>
-#include <shard/parsing/nodes/types/QualifiedNameTypeSyntax.hpp>
-
 #include <gmt/Containers.hpp>
 
+#include <cstddef>
 #include <memory_resource>
 #include <span>
-#include <string>
 #include <string_view>
-#include <unordered_set>
-#include <vector>
 
 namespace shard
 {
-	class OperatorSymbol;
-
 	class SHARD_API ExpressionBinder final : public SemanticVisitor
 	{
 		SymbolFactory m_factory;

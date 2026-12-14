@@ -1,10 +1,14 @@
 #include <shard/compilation/ByteCodeEmitter.hpp>
+#include <shard/compilation/VirtualProgramImage.hpp>
 #include <iostream>
 
 #include <shard/parsing/SyntaxKind.hpp>
 #include <shard/parsing/SyntaxTree.hpp>
 #include <shard/parsing/TokenType.hpp>
 
+#include <shard/parsing/nodes/BlockSyntax.hpp>
+#include <shard/parsing/nodes/ExpressionSyntax.hpp>
+#include <shard/parsing/nodes/StatementSyntax.hpp>
 #include <shard/parsing/nodes/blocks/ArrowClauseSyntax.hpp>
 #include <shard/parsing/nodes/blocks/StatementsBlockSyntax.hpp>
 #include <shard/parsing/nodes/members/AccessorDeclarationSyntax.hpp>
@@ -16,6 +20,7 @@
 #include <shard/parsing/nodes/members/StructDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/expressions/LambdaExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/LiteralExpressionsSyntax.hpp>
+#include <shard/parsing/nodes/statements/ExpressionStatementSyntax.hpp>
 
 #include <shard/pragmatic/FrameLayout.hpp>
 #include <shard/pragmatic/PragmaticModel.hpp>

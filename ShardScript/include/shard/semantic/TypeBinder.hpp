@@ -1,62 +1,12 @@
 #pragma once
 #include <shard/Definitions.hpp>
 
-#include <shard/parsing/SyntaxVisitor.hpp>
-#include <shard/semantic/SemanticModel.hpp>
 #include <shard/semantic/SemanticVisitor.hpp>
 #include <shard/semantic/SymbolFactory.hpp>
-
-#include <shard/parsing/nodes/TranslationUnitSyntax.hpp>
-#include <shard/parsing/nodes/MemberDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/TypeSyntax.hpp>
-
-#include <shard/parsing/nodes/directives/UsingDirectiveSyntax.hpp>
-
-#include <shard/parsing/nodes/lists/ParametersListSyntax.hpp>
-#include <shard/parsing/nodes/lists/ArgumentsListSyntax.hpp>
-#include <shard/parsing/nodes/lists/WhereClausesListSyntax.hpp>
-
-#include <shard/parsing/nodes/statements/ConditionalClauseSyntax.hpp>
-#include <shard/parsing/nodes/statements/DeferStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/ElseStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/ExpressionStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/IfStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/ReturnStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/ThrowStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/TryStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/UnlessStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/VariableStatementSyntax.hpp>
-#include <shard/parsing/nodes/expressions/LambdaExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/ObjectExpressionSyntax.hpp>
-
-#include <shard/parsing/nodes/loops/ForInStatementSyntax.hpp>
-#include <shard/parsing/nodes/loops/UntilStatementSyntax.hpp>
-#include <shard/parsing/nodes/loops/WhileStatementSyntax.hpp>
-
-#include <shard/parsing/nodes/members/AccessorDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/ConstructorDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/DelegateDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/EnumDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/FieldDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/FunctionDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/IndexatorDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/InterfaceDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/OperatorDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/PropertyDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/StructDeclarationSyntax.hpp>
-
-#include <shard/parsing/nodes/types/ArrayTypeSyntax.hpp>
-#include <shard/parsing/nodes/types/GenericTypeSyntax.hpp>
-#include <shard/parsing/nodes/types/IdentifierNameTypeSyntax.hpp>
-#include <shard/parsing/nodes/types/NullableTypeSyntax.hpp>
-#include <shard/parsing/nodes/types/PredefinedTypeSyntax.hpp>
-#include <shard/parsing/nodes/types/QualifiedNameTypeSyntax.hpp>
 
 #include <gmt/Containers.hpp>
 
 #include <string_view>
-#include <unordered_set>
-#include <vector>
 
 namespace shard
 {

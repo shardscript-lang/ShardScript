@@ -1,28 +1,10 @@
 #pragma once
 #include <shard/Definitions.hpp>
 
-#include <shard/parsing/SyntaxVisitor.hpp>
-#include <shard/semantic/SemanticModel.hpp>
 #include <shard/semantic/SemanticVisitor.hpp>
 #include <shard/semantic/SymbolFactory.hpp>
 
-#include <shard/parsing/nodes/TranslationUnitSyntax.hpp>
-#include <shard/parsing/nodes/lists/TypeParametersListSyntax.hpp>
-#include <shard/parsing/nodes/loops/ForInStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/TryStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/VariableStatementSyntax.hpp>
-#include <shard/parsing/nodes/expressions/LambdaExpressionSyntax.hpp>
-#include <shard/parsing/nodes/members/AccessorDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/ConstructorDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/DelegateDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/EnumDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/FieldDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/FunctionDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/IndexatorDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/InterfaceDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/OperatorDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/PropertyDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/StructDeclarationSyntax.hpp>
+#include <gmt/Containers.hpp>
 
 #include <cstdint>
 #include <span>

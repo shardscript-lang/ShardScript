@@ -2,11 +2,15 @@
 
 #include <shard/parsing/SyntaxKind.hpp>
 #include <shard/lexical/SyntaxFacts.hpp>
+#include <shard/parsing/nodes/TypeSyntax.hpp>
+#include <shard/parsing/nodes/expressions/CastExpressionSyntax.hpp>
+#include <shard/parsing/nodes/expressions/IsExpressionSyntax.hpp>
 
 #include <shard/semantic/SemanticModel.hpp>
 #include <shard/semantic/SymbolTable.hpp>
 #include <shard/semantic/symbols/ArrayTypeSymbol.hpp>
 #include <shard/semantic/symbols/GenericTypeSymbol.hpp>
+#include <shard/semantic/symbols/MethodSymbol.hpp>
 #include <shard/semantic/symbols/NullableTypeSymbol.hpp>
 #include <shard/semantic/symbols/OperatorSymbol.hpp>
 #include <shard/semantic/symbols/ParameterSymbol.hpp>

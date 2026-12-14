@@ -2,7 +2,11 @@
 
 #include <shard/lexical/SyntaxFacts.hpp>
 #include <shard/parsing/SyntaxKind.hpp>
+#include <shard/parsing/nodes/ExpressionSyntax.hpp>
+#include <shard/parsing/nodes/expressions/CollectionExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/DefaultExpressionSyntax.hpp>
+#include <shard/parsing/nodes/expressions/LiteralExpressionsSyntax.hpp>
+#include <shard/parsing/nodes/expressions/RangeExpressionSyntax.hpp>
 
 #include <shard/semantic/SemanticModel.hpp>
 #include <shard/semantic/symbols/ArrayTypeSymbol.hpp>
@@ -10,6 +14,7 @@
 #include <shard/semantic/symbols/LeftDenotationSymbol.hpp>
 #include <shard/semantic/symbols/LiteralSymbol.hpp>
 #include <shard/semantic/symbols/NullableTypeSymbol.hpp>
+#include <shard/semantic/symbols/StructSymbol.hpp>
 #include <shard/semantic/symbols/TypeParameterSymbol.hpp>
 
 #include <gmt/Concat.hpp>

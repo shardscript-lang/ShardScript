@@ -2,12 +2,19 @@
 
 #include <shard/parsing/SyntaxKind.hpp>
 #include <shard/parsing/SyntaxVisitor.hpp>
+#include <shard/parsing/nodes/BlockSyntax.hpp>
+#include <shard/parsing/nodes/ExpressionSyntax.hpp>
+#include <shard/parsing/nodes/blocks/ArrowClauseSyntax.hpp>
+#include <shard/parsing/nodes/expressions/AwaitExpressionSyntax.hpp>
+#include <shard/parsing/nodes/expressions/LambdaExpressionSyntax.hpp>
+#include <shard/parsing/nodes/lists/ParametersListSyntax.hpp>
 
 #include <shard/semantic/SemanticModel.hpp>
 #include <shard/semantic/symbols/DelegateTypeSymbol.hpp>
 #include <shard/semantic/symbols/GenericTypeSymbol.hpp>
 #include <shard/semantic/symbols/MethodSymbol.hpp>
 #include <shard/semantic/symbols/ParameterSymbol.hpp>
+#include <shard/semantic/symbols/StructSymbol.hpp>
 
 #include <gmt/Containers.hpp>
 
