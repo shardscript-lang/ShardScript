@@ -777,7 +777,7 @@ ObjectInstance VirtualMachine::invoke_managed(MethodSymbol* method, std::span<co
 	const bool needsReturnBuffer = isValueReturn || layout == nullptr || layout->has_return_slot();
 	const bool missingStorage = returnEntry == nullptr || returnBytes < payloadBytes;
 
-	if (payloadBytes > 0 && needsReturnBuffer && missingStorage)
+	if (payloadBytes > 0 && needsReturnBuffer && missingStorage) [[unlikely]]
 	{
 		ObjectInstance storage = m_collector.allocate_instance(returnShape);
 		m_collector.pin(storage);
@@ -797,10 +797,10 @@ ObjectInstance VirtualMachine::invoke_managed(MethodSymbol* method, std::span<co
 	ObjectInstance result = raised || is_void_method(method) ? ObjectInstance::null() : frame->get_return_slot();
 
 	pop_frame();
-	if (ownsEntry)
+	if (ownsEntry) [[unlikely]]
 		m_collector.unpin(1);
 
-	if (raised)
+	if (raised) [[unlikely]]
 	{
 		if (m_exceptionCapture != nullptr)
 		{
@@ -1702,14 +1702,14 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 			std::int64_t index = frame->pop_entry().as_integer();
 			ObjectInstance instance = frame->pop_entry();
 
-			if (instance == nullptr)
+			if (instance == nullptr) [[unlikely]]
 			{
 				raise_runtime_exception(L"NullReferenceException");
 				break;
 			}
 
 			std::int64_t length = instance.as_length();
-			if (index < 0 || index >= length)
+			if (static_cast<std::uint64_t>(index) >= static_cast<std::uint64_t>(length)) [[unlikely]]
 			{
 				raise_runtime_exception(L"IndexOutOfRangeException");
 				break;
@@ -1717,7 +1717,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 			// the array's own shape already carries its element shape, so an
 			// element access costs no shape-cache probe
-			if (instance.get_shape()->get_element_shape() == nullptr)
+			if (instance.get_shape()->get_element_shape() == nullptr) [[unlikely]]
 			{
 				raise_runtime_exception(L"InvalidOperationException: array value carries no element shape");
 				break;
@@ -1733,20 +1733,20 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 			std::int64_t index = frame->pop_entry().as_integer();
 			ObjectInstance instance = frame->pop_entry();
 
-			if (instance == nullptr)
+			if (instance == nullptr) [[unlikely]]
 			{
 				raise_runtime_exception(L"NullReferenceException");
 				break;
 			}
 
 			std::int64_t length = instance.as_length();
-			if (index < 0 || index >= length)
+			if (static_cast<std::uint64_t>(index) >= static_cast<std::uint64_t>(length)) [[unlikely]]
 			{
 				raise_runtime_exception(L"IndexOutOfRangeException");
 				break;
 			}
 
-			if (instance.get_shape()->get_element_shape() == nullptr)
+			if (instance.get_shape()->get_element_shape() == nullptr) [[unlikely]]
 			{
 				raise_runtime_exception(L"InvalidOperationException: array value carries no element shape");
 				break;
@@ -1880,11 +1880,11 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 			std::span<const ObjectInstance> span = arguments.span();
 
 			MethodSymbol* target = method;
-			if (interfaceSlot != DirectCallSlot)
+			if (interfaceSlot != DirectCallSlot) [[unlikely]]
 			{
 				ObjectInstance receiver;
 				target = resolve_interface_target(span, method, interfaceSlot, receiver);
-				if (target == nullptr)
+				if (target == nullptr) [[unlikely]]
 					break;
 
 				arguments[0] = receiver;
@@ -1903,12 +1903,14 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 			const TypeShape* destinationShape = destination != nullptr ? destination.get_shape() : nullptr;
 			const std::size_t destinationBytes = destinationShape != nullptr ? destinationShape->get_size() : 0;
 
-			ObjectInstance result = invoke(target, span, destination.get_memory(), destinationBytes, layout, interfaceSlot);
+			ObjectInstance result = (isManagedTarget && !target->get_is_async() && !target->get_is_virtual())
+				? invoke_managed(target, span, destination.get_memory(), destinationBytes, layout)
+				: invoke(target, span, destination.get_memory(), destinationBytes, layout, interfaceSlot);
 
 			if (destination != nullptr)
 				m_collector.unpin(1);
 
-			if (frame->get_interruption() == InterruptionReason::ExceptionRaised)
+			if (frame->get_interruption() == InterruptionReason::ExceptionRaised) [[unlikely]]
 				break;
 
 			if (hasResult)
@@ -2017,13 +2019,48 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 				arguments.push_back(frame->pop_entry());
 
 			std::span<const ObjectInstance> span = arguments.span();
+			FrameLayout* layout = m_pragmatic.find_frame_layout(target);
 
-			ObjectInstance result = invoke(target, span);
-			if (frame->get_interruption() == InterruptionReason::ExceptionRaised)
+			struct alignas(16) InlineReturnCell
+			{
+				ObjectHeader header;
+				std::byte payload[64];
+			};
+
+			InlineReturnCell inlineCell;
+			std::byte* returnDestination = nullptr;
+			std::size_t returnBytes = 0;
+
+			const bool isManagedSync = (target->get_calling_convention() == CallingConvention::Managed)
+				&& !target->get_is_async()
+				&& !target->get_is_virtual();
+
+			if (isManagedSync && (layout != nullptr) && layout->has_return_shape())
+			{
+				const TypeShape* returnShape = layout->get_return_shape();
+				if ((returnShape != nullptr) && !returnShape->is_reference() && (returnShape->get_slot_count() == 0) && (returnShape->get_drop_method() == nullptr))
+				{
+					const std::size_t size = returnShape->get_size();
+					if ((size > 0) && (size <= sizeof(inlineCell.payload)))
+					{
+						inlineCell.header.shape = returnShape;
+						inlineCell.header.control = ObjectHeader::STACK_PINNED;
+						inlineCell.header.payloadBytes = static_cast<std::uint32_t>(size);
+						returnDestination = inlineCell.payload;
+						returnBytes = size;
+					}
+				}
+			}
+
+			ObjectInstance result = isManagedSync
+				? invoke_managed(target, span, returnDestination, returnBytes, layout)
+				: invoke(target, span, nullptr, 0, layout);
+
+			if (frame->get_interruption() == InterruptionReason::ExceptionRaised) [[unlikely]]
 				break;
 
 			StructSymbol* returnType = delegateType->get_return_type();
-			if (returnType != nullptr && returnType != m_model.get_table().get_void_primitive())
+			if ((returnType != nullptr) && (returnType != m_model.get_table().get_void_primitive()))
 				push_instance(frame, result);
 
 			break;

@@ -47,8 +47,39 @@ namespace
 		}
 	}
 
-	bool try_multiply(std::int64_t left, std::int64_t right, std::int64_t& result)
+	SHARD_FORCE_INLINE bool try_add(std::int64_t left, std::int64_t right, std::int64_t& result)
 	{
+#if defined(__clang__) || defined(__GNUC__)
+		return !__builtin_add_overflow(left, right, &result);
+#else
+		if ((right > 0 && left > (std::numeric_limits<std::int64_t>::max)() - right)
+			|| (right < 0 && left < (std::numeric_limits<std::int64_t>::min)() - right))
+			return false;
+
+		result = left + right;
+		return true;
+#endif
+	}
+
+	SHARD_FORCE_INLINE bool try_sub(std::int64_t left, std::int64_t right, std::int64_t& result)
+	{
+#if defined(__clang__) || defined(__GNUC__)
+		return !__builtin_sub_overflow(left, right, &result);
+#else
+		if ((right < 0 && left > (std::numeric_limits<std::int64_t>::max)() + right)
+			|| (right > 0 && left < (std::numeric_limits<std::int64_t>::min)() + right))
+			return false;
+
+		result = left - right;
+		return true;
+#endif
+	}
+
+	SHARD_FORCE_INLINE bool try_multiply(std::int64_t left, std::int64_t right, std::int64_t& result)
+	{
+#if defined(__clang__) || defined(__GNUC__)
+		return !__builtin_mul_overflow(left, right, &result);
+#else
 		if (left > 0)
 		{
 			if ((right > 0 && left > (std::numeric_limits<std::int64_t>::max)() / right)
@@ -64,6 +95,7 @@ namespace
 
 		result = left * right;
 		return true;
+#endif
 	}
 }
 
@@ -145,48 +177,33 @@ PrimitiveStatus PrimitiveMath::binary_math(OpCode op, const PrimitiveShapes& sha
 	{
 		case OpCode::MATH_ADDITION:
 		{
-			if ((rightValue > 0 && leftValue > (std::numeric_limits<std::int64_t>::max)() - rightValue)
-				|| (rightValue < 0 && leftValue < (std::numeric_limits<std::int64_t>::min)() - rightValue))
+			if (!try_add(leftValue, rightValue, computed)) [[unlikely]]
 				return PrimitiveStatus::Overflow;
 
-			computed = leftValue + rightValue;
 			break;
 		}
 
 		case OpCode::MATH_SUBTRACT:
 		{
-			if ((rightValue < 0 && leftValue > (std::numeric_limits<std::int64_t>::max)() + rightValue)
-				|| (rightValue > 0 && leftValue < (std::numeric_limits<std::int64_t>::min)() + rightValue))
+			if (!try_sub(leftValue, rightValue, computed)) [[unlikely]]
 				return PrimitiveStatus::Overflow;
 
-			computed = leftValue - rightValue;
 			break;
 		}
 
 		case OpCode::MATH_MULTIPLY:
 		{
-			if (leftValue > 0)
-			{
-				if ((rightValue > 0 && leftValue > (std::numeric_limits<std::int64_t>::max)() / rightValue)
-					|| (rightValue < 0 && rightValue < (std::numeric_limits<std::int64_t>::min)() / leftValue))
-					return PrimitiveStatus::Overflow;
-			}
-			else if (leftValue < 0)
-			{
-				if ((rightValue > 0 && leftValue < (std::numeric_limits<std::int64_t>::min)() / rightValue)
-					|| (rightValue < 0 && leftValue < (std::numeric_limits<std::int64_t>::max)() / rightValue))
-					return PrimitiveStatus::Overflow;
-			}
+			if (!try_multiply(leftValue, rightValue, computed)) [[unlikely]]
+				return PrimitiveStatus::Overflow;
 
-			computed = leftValue * rightValue;
 			break;
 		}
 		case OpCode::MATH_DIVISION:
 		{
-			if (rightValue == 0)
+			if (rightValue == 0) [[unlikely]]
 				return PrimitiveStatus::DivideByZero;
 
-			if (leftValue == (std::numeric_limits<std::int64_t>::min)() && rightValue == -1)
+			if ((leftValue == (std::numeric_limits<std::int64_t>::min)()) && (rightValue == -1)) [[unlikely]]
 				return PrimitiveStatus::Overflow;
 
 			computed = leftValue / rightValue;
@@ -194,10 +211,10 @@ PrimitiveStatus PrimitiveMath::binary_math(OpCode op, const PrimitiveShapes& sha
 		}
 		case OpCode::MATH_MODULO:
 		{
-			if (rightValue == 0)
+			if (rightValue == 0) [[unlikely]]
 				return PrimitiveStatus::DivideByZero;
 
-			if (leftValue == (std::numeric_limits<std::int64_t>::min)() && rightValue == -1)
+			if ((leftValue == (std::numeric_limits<std::int64_t>::min)()) && (rightValue == -1)) [[unlikely]]
 				return PrimitiveStatus::Overflow;
 
 			computed = leftValue % rightValue;
@@ -210,23 +227,23 @@ PrimitiveStatus PrimitiveMath::binary_math(OpCode op, const PrimitiveShapes& sha
 			std::int64_t exponent = rightValue;
 			while (exponent > 0)
 			{
-				if ((exponent & 1) != 0 && !try_multiply(computed, base, computed))
+				if (((exponent & 1) != 0) && !try_multiply(computed, base, computed)) [[unlikely]]
 					return PrimitiveStatus::Overflow;
 
 				exponent >>= 1;
-				if (exponent > 0 && !try_multiply(base, base, base))
+				if ((exponent > 0) && !try_multiply(base, base, base)) [[unlikely]]
 					return PrimitiveStatus::Overflow;
 			}
 			break;
 		}
 		case OpCode::MATH_SHL:
 		{
-			if (rightValue < 0 || rightValue >= 64)
+			if (static_cast<std::uint64_t>(rightValue) >= 64) [[unlikely]]
 				return PrimitiveStatus::Overflow;
 
 			const auto minimum = (std::numeric_limits<std::int64_t>::min)() >> rightValue;
 			const auto maximum = (std::numeric_limits<std::int64_t>::max)() >> rightValue;
-			if (leftValue < minimum || leftValue > maximum)
+			if ((leftValue < minimum) || (leftValue > maximum)) [[unlikely]]
 				return PrimitiveStatus::Overflow;
 
 			const auto bits = static_cast<std::uint64_t>(leftValue) << rightValue;
@@ -236,7 +253,7 @@ PrimitiveStatus PrimitiveMath::binary_math(OpCode op, const PrimitiveShapes& sha
 
 		case OpCode::MATH_SHR:
 		{
-			if (rightValue < 0 || rightValue >= 64)
+			if (static_cast<std::uint64_t>(rightValue) >= 64) [[unlikely]]
 				return PrimitiveStatus::Overflow;
 
 			computed = leftValue >> rightValue;
