@@ -42,6 +42,54 @@ namespace
 		return left * right;
 	}
 
+	constexpr std::size_t PrefetchDistance = 8;
+
+	SHARD_FORCE_INLINE void prefetch_write(const void* address)
+	{
+#if defined(__clang__) || defined(__GNUC__)
+		__builtin_prefetch(address, 1, 1);
+#else
+		(void)address;
+#endif
+	}
+
+	SHARD_FORCE_INLINE void zero_payload(std::byte* payload, std::size_t bytes)
+	{
+		if (bytes <= 32) [[likely]]
+		{
+			if (bytes == 8)
+			{
+				const std::uint64_t zero = 0;
+				std::memcpy(payload, &zero, sizeof(std::uint64_t));
+				return;
+			}
+
+			if (bytes == 16)
+			{
+				const std::uint64_t zeros[2] = { 0, 0 };
+				std::memcpy(payload, zeros, sizeof(zeros));
+				return;
+			}
+
+			if (bytes == 24)
+			{
+				const std::uint64_t zeros[3] = { 0, 0, 0 };
+				std::memcpy(payload, zeros, sizeof(zeros));
+				return;
+			}
+
+			if (bytes == 32)
+			{
+				const std::uint64_t zeros[4] = { 0, 0, 0, 0 };
+				std::memcpy(payload, zeros, sizeof(zeros));
+				return;
+			}
+		}
+
+		if (bytes > 0)
+			std::memset(payload, 0, bytes);
+	}
+
 	// Visits every payload slot of `payload` that can hold a reference, mirroring
 	// the layout the allocating paths build: arrays of reference (or nullable)
 	// elements hold one pointer per element, an array of inline values holds a
@@ -113,13 +161,27 @@ std::size_t SlabAllocator::class_of(std::size_t bytes)
 	return (bytes + Granularity - 1) / Granularity - 1;
 }
 
+std::byte* SlabAllocator::allocate_large(std::size_t bytes)
+{
+	auto* block = static_cast<std::byte*>(gmt::mem_alloc(bytes));
+	if (block == nullptr) [[unlikely]]
+		throw std::bad_alloc();
+
+	return block;
+}
+
+void SlabAllocator::deallocate_large(std::byte* block)
+{
+	gmt::mem_free(block);
+}
+
 std::byte* SlabAllocator::refill(std::size_t classIndex)
 {
 	const std::size_t bytes = (classIndex + 1) * Granularity;
-	const std::size_t span = bytes > PageBytes ? bytes : PageBytes;
+	const std::size_t span = bytes + PageHeaderBytes > PageBytes ? (bytes + PageHeaderBytes) : PageBytes;
 
-	auto* page = static_cast<Page*>(gmt::mem_alloc(span));
-	if (page == nullptr)
+	auto* page = static_cast<Page*>(gmt::mem_alloc_aligned(span, 64));
+	if (page == nullptr) [[unlikely]]
 		throw std::bad_alloc();
 
 	page->next = m_pages;
@@ -128,69 +190,35 @@ std::byte* SlabAllocator::refill(std::size_t classIndex)
 	++m_pageCount;
 	m_mappedBytes += span;
 
-	std::byte* start = reinterpret_cast<std::byte*>(page) + sizeof(Page);
-	const std::size_t usable = span - sizeof(Page);
+	std::byte* const start = reinterpret_cast<std::byte*>(page) + PageHeaderBytes;
+	const std::size_t usable = span - PageHeaderBytes;
 	const std::size_t count = usable / bytes > 0 ? usable / bytes : 1;
 
-	// thread the whole span into the free list before handing out the first slot
-	std::byte* head = nullptr;
-	for (std::size_t i = 0; i < count; ++i)
+	// thread slots in ascending address order so consecutive allocations and GC
+	// sweeps follow the CPU's forward hardware stream prefetcher
+	for (std::size_t i = 0; i + 1 < count; ++i)
 	{
-		std::byte* block = start + i * bytes;
-		std::memcpy(block, &head, sizeof(std::byte*));
-		head = block;
+		std::byte* const current = start + i * bytes;
+		std::byte* const next = current + bytes;
+		std::memcpy(current, &next, sizeof(std::byte*));
 	}
 
-	std::byte* first = head;
-	std::byte* next = nullptr;
-	std::memcpy(&next, first, sizeof(std::byte*));
-	m_classes[classIndex].head = next;
+	std::byte* const last = start + (count - 1) * bytes;
+	std::byte* const terminator = nullptr;
+	std::memcpy(last, &terminator, sizeof(std::byte*));
 
-	return first;
+	m_classes[classIndex].head = count > 1 ? (start + bytes) : nullptr;
+	return start;
 }
 
 std::byte* SlabAllocator::allocate(std::size_t bytes)
 {
-	if (bytes == 0)
-		bytes = Granularity;
-
-	if (bytes > MaxClassBytes)
-	{
-		auto* block = static_cast<std::byte*>(gmt::mem_alloc(bytes));
-		if (block == nullptr)
-			throw std::bad_alloc();
-
-		return block;
-	}
-
-	const std::size_t classIndex = class_of(bytes);
-	std::byte* head = m_classes[classIndex].head;
-	if (head != nullptr)
-	{
-		std::byte* next = nullptr;
-		std::memcpy(&next, head, sizeof(std::byte*));
-		m_classes[classIndex].head = next;
-		return head;
-	}
-
-	return refill(classIndex);
+	return allocate_fast(bytes);
 }
 
 void SlabAllocator::deallocate(std::byte* block, std::size_t bytes)
 {
-	if (block == nullptr)
-		return;
-
-	if (bytes > MaxClassBytes)
-	{
-		gmt::mem_free(block);
-		return;
-	}
-
-	const std::size_t classIndex = class_of(bytes);
-	std::byte* head = m_classes[classIndex].head;
-	std::memcpy(block, &head, sizeof(std::byte*));
-	m_classes[classIndex].head = block;
+	deallocate_fast(block, bytes);
 }
 
 void SlabAllocator::release_all()
@@ -261,25 +289,24 @@ ObjectInstance GarbageCollector::allocate_block(const TypeShape* shape, std::siz
 	const bool budgetExceeded = (m_schedule.allocationsSinceReconcile >= objectBudget)
 		|| (m_schedule.bytesSinceReconcile >= byteBudget);
 
-	if (m_stressMode || budgetExceeded)
+	if (m_stressMode || budgetExceeded) [[unlikely]]
 		reconcile();
 
 	const std::size_t totalBytes = object_bytes(payloadBytes);
-	std::byte* block = m_slab.allocate(totalBytes);
+	std::byte* block = m_slab.allocate_fast(totalBytes);
 
 	auto* header = reinterpret_cast<ObjectHeader*>(block);
 	header->shape = shape;
-	header->control = 0;
+	header->control = ObjectHeader::YOUNG;
 	header->payloadBytes = static_cast<std::uint32_t>(payloadBytes);
 
 	std::byte* payload = payload_of(header);
-	std::memset(payload, 0, payloadBytes);
+	zero_payload(payload, payloadBytes);
 
 	// a fresh object holds no counts, so nothing adopts it yet. It is marked young
 	// rather than queued: the young table is what protects it from the very pass its
 	// own construction may trigger, and graduation turns it into a candidate one pass
 	// later
-	header->control |= ObjectHeader::YOUNG;
 	m_youngTable.push_back(payload);
 
 	++m_stats.liveObjects;
@@ -866,17 +893,39 @@ void GarbageCollector::mark_roots()
 	RootBuffer roots;
 	collect_root_payloads(roots);
 
-	for (std::size_t i = 0; i < roots.size(); ++i)
+	const std::size_t count = roots.size();
+	for (std::size_t i = 0; i < count; ++i)
+	{
+		if (i + PrefetchDistance < count)
+		{
+			std::byte* const upcoming = roots[i + PrefetchDistance];
+			if (upcoming != nullptr)
+				prefetch_write(header_of(upcoming));
+		}
+
 		mark_stack_value(roots[i]);
+	}
 }
 
 void GarbageCollector::clear_marks()
 {
-	for (std::byte* payload : m_markedHeap)
-		header_of(payload)->control &= ~ObjectHeader::MARKED;
+	const std::size_t heapCount = m_markedHeap.size();
+	for (std::size_t i = 0; i < heapCount; ++i)
+	{
+		if (i + PrefetchDistance < heapCount)
+			prefetch_write(header_of(m_markedHeap[i + PrefetchDistance]));
 
-	for (std::byte* payload : m_markedStack)
-		header_of(payload)->control &= ~ObjectHeader::MARKED;
+		header_of(m_markedHeap[i])->control &= ~ObjectHeader::MARKED;
+	}
+
+	const std::size_t stackCount = m_markedStack.size();
+	for (std::size_t i = 0; i < stackCount; ++i)
+	{
+		if (i + PrefetchDistance < stackCount)
+			prefetch_write(header_of(m_markedStack[i + PrefetchDistance]));
+
+		header_of(m_markedStack[i])->control &= ~ObjectHeader::MARKED;
+	}
 
 	m_markedHeap.clear();
 	m_markedStack.clear();
@@ -894,7 +943,7 @@ void GarbageCollector::destroy_object(std::byte* payload)
 
 	// every weak field that observes this object is cleared first: the storage is
 	// about to be reused, so a stale pointer would silently become a live one
-	if ((header->control & WEAKLY_OBSERVED_BIT) != 0)
+	if ((header->control & WEAKLY_OBSERVED_BIT) != 0) [[unlikely]]
 	{
 		auto observers = m_weakSlots.find(payload);
 		if (observers != m_weakSlots.end())
@@ -916,7 +965,7 @@ void GarbageCollector::destroy_object(std::byte* payload)
 
 	m_stats.liveBytes = totalBytes <= m_stats.liveBytes ? m_stats.liveBytes - totalBytes : 0;
 
-	m_slab.deallocate(reinterpret_cast<std::byte*>(header), totalBytes);
+	m_slab.deallocate_fast(reinterpret_cast<std::byte*>(header), totalBytes);
 }
 
 void GarbageCollector::set_finalizer_runner(FinalizerRunner runner, void* context)
@@ -940,6 +989,9 @@ void GarbageCollector::reconcile()
 	std::size_t write = 0;
 	for (std::size_t read = 0; read < m_zeroCountTable.size(); ++read)
 	{
+		if (read + PrefetchDistance < m_zeroCountTable.size())
+			prefetch_write(header_of(m_zeroCountTable[read + PrefetchDistance]));
+
 		std::byte* payload = m_zeroCountTable[read];
 		ObjectHeader* header = header_of(payload);
 
@@ -966,7 +1018,7 @@ void GarbageCollector::reconcile()
 		if (header->shape != nullptr)
 			dropMethod = header->shape->get_drop_method();
 
-		if (dropMethod != nullptr && !header->is_finalized())
+		if (dropMethod != nullptr && !header->is_finalized()) [[unlikely]]
 		{
 			m_finalizers.push_back(payload);
 			m_zeroCountTable[write++] = payload;
@@ -982,8 +1034,13 @@ void GarbageCollector::reconcile()
 	// the objects born during this pass graduate to free candidates: they survived a
 	// full pass, so anything that was going to store them had the chance to. One that
 	// an eager release already queued keeps its entry
-	for (std::byte* payload : m_youngTable)
+	const std::size_t youngCount = m_youngTable.size();
+	for (std::size_t i = 0; i < youngCount; ++i)
 	{
+		if (i + PrefetchDistance < youngCount)
+			prefetch_write(header_of(m_youngTable[i + PrefetchDistance]));
+
+		std::byte* payload = m_youngTable[i];
 		ObjectHeader* header = header_of(payload);
 		header->clear_young();
 

@@ -29,6 +29,8 @@ namespace shard
 	/// </summary>
 	class SHARD_API SlabAllocator
 	{
+		friend class GarbageCollector;
+
 		// ---- types -------------------------------------------------------------
 
 		struct Page
@@ -48,6 +50,7 @@ namespace shard
 		static constexpr std::size_t MaxClassBytes = 512;
 		static constexpr std::size_t ClassCount = MaxClassBytes / Granularity;
 		static constexpr std::size_t PageBytes = 64 * 1024;
+		static constexpr std::size_t PageHeaderBytes = 64;
 
 		FreeClass m_classes[ClassCount];
 		Page* m_pages = nullptr;
@@ -56,7 +59,47 @@ namespace shard
 
 		// ---- methods -----------------------------------------------------------
 
-		std::byte* refill(std::size_t classIndex);
+		SHARD_NOINLINE std::byte* refill(std::size_t classIndex);
+		static SHARD_NOINLINE std::byte* allocate_large(std::size_t bytes);
+		static SHARD_NOINLINE void deallocate_large(std::byte* block);
+
+		SHARD_FORCE_INLINE std::byte* allocate_fast(std::size_t bytes)
+		{
+			if (bytes == 0) [[unlikely]]
+				bytes = Granularity;
+
+			if (bytes > MaxClassBytes) [[unlikely]]
+				return allocate_large(bytes);
+
+			const std::size_t classIndex = (bytes + Granularity - 1) / Granularity - 1;
+			std::byte* const head = m_classes[classIndex].head;
+			if (head != nullptr) [[likely]]
+			{
+				std::byte* next = nullptr;
+				std::memcpy(&next, head, sizeof(std::byte*));
+				m_classes[classIndex].head = next;
+				return head;
+			}
+
+			return refill(classIndex);
+		}
+
+		SHARD_FORCE_INLINE void deallocate_fast(std::byte* block, std::size_t bytes)
+		{
+			if (block == nullptr) [[unlikely]]
+				return;
+
+			if (bytes > MaxClassBytes) [[unlikely]]
+			{
+				deallocate_large(block);
+				return;
+			}
+
+			const std::size_t classIndex = bytes == 0 ? 0 : (bytes + Granularity - 1) / Granularity - 1;
+			std::byte* const head = m_classes[classIndex].head;
+			std::memcpy(block, &head, sizeof(std::byte*));
+			m_classes[classIndex].head = block;
+		}
 
 	public:
 		// ---- ctors -------------------------------------------------------------
@@ -160,7 +203,7 @@ namespace shard
 
 		// ---- fields ------------------------------------------------------------
 
-		// ---- dependencies and the pool -----------------------------------------
+		// ---- hot allocation, frame registration and refcount state -------------
 
 		static constexpr std::uint32_t WEAKLY_OBSERVED_BIT = 1u << 30;
 		static constexpr std::size_t MIN_RECONCILE_OBJECTS = 256;
@@ -168,19 +211,9 @@ namespace shard
 
 		SemanticModel& m_model;
 		PragmaticModel& m_pragmatic;
+		CallStackFrame* m_frameHead = nullptr;
 		const TypeShape* m_stringShape = nullptr;
-		SlabAllocator m_slab;
-
-		// ---- bookkeeping -------------------------------------------------------
-
-		Stats m_stats;
 		Schedule m_schedule;
-
-		/// <summary>
-		/// Count reached zero and awaits a pass, reconciled against the frame slots before
-		/// anything is reclaimed.
-		/// </summary>
-		gmt::vector<std::byte*> m_zeroCountTable;
 
 		/// <summary>
 		/// Born since the last pass. One full pass of grace is what makes "allocate, then fill"
@@ -189,17 +222,30 @@ namespace shard
 		gmt::vector<std::byte*> m_youngTable;
 
 		/// <summary>
-		/// One walk's reachability marks, cleared when the walk ends.
+		/// Count reached zero and awaits a pass, reconciled against the frame slots before
+		/// anything is reclaimed.
 		/// </summary>
-		gmt::vector<std::byte*> m_markedHeap;
-		gmt::vector<std::byte*> m_markedStack;
-
-		// ---- pass state --------------------------------------------------------
+		gmt::vector<std::byte*> m_zeroCountTable;
 
 		bool m_reconciling = false;
 		bool m_stressMode = false;
 		bool m_drainingEager = false;
 
+		gmt::vector<ObjectInstance> m_pinned;
+		Stats m_stats;
+
+		// ---- slab pool ---------------------------------------------------------
+
+		SlabAllocator m_slab;
+
+		// ---- cold pass, finalizer and weak/static registries -------------------
+
+		/// <summary>
+		/// One walk's reachability marks, cleared when the walk ends.
+		/// </summary>
+		gmt::vector<std::byte*> m_markedHeap;
+		gmt::vector<std::byte*> m_markedStack;
+		gmt::vector<std::byte*> m_eager;
 		gmt::vector<std::byte*> m_finalizers;
 		gmt::vector<std::byte*> m_pendingFinalizers;
 
@@ -211,10 +257,7 @@ namespace shard
 		void (*m_finalizerRunner)(void* context, std::byte* payload) = nullptr;
 		void* m_finalizerContext = nullptr;
 
-		gmt::vector<std::byte*> m_eager;
-
-		// ---- roots -------------------------------------------------------------
-		CallStackFrame* m_frameHead = nullptr;
+		gmt::vector<ObjectInstance> m_roots;
 
 		/// <summary>
 		/// Weak slots by target: when a target is reclaimed, every slot that observes it is
@@ -225,8 +268,6 @@ namespace shard
 
 		gmt::unordered_map<StaticKey, StaticStorage, StaticKeyHash> m_statics;
 		gmt::map<gmt::wstring, ObjectInstance, std::less<>> m_internedStrings;
-		gmt::vector<ObjectInstance> m_pinned;
-		gmt::vector<ObjectInstance> m_roots;
 
 		// ---- methods -----------------------------------------------------------
 
