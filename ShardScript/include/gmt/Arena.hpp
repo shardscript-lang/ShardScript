@@ -134,7 +134,8 @@ namespace gmt
 		m_cursor = aligned + sizeof(T);
 
 		T* obj = static_cast<T*>(new (address) T(std::forward<Args>(args)...));
-		if constexpr (!std::is_trivially_destructible_v<T>)
+		constexpr bool skipDestructor = std::is_trivially_destructible_v<T> || requires { T::ArenaNoOpDestructor; };
+		if constexpr (!skipDestructor)
 			// the record holds an arena offset, not an address distance: chunks are
 			// separate allocations, so only `aligned` maps back through resolve()
 			detail::register_destructor(m_destructors, aligned, detail::destructor_type_index<T>(), sizeof(T), startedNewChunk);

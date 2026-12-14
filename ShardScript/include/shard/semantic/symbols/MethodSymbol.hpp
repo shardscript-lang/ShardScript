@@ -32,23 +32,22 @@ namespace shard
 
 	class SHARD_API MethodSymbol : public MemberSymbol
 	{
-		CallingConvention m_callingConvention = CallingConvention::None;
 		void* m_functionPointer = nullptr;
-
 		StructSymbol* m_returnType = nullptr;
 		gmt::vector<TypeParameterSymbol*> m_typeParameters;
 		gmt::vector<ParameterSymbol*> m_parameters;
 
-		bool m_isVirtual = false;
-		bool m_isAsync = false;
-
-		EscapeContract m_instanceEscapeContract = EscapeContract::GLOBAL;
-
-		MethodEffectSummary m_effectSummary;
-		bool m_effectsComputed = false;
+		gmt::unique_ptr<MethodEffectSummary> m_effectSummary;
 
 		std::uint64_t m_cachedLayoutModelId = 0;
 		FrameLayout* m_cachedLayout = nullptr;
+
+		CallingConvention m_callingConvention = CallingConvention::None;
+		EscapeContract m_instanceEscapeContract = EscapeContract::GLOBAL;
+
+		bool m_isVirtual = false;
+		bool m_isAsync = false;
+		bool m_effectsComputed = false;
 
 		friend class PragmaticModel;
 

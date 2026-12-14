@@ -11,7 +11,4 @@ SyntaxNode::SyntaxNode(
 	m_parent(parent)
 { }
 
-SyntaxNode::~SyntaxNode()
-{
-	m_parent = nullptr;
-}
+SyntaxNode::~SyntaxNode() = default;

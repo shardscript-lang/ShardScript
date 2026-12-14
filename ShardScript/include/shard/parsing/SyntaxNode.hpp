@@ -5,6 +5,7 @@
 #include <shard/parsing/SyntaxKind.hpp>
 #include <shard/parsing/SyntaxToken.hpp>
 
+#include <gmt/Arena.hpp>
 #include <gmt/Ref.hpp>
 
 namespace shard
@@ -13,8 +14,12 @@ namespace shard
 
 	class SHARD_API SyntaxNode
 	{
+		static constexpr bool ArenaNoOpDestructor = true;
+
 		SyntaxKind m_kind;
 		SyntaxNode* m_parent = nullptr;
+
+		friend class gmt::Arena;
 
 	public:
 		SyntaxNode(const SyntaxKind kind, SyntaxNode* parent);

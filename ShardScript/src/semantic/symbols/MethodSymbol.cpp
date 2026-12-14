@@ -92,12 +92,19 @@ void MethodSymbol::set_instance_escape_contract(EscapeContract escapeContract)
 
 MethodEffectSummary& MethodSymbol::get_effect_summary()
 {
-	return m_effectSummary;
+	if (m_effectSummary == nullptr)
+		m_effectSummary = gmt::make_unique<MethodEffectSummary>();
+
+	return *m_effectSummary;
 }
 
 const MethodEffectSummary& MethodSymbol::get_effect_summary() const
 {
-	return m_effectSummary;
+	if (m_effectSummary != nullptr)
+		return *m_effectSummary;
+
+	static const MethodEffectSummary emptySummary{};
+	return emptySummary;
 }
 
 bool MethodSymbol::get_effects_computed() const
