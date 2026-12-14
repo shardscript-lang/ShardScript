@@ -19,6 +19,8 @@ namespace shard
 	class StructSymbol;
 	class TypeParameterSymbol;
 	class ParameterSymbol;
+	class FrameLayout;
+	class PragmaticModel;
 
 	enum class CallingConvention
 	{
@@ -44,6 +46,11 @@ namespace shard
 
 		MethodEffectSummary m_effectSummary;
 		bool m_effectsComputed = false;
+
+		std::uint64_t m_cachedLayoutModelId = 0;
+		FrameLayout* m_cachedLayout = nullptr;
+
+		friend class PragmaticModel;
 
 	public:
 		MethodSymbol(std::wstring_view name, SyntaxSymbol* parent);

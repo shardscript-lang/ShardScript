@@ -56,10 +56,20 @@ namespace shard
 		TypeShapeCache m_typeShapeCache;
 
 		/// <summary>
-		/// Per-method frame metadata.
+		/// Per-method frame metadata stored in fixed contiguous chunks so FrameLayout*
+		/// pointers never relocate while avoiding per-node heap allocations.
 		/// </summary>
-		gmt::unordered_map<MethodSymbol*, FrameLayout> m_frameLayouts;
-		gmt::deque<FrameLayout> m_dispatchLayouts;
+		static constexpr std::size_t LayoutBlockCapacity = 64;
+		struct LayoutBlock
+		{
+			alignas(FrameLayout) std::byte storage[sizeof(FrameLayout) * LayoutBlockCapacity];
+			std::size_t count = 0;
+		};
+
+		std::uint64_t m_modelId = 0;
+		gmt::vector<LayoutBlock*> m_layoutBlocks;
+		gmt::unordered_map<MethodSymbol*, FrameLayout*> m_frameLayouts;
+		gmt::vector<FrameLayout*> m_dispatchLayouts;
 
 		/// <summary>
 		/// The absolute frame slot per local symbol; argument slots are part of the numbering.
@@ -80,6 +90,8 @@ namespace shard
 
 		// ---- methods -----------------------------------------------------------
 
+		FrameLayout* allocate_frame_layout();
+
 		void fill_vtable(SemanticModel& model, TypeShape* shape);
 		void fill_vtable_for_interfaces(SemanticModel& model, StructSymbol* concrete, StructSymbol* source, gmt::vector<MethodSymbol*>& entries, gmt::unordered_set<StructSymbol*>& visited);
 		void fill_vtable_for_interface(SemanticModel& model, StructSymbol* concrete, StructSymbol* interfaceType, GenericTypeSymbol* interfaceWithin, gmt::vector<MethodSymbol*>& entries);
@@ -88,8 +100,8 @@ namespace shard
 	public:
 		// ---- ctors -------------------------------------------------------------
 
-		PragmaticModel() = default;
-		~PragmaticModel() = default;
+		PragmaticModel();
+		~PragmaticModel();
 
 		PragmaticModel(const PragmaticModel&) = delete;
 		PragmaticModel& operator=(const PragmaticModel&) = delete;

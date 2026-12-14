@@ -10,10 +10,51 @@
 #include <shard/semantic/symbols/PropertySymbol.hpp>
 #include <shard/semantic/symbols/StructSymbol.hpp>
 
+#include <gmt/Allocator.hpp>
 #include <gmt/Containers.hpp>
-#include <gmt/InlineVector.hpp>
+
+#include <atomic>
+#include <new>
 
 using namespace shard;
+
+namespace
+{
+	std::atomic<std::uint64_t> g_nextPragmaticModelId{ 1 };
+}
+
+PragmaticModel::PragmaticModel()
+	: m_modelId(g_nextPragmaticModelId.fetch_add(1, std::memory_order_relaxed))
+{
+}
+
+PragmaticModel::~PragmaticModel()
+{
+	for (LayoutBlock* block : m_layoutBlocks)
+	{
+		FrameLayout* layouts = reinterpret_cast<FrameLayout*>(block->storage);
+		for (std::size_t i = 0; i < block->count; ++i)
+			layouts[i].~FrameLayout();
+
+		gmt::mem_free(block);
+	}
+	m_layoutBlocks.clear();
+}
+
+FrameLayout* PragmaticModel::allocate_frame_layout()
+{
+	if (m_layoutBlocks.empty() || m_layoutBlocks.back()->count >= LayoutBlockCapacity)
+	{
+		void* raw = gmt::mem_alloc_aligned(sizeof(LayoutBlock), alignof(LayoutBlock));
+		auto* block = new (raw) LayoutBlock{};
+		m_layoutBlocks.push_back(block);
+	}
+
+	LayoutBlock* block = m_layoutBlocks.back();
+	FrameLayout* slot = reinterpret_cast<FrameLayout*>(block->storage) + block->count;
+	++block->count;
+	return new (slot) FrameLayout();
+}
 
 void PragmaticModel::set_allocation_site_verdict(const ExpressionSyntax* site, PlacementVerdict verdict)
 {
@@ -235,45 +276,89 @@ void PragmaticModel::assign_vtable_entry(SemanticModel& model, StructSymbol* con
 
 FrameLayout* PragmaticModel::find_frame_layout(MethodSymbol* method) const
 {
+	if (method == nullptr)
+		return nullptr;
+
+	if (method->m_cachedLayoutModelId == m_modelId)
+		return method->m_cachedLayout;
+
 	auto choice = m_frameLayouts.find(method);
 	if (choice == m_frameLayouts.end())
 		return nullptr;
 
-	return const_cast<FrameLayout*>(&choice->second);
+	method->m_cachedLayoutModelId = m_modelId;
+	method->m_cachedLayout = choice->second;
+	return choice->second;
 }
 
 FrameLayout& PragmaticModel::get_or_create_frame_layout(MethodSymbol* method)
 {
-	return m_frameLayouts[method];
+	if (method != nullptr && method->m_cachedLayoutModelId == m_modelId && method->m_cachedLayout != nullptr)
+		return *method->m_cachedLayout;
+
+	auto choice = m_frameLayouts.find(method);
+	if (choice != m_frameLayouts.end())
+	{
+		if (method != nullptr)
+		{
+			method->m_cachedLayoutModelId = m_modelId;
+			method->m_cachedLayout = choice->second;
+		}
+		return *choice->second;
+	}
+
+	FrameLayout* layout = allocate_frame_layout();
+	m_frameLayouts.emplace(method, layout);
+	if (method != nullptr)
+	{
+		method->m_cachedLayoutModelId = m_modelId;
+		method->m_cachedLayout = layout;
+	}
+	return *layout;
 }
 
 FrameLayout& PragmaticModel::get_or_create_frame_layout(SemanticModel& model, MethodSymbol* method)
 {
+	if (method != nullptr && method->m_cachedLayoutModelId == m_modelId && method->m_cachedLayout != nullptr)
+		return *method->m_cachedLayout;
+
 	auto choice = m_frameLayouts.find(method);
 	if (choice != m_frameLayouts.end())
-		return choice->second;
+	{
+		if (method != nullptr)
+		{
+			method->m_cachedLayoutModelId = m_modelId;
+			method->m_cachedLayout = choice->second;
+		}
+		return *choice->second;
+	}
 
 	if (!method->get_is_generic_instantiation())
-		return m_frameLayouts[method];
+		return get_or_create_frame_layout(method);
 
 	GenericMethodSymbol* instantiation = static_cast<GenericMethodSymbol*>(method);
 	FrameLayout* open = find_frame_layout(instantiation->get_underlaying_method());
 	if (open == nullptr)
-		return m_frameLayouts[method];
+		return get_or_create_frame_layout(method);
 
 	const gmt::vector<StructSymbol*>& arguments = instantiation->get_type_arguments();
-	FrameLayout& layout = m_frameLayouts[method];
+	FrameLayout& layout = get_or_create_frame_layout(method);
+
+	const auto& openArgs = open->get_argument_types();
+	const auto& openVars = open->get_variable_slots();
 
 	layout.set_argument_count(open->get_argument_count());
-	for (StructSymbol* argumentType : open->get_argument_types())
+	for (StructSymbol* argumentType : openArgs)
 		layout.add_argument(model.substitute_type(argumentType, arguments));
 
-	gmt::inline_vector<const TypeShape*, 8> argumentShapes;
+	gmt::vector<const TypeShape*> argumentShapes;
+	argumentShapes.reserve(layout.get_argument_types().size());
 	for (StructSymbol* argumentType : layout.get_argument_types())
 		argumentShapes.push_back((argumentType == nullptr || model.contains_type_parameter(argumentType)) ? nullptr : find_or_create_type_shape(model, argumentType));
 
-	gmt::inline_vector<const TypeShape*, 8> variableShapes;
-	for (const FrameSlotRecipe& recipe : open->get_variable_slots())
+	gmt::vector<const TypeShape*> variableShapes;
+	variableShapes.reserve(openVars.size());
+	for (const FrameSlotRecipe& recipe : openVars)
 	{
 		StructSymbol* slotType = recipe.concreteType;
 		if (recipe.typeParameterIndex >= 0)
@@ -291,15 +376,16 @@ FrameLayout& PragmaticModel::get_or_create_frame_layout(SemanticModel& model, Me
 		variableShapes.push_back((slotType == nullptr || model.contains_type_parameter(slotType)) ? nullptr : find_or_create_type_shape(model, slotType));
 	}
 
-	layout.set_argument_shapes(gmt::vector<const TypeShape*>(argumentShapes.get_vector().begin(), argumentShapes.get_vector().end()));
-	layout.set_variable_shapes(gmt::vector<const TypeShape*>(variableShapes.get_vector().begin(), variableShapes.get_vector().end()));
-	layout.set_locals_bytes(layout.compute_locals_bytes(argumentShapes.get_vector(), variableShapes.get_vector()));
+	const std::size_t localsBytes = layout.compute_locals_bytes(argumentShapes, variableShapes);
+	layout.set_argument_shapes(std::move(argumentShapes));
+	layout.set_variable_shapes(std::move(variableShapes));
+	layout.set_locals_bytes(localsBytes);
 	return layout;
 }
 
 FrameLayout& PragmaticModel::get_or_create_native_layout(SemanticModel& model, MethodSymbol* method)
 {
-	FrameLayout& layout = m_frameLayouts[method];
+	FrameLayout& layout = get_or_create_frame_layout(method);
 	if (layout.is_complete())
 		return layout;
 
@@ -321,7 +407,9 @@ FrameLayout& PragmaticModel::get_or_create_native_layout(SemanticModel& model, M
 		return model.substitute_type(type, *typeArguments);
 	};
 
-	gmt::inline_vector<const TypeShape*, 8> argumentShapes;
+	const std::size_t expectedArgs = declaration->get_parameters().size() + (declaration->get_linking() == LINK_INSTANCE ? 1 : 0);
+	gmt::vector<const TypeShape*> argumentShapes;
+	argumentShapes.reserve(expectedArgs);
 	auto add_argument = [&](StructSymbol* type)
 	{
 		type = substitute(type);
@@ -349,10 +437,11 @@ FrameLayout& PragmaticModel::get_or_create_native_layout(SemanticModel& model, M
 	for (ParameterSymbol* parameter : declaration->get_parameters())
 		add_argument(parameter != nullptr ? parameter->get_type() : nullptr);
 
-	layout.set_argument_count(static_cast<std::uint16_t>(argumentShapes.get_vector().size()));
-	layout.set_argument_shapes(gmt::vector<const TypeShape*>(argumentShapes.get_vector().begin(), argumentShapes.get_vector().end()));
+	const std::size_t localsBytes = layout.compute_locals_bytes(argumentShapes, {});
+	layout.set_argument_count(static_cast<std::uint16_t>(argumentShapes.size()));
+	layout.set_argument_shapes(std::move(argumentShapes));
 	layout.set_variable_shapes({});
-	layout.set_locals_bytes(layout.compute_locals_bytes(argumentShapes.get_vector(), {}));
+	layout.set_locals_bytes(localsBytes);
 
 	// an open return type carries its shape in the value, so the layout publishes none
 	SymbolTable& table = model.get_table();
@@ -369,14 +458,15 @@ FrameLayout& PragmaticModel::get_or_create_native_layout(SemanticModel& model, M
 FrameLayout& PragmaticModel::get_or_create_dispatch_layout(std::size_t argumentCount)
 {
 	while (m_dispatchLayouts.size() <= argumentCount)
-		m_dispatchLayouts.emplace_back();
+		m_dispatchLayouts.push_back(allocate_frame_layout());
 
-	FrameLayout& layout = m_dispatchLayouts[argumentCount];
+	FrameLayout& layout = *m_dispatchLayouts[argumentCount];
 	if (layout.is_complete())
 		return layout;
 
 	// the slots carry no declared type: every argument keeps the shape of the value
 	gmt::vector<const TypeShape*> argumentShapes;
+	argumentShapes.reserve(argumentCount);
 	for (std::size_t i = 0; i < argumentCount; ++i)
 	{
 		layout.add_argument(nullptr);
