@@ -2,57 +2,57 @@
 #include <shard/Definitions.hpp>
 
 #include <shard/parsing/SyntaxToken.hpp>
-#include <shard/parsing/nodes/directives/NamespaceDirectiveSyntax.hpp>
-#include <shard/parsing/nodes/lists/ParametersListSyntax.hpp>
-#include <shard/parsing/nodes/loops/ForInStatementSyntax.hpp>
-#include <shard/parsing/nodes/members/AccessorDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/ConstructorDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/DelegateDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/EnumDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/FieldDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/FunctionDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/IndexatorDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/InterfaceDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/OperatorDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/PropertyDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/StructDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/statements/VariableStatementSyntax.hpp>
-#include <shard/parsing/nodes/types/ArrayTypeSyntax.hpp>
-#include <shard/parsing/nodes/types/GenericTypeSyntax.hpp>
-#include <shard/parsing/nodes/types/NullableTypeSyntax.hpp>
-
-#include <shard/semantic/SymbolTable.hpp>
-#include <shard/semantic/symbols/AccessorSymbol.hpp>
-#include <shard/semantic/symbols/ArrayTypeSymbol.hpp>
-#include <shard/semantic/symbols/ConstructorSymbol.hpp>
-#include <shard/semantic/symbols/DelegateTypeSymbol.hpp>
-#include <shard/semantic/symbols/EnumSymbol.hpp>
-#include <shard/semantic/symbols/FieldSymbol.hpp>
-#include <shard/semantic/symbols/GenericTypeSymbol.hpp>
-#include <shard/semantic/symbols/IndexatorSymbol.hpp>
-#include <shard/semantic/symbols/InterfaceSymbol.hpp>
 #include <shard/semantic/symbols/MemberSymbol.hpp>
-#include <shard/semantic/symbols/MethodSymbol.hpp>
-#include <shard/semantic/symbols/NamespaceSymbol.hpp>
-#include <shard/semantic/symbols/NullableTypeSymbol.hpp>
-#include <shard/semantic/symbols/OperatorSymbol.hpp>
 #include <shard/semantic/symbols/ParameterSymbol.hpp>
-#include <shard/semantic/symbols/PropertySymbol.hpp>
-#include <shard/semantic/symbols/StructSymbol.hpp>
-#include <shard/semantic/symbols/TypeParameterSymbol.hpp>
-#include <shard/semantic/symbols/VariableSymbol.hpp>
 
 #include <gmt/Containers.hpp>
-#include <gmt/Ref.hpp>
-#include <span>
 
+#include <cstddef>
 #include <cstdint>
-#include <string_view>
 #include <span>
-#include <vector>
+#include <string_view>
 
 namespace shard
 {
+	class AccessorDeclarationSyntax;
+	class ArrayTypeSyntax;
+	class ConstructorDeclarationSyntax;
+	class DelegateDeclarationSyntax;
+	class EnumDeclarationSyntax;
+	class FieldDeclarationSyntax;
+	class ForInStatementSyntax;
+	class FunctionDeclarationSyntax;
+	class GenericTypeSyntax;
+	class IndexatorDeclarationSyntax;
+	class InterfaceDeclarationSyntax;
+	class NamespaceDirectiveSyntax;
+	class NullableTypeSyntax;
+	class OperatorDeclarationSyntax;
+	class ParameterSyntax;
+	class PropertyDeclarationSyntax;
+	class StructDeclarationSyntax;
+	class VariableStatementSyntax;
+
+	class AccessorSymbol;
+	class ArrayTypeSymbol;
+	class ConstructorSymbol;
+	class DelegateTypeSymbol;
+	class EnumSymbol;
+	class FieldSymbol;
+	class GenericTypeSymbol;
+	class IndexatorSymbol;
+	class InterfaceSymbol;
+	class MethodSymbol;
+	class NamespaceSymbol;
+	class NullableTypeSymbol;
+	class OperatorSymbol;
+	class PropertySymbol;
+	class StructSymbol;
+	class SymbolTable;
+	class SyntaxSymbol;
+	class TypeParameterSymbol;
+	class VariableSymbol;
+
 	class SHARD_API SymbolFactory
 	{
 		SymbolTable* m_table;

@@ -89,6 +89,7 @@
 #include <shard/parsing/nodes/expressions/BinaryExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/CastExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/CollectionExpressionSyntax.hpp>
+#include <shard/parsing/nodes/expressions/DefaultExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/IfExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/IsExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/LiteralExpressionsSyntax.hpp>

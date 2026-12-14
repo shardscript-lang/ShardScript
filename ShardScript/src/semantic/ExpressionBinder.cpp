@@ -8,6 +8,7 @@
 
 #include <shard/semantic/SemanticModel.hpp>
 #include <shard/semantic/SemanticScope.hpp>
+#include <shard/semantic/symbols/AccessorSymbol.hpp>
 #include <shard/semantic/symbols/ArrayTypeSymbol.hpp>
 #include <shard/semantic/symbols/ConstructorSymbol.hpp>
 #include <shard/semantic/symbols/FieldSymbol.hpp>

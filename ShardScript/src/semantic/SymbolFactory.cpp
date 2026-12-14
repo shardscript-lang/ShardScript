@@ -2,6 +2,43 @@
 
 #include <shard/lexical/SyntaxFacts.hpp>
 #include <shard/parsing/SyntaxKind.hpp>
+#include <shard/parsing/nodes/directives/NamespaceDirectiveSyntax.hpp>
+#include <shard/parsing/nodes/lists/ParametersListSyntax.hpp>
+#include <shard/parsing/nodes/loops/ForInStatementSyntax.hpp>
+#include <shard/parsing/nodes/members/AccessorDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/members/ConstructorDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/members/DelegateDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/members/EnumDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/members/FieldDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/members/FunctionDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/members/IndexatorDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/members/InterfaceDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/members/OperatorDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/members/PropertyDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/members/StructDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/statements/VariableStatementSyntax.hpp>
+#include <shard/parsing/nodes/types/ArrayTypeSyntax.hpp>
+#include <shard/parsing/nodes/types/GenericTypeSyntax.hpp>
+#include <shard/parsing/nodes/types/NullableTypeSyntax.hpp>
+
+#include <shard/semantic/SymbolTable.hpp>
+#include <shard/semantic/symbols/AccessorSymbol.hpp>
+#include <shard/semantic/symbols/ArrayTypeSymbol.hpp>
+#include <shard/semantic/symbols/ConstructorSymbol.hpp>
+#include <shard/semantic/symbols/DelegateTypeSymbol.hpp>
+#include <shard/semantic/symbols/EnumSymbol.hpp>
+#include <shard/semantic/symbols/FieldSymbol.hpp>
+#include <shard/semantic/symbols/GenericTypeSymbol.hpp>
+#include <shard/semantic/symbols/IndexatorSymbol.hpp>
+#include <shard/semantic/symbols/InterfaceSymbol.hpp>
+#include <shard/semantic/symbols/MethodSymbol.hpp>
+#include <shard/semantic/symbols/NamespaceSymbol.hpp>
+#include <shard/semantic/symbols/NullableTypeSymbol.hpp>
+#include <shard/semantic/symbols/OperatorSymbol.hpp>
+#include <shard/semantic/symbols/PropertySymbol.hpp>
+#include <shard/semantic/symbols/StructSymbol.hpp>
+#include <shard/semantic/symbols/TypeParameterSymbol.hpp>
+#include <shard/semantic/symbols/VariableSymbol.hpp>
 
 #include <gmt/Containers.hpp>
 

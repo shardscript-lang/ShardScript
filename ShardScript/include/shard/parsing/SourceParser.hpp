@@ -1,108 +1,91 @@
 #pragma once
 #include <shard/Definitions.hpp>
 
-#include <gmt/Arena.hpp>
-#include <gmt/Containers.hpp>
-#include <gmt/Ref.hpp>
-
-#include <shard/parsing/Diagnostics.hpp>
+#include <shard/parsing/SyntaxKind.hpp>
 #include <shard/parsing/SyntaxToken.hpp>
 #include <shard/parsing/TokenType.hpp>
-#include <shard/parsing/SyntaxNode.hpp>
-#include <shard/parsing/SyntaxTree.hpp>
 
-#include <shard/lexical/SourceProvider.hpp>
+#include <gmt/Containers.hpp>
 
-#include <shard/parsing/nodes/TranslationUnitSyntax.hpp>
-#include <shard/parsing/nodes/MemberDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/TypeDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/BlockSyntax.hpp>
-#include <shard/parsing/nodes/StatementSyntax.hpp>
-#include <shard/parsing/nodes/ExpressionSyntax.hpp>
-#include <shard/parsing/nodes/TypeSyntax.hpp>
-
-#include <shard/parsing/nodes/lists/AttributesListSyntax.hpp>
-#include <shard/parsing/nodes/lists/ParametersListSyntax.hpp>
-#include <shard/parsing/nodes/lists/ArgumentsListSyntax.hpp>
-#include <shard/parsing/nodes/lists/TypeArgumentsListSyntax.hpp>
-#include <shard/parsing/nodes/lists/TypeParametersListSyntax.hpp>
-#include <shard/parsing/nodes/lists/BaseTypesListSyntax.hpp>
-#include <shard/parsing/nodes/lists/WhereClausesListSyntax.hpp>
-
-#include <shard/parsing/nodes/blocks/StatementsBlockSyntax.hpp>
-#include <shard/parsing/nodes/blocks/ArrowClauseSyntax.hpp>
-
-#include <shard/parsing/nodes/members/StructDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/InterfaceDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/EnumDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/EnumFieldDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/FieldDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/PropertyDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/IndexatorDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/AccessorDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/ConstructorDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/OperatorDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/DelegateDeclarationSyntax.hpp>
-#include <shard/parsing/nodes/members/FunctionDeclarationSyntax.hpp>
-
-#include <shard/parsing/nodes/statements/ExpressionStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/VariableStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/DeferStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/DeferBlockSyntax.hpp>
-#include <shard/parsing/nodes/statements/DeferVariableSyntax.hpp>
-#include <shard/parsing/nodes/statements/ReturnStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/BreakStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/ContinueStatementSyntax.hpp>
-
-#include <shard/parsing/nodes/statements/ConditionalClauseBaseSyntax.hpp>
-#include <shard/parsing/nodes/statements/IfStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/UnlessStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/ElseStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/ThrowStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/TryStatementSyntax.hpp>
-#include <shard/parsing/nodes/statements/CatchClauseSyntax.hpp>
-
-#include <shard/parsing/nodes/loops/WhileStatementSyntax.hpp>
-#include <shard/parsing/nodes/loops/UntilStatementSyntax.hpp>
-#include <shard/parsing/nodes/loops/ForInStatementSyntax.hpp>
-
-#include <shard/parsing/nodes/expressions/LiteralExpressionsSyntax.hpp>
-#include <shard/parsing/nodes/expressions/DefaultExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/BinaryExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/MemberAccessExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/InvokationExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/IndexatorExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/UnaryExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/IsExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/CastExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/IfExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/AwaitExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/RangeExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/CollectionExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/ObjectExpressionSyntax.hpp>
-#include <shard/parsing/nodes/expressions/LambdaExpressionSyntax.hpp>
-
-#include <shard/parsing/nodes/types/PredefinedTypeSyntax.hpp>
-#include <shard/parsing/nodes/types/IdentifierNameTypeSyntax.hpp>
-#include <shard/parsing/nodes/types/QualifiedNameTypeSyntax.hpp>
-#include <shard/parsing/nodes/types/GenericTypeSyntax.hpp>
-#include <shard/parsing/nodes/types/ArrayTypeSyntax.hpp>
-#include <shard/parsing/nodes/types/NullableTypeSyntax.hpp>
-
-#include <shard/parsing/nodes/directives/UsingDirectiveSyntax.hpp>
-#include <shard/parsing/nodes/directives/NamespaceDirectiveSyntax.hpp>
-
-#include <algorithm>
+#include <cstdint>
 #include <initializer_list>
-#include <memory>
 #include <memory_resource>
-#include <vector>
 
 namespace shard
 {
-	// Note that this parser is only capable of contextual parsing,
-	// and only should be used to parse full translation units.
-	// It is recomended not try to parse individual members or expression with this parser out of stream.
+	class DiagnosticsContext;
+	class SourceProvider;
+	class SyntaxNode;
+	class SyntaxTree;
+
+	class TranslationUnitSyntax;
+	class MemberDeclarationSyntax;
+	class TypeDeclarationSyntax;
+	class BlockSyntax;
+	class StatementSyntax;
+	class ConditionalClauseBaseSyntax;
+	class ExpressionSyntax;
+	class TypeSyntax;
+
+	class AttributeSyntax;
+	class AttributesListSyntax;
+	class ParameterSyntax;
+	class ParametersListSyntax;
+	class ArgumentSyntax;
+	class ArgumentsListSyntax;
+	class TypeArgumentsListSyntax;
+	class TypeParameterSyntax;
+	class TypeParametersListSyntax;
+	class BaseTypesListSyntax;
+	class WhereClauseSyntax;
+	class WhereClausesListSyntax;
+
+	class StatementsBlockSyntax;
+	class ArrowClauseSyntax;
+
+	class StructDeclarationSyntax;
+	class InterfaceDeclarationSyntax;
+	class EnumDeclarationSyntax;
+	class EnumFieldDeclarationSyntax;
+	class FieldDeclarationSyntax;
+	class PropertyDeclarationSyntax;
+	class IndexatorDeclarationSyntax;
+	class AccessorDeclarationSyntax;
+	class ConstructorDeclarationSyntax;
+	class OperatorDeclarationSyntax;
+	class DelegateDeclarationSyntax;
+	class FunctionDeclarationSyntax;
+
+	class ExpressionStatementSyntax;
+	class VariableStatementSyntax;
+	class DeferStatementSyntax;
+	class DeferBlockSyntax;
+	class DeferVariableSyntax;
+	class ReturnStatementSyntax;
+	class BreakStatementSyntax;
+	class ContinueStatementSyntax;
+	class ThrowStatementSyntax;
+	class TryStatementSyntax;
+	class CatchClauseSyntax;
+
+	class WhileStatementSyntax;
+	class UntilStatementSyntax;
+	class ForInStatementSyntax;
+
+	class LiteralExpressionSyntax;
+	class DefaultExpressionSyntax;
+	class UnaryExpressionSyntax;
+	class AwaitExpressionSyntax;
+	class IfExpressionSyntax;
+	class CollectionExpressionSyntax;
+	class ObjectExpressionSyntax;
+	class LambdaExpressionSyntax;
+	class InvokationExpressionSyntax;
+
+	class GenericTypeSyntax;
+
+	class UsingDirectiveSyntax;
+	class NamespaceDirectiveSyntax;
 
 	class SHARD_API SourceParser
 	{
