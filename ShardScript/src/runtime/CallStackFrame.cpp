@@ -33,6 +33,21 @@ namespace
 	}
 }
 
+void CallStackFrame::throw_eval_overflow()
+{
+	throw std::overflow_error("eval stack overflow");
+}
+
+void CallStackFrame::throw_eval_underflow()
+{
+	throw std::underflow_error("eval stack underflow");
+}
+
+void CallStackFrame::throw_slot_out_of_range()
+{
+	throw std::runtime_error("local slot index is out of range");
+}
+
 std::size_t FrameBlockPool::class_of(std::size_t bytes)
 {
 	if (bytes <= 16)

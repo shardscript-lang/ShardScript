@@ -36,14 +36,19 @@ namespace shard
 
 		// ---- methods -----------------------------------------------------------
 
+		[[noreturn]] static SHARD_NOINLINE void throw_read_out_of_bounds();
+		[[noreturn]] static SHARD_NOINLINE void throw_advance_out_of_bounds();
+		[[noreturn]] static SHARD_NOINLINE void throw_seek_below_bounds();
+		[[noreturn]] static SHARD_NOINLINE void throw_seek_out_of_bounds();
+
 		/// <summary>
 		/// Reads one raw operand directly from the cached bytecode pointer.
 		/// </summary>
 		template <typename T>
 		SHARD_FORCE_INLINE T absorb_value()
 		{
-			if (static_cast<std::size_t>(m_end - m_ip) < sizeof(T))
-				throw std::out_of_range("ByteCodeDecoder: Tried to read out of code boundaries");
+			if (static_cast<std::size_t>(m_end - m_ip) < sizeof(T)) [[unlikely]]
+				throw_read_out_of_bounds();
 
 			T value{};
 			std::memcpy(&value, m_ip, sizeof(T));
@@ -59,8 +64,8 @@ namespace shard
 
 		SHARD_FORCE_INLINE void advance(std::size_t bytes)
 		{
-			if (static_cast<std::size_t>(m_end - m_ip) < bytes)
-				throw std::out_of_range("ByteCodeDecoder: Tried to advance out of code boundaries");
+			if (static_cast<std::size_t>(m_end - m_ip) < bytes) [[unlikely]]
+				throw_advance_out_of_bounds();
 
 			m_ip += bytes;
 		}
@@ -81,15 +86,15 @@ namespace shard
 
 		SHARD_FORCE_INLINE void set_cursor(std::int64_t amount)
 		{
-			if (amount < 0)
-				throw std::out_of_range("ByteCodeDecoder: Tried to seek below code boundaries");
+			if (amount < 0) [[unlikely]]
+				throw_seek_below_bounds();
 
 			const std::byte* target = m_data + static_cast<std::size_t>(amount);
-			if (target < m_base)
-				throw std::out_of_range("ByteCodeDecoder: Tried to seek below code boundaries");
+			if (target < m_base) [[unlikely]]
+				throw_seek_below_bounds();
 
-			if (target > m_end)
-				throw std::out_of_range("ByteCodeDecoder: Tried to seek out of code boundaries");
+			if (target > m_end) [[unlikely]]
+				throw_seek_out_of_bounds();
 
 			m_ip = target;
 		}

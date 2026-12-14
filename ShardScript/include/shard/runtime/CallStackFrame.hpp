@@ -179,6 +179,32 @@ namespace shard
 
 		// ---- methods -----------------------------------------------------------
 
+		[[noreturn]] static SHARD_NOINLINE void throw_eval_overflow();
+		[[noreturn]] static SHARD_NOINLINE void throw_eval_underflow();
+		[[noreturn]] static SHARD_NOINLINE void throw_slot_out_of_range();
+
+		SHARD_FORCE_INLINE static void copy_scalar_payload(std::byte* destination, const void* source, std::size_t bytes)
+		{
+			if (bytes == sizeof(std::uint64_t)) [[likely]]
+			{
+				std::uint64_t word;
+				std::memcpy(&word, source, sizeof(std::uint64_t));
+				std::memcpy(destination, &word, sizeof(std::uint64_t));
+				return;
+			}
+
+			if (bytes == sizeof(std::uint8_t))
+			{
+				std::uint8_t byteValue;
+				std::memcpy(&byteValue, source, sizeof(std::uint8_t));
+				std::memcpy(destination, &byteValue, sizeof(std::uint8_t));
+				return;
+			}
+
+			if (bytes > 0)
+				std::memcpy(destination, source, bytes);
+		}
+
 		SHARD_FORCE_INLINE bool has_async_children() const { return m_hasAsyncChildren; }
 
 		SHARD_FORCE_INLINE ObjectInstance get_inline_or_value_storage(std::uint16_t slot, bool calleeNeedsBuffer)
@@ -274,8 +300,8 @@ namespace shard
 
 		SHARD_FORCE_INLINE void push_entry(const TypeShape* shape, bool isReferenceStorage, const void* payload, std::size_t payloadBytes)
 		{
-			if (m_evalDepth >= m_evalCapacity)
-				throw std::overflow_error("eval stack overflow");
+			if (m_evalDepth >= m_evalCapacity) [[unlikely]]
+				throw_eval_overflow();
 
 			std::byte* entry = entry_at(m_evalDepth);
 
@@ -287,16 +313,15 @@ namespace shard
 				| (isReferenceStorage ? ObjectHeader::ENTRY_TAG : 0u);
 			objectHeader->payloadBytes = static_cast<std::uint32_t>(payloadBytes);
 
-			if (payloadBytes > 0)
-				std::memcpy(entry + EntryHeaderSize, payload, payloadBytes);
+			copy_scalar_payload(entry + EntryHeaderSize, payload, payloadBytes);
 
 			++m_evalDepth;
 		}
 
 		SHARD_FORCE_INLINE ObjectInstance pop_entry()
 		{
-			if (m_evalDepth == 0)
-				throw std::underflow_error("eval stack underflow");
+			if (m_evalDepth == 0) [[unlikely]]
+				throw_eval_underflow();
 
 			--m_evalDepth;
 			FrameEntryView view = entry_view(entry_at(m_evalDepth));
@@ -312,8 +337,8 @@ namespace shard
 
 		SHARD_FORCE_INLINE ObjectInstance peek_entry() const
 		{
-			if (m_evalDepth == 0)
-				throw std::underflow_error("eval stack underflow");
+			if (m_evalDepth == 0) [[unlikely]]
+				throw_eval_underflow();
 
 			FrameEntryView view = entry_view(entry_at(static_cast<std::size_t>(m_evalDepth) - 1));
 			if (view.isReferenceStorage)
@@ -328,8 +353,8 @@ namespace shard
 
 		SHARD_FORCE_INLINE ObjectInstance peek_entry_at(std::size_t depthFromTop) const
 		{
-			if (depthFromTop >= m_evalDepth)
-				throw std::underflow_error("eval stack underflow");
+			if (depthFromTop >= m_evalDepth) [[unlikely]]
+				throw_eval_underflow();
 
 			FrameEntryView view = entry_view(entry_at(static_cast<std::size_t>(m_evalDepth) - 1 - depthFromTop));
 			if (view.isReferenceStorage)
@@ -365,20 +390,20 @@ namespace shard
 
 		SHARD_FORCE_INLINE void set_local(std::uint16_t slot, ObjectInstance value)
 		{
-			if (slot >= m_localCount)
-				throw std::runtime_error("local slot index is out of range");
+			if (slot >= m_localCount) [[unlikely]]
+				throw_slot_out_of_range();
 
 			LocalSlot& local = m_localSlots[slot];
-			if (value.get_shape() != nullptr && (local.shape == nullptr || local.isOpen))
+			if ((value.get_shape() != nullptr) && ((local.shape == nullptr) || local.isOpen)) [[unlikely]]
 				local.shape = value.get_shape();
 
-			if (local.shape == nullptr || local.shape->is_reference())
+			if ((local.shape == nullptr) || local.shape->is_reference())
 			{
 				m_variableSlots[slot] = value.get_memory();
 				return;
 			}
 
-			if (value == nullptr)
+			if (value == nullptr) [[unlikely]]
 			{
 				m_variableSlots[slot] = nullptr;
 				return;
@@ -388,11 +413,11 @@ namespace shard
 			if (destination == nullptr)
 				destination = m_variableSlots[slot];
 
-			if (destination == nullptr)
+			if (destination == nullptr) [[unlikely]]
 				destination = allocate_local_cell(slot);
 
 			m_variableSlots[slot] = destination;
-			std::memcpy(destination, value.get_memory(), local.shape->get_size());
+			copy_scalar_payload(destination, value.get_memory(), local.shape->get_size());
 		}
 
 		/// <summary>
@@ -401,11 +426,11 @@ namespace shard
 		/// </summary>
 		SHARD_FORCE_INLINE void set_argument(std::uint16_t slot, ObjectInstance value)
 		{
-			if (slot >= m_localCount)
-				throw std::runtime_error("local slot index is out of range");
+			if (slot >= m_localCount) [[unlikely]]
+				throw_slot_out_of_range();
 
 			LocalSlot& local = m_localSlots[slot];
-			if (local.shape == nullptr || local.shape->is_reference())
+			if ((local.shape == nullptr) || local.shape->is_reference())
 			{
 				const TypeShape* concrete = value.get_concrete_shape();
 				if (concrete != nullptr)
@@ -416,13 +441,13 @@ namespace shard
 			}
 
 			// a value argument with no storage of its own stays in the caller's
-			if (value == nullptr || local.dataAddress == nullptr)
+			if ((value == nullptr) || (local.dataAddress == nullptr))
 			{
 				m_variableSlots[slot] = value.get_memory();
 				return;
 			}
 
-			std::memcpy(local.dataAddress, value.get_memory(), local.shape->get_size());
+			copy_scalar_payload(local.dataAddress, value.get_memory(), local.shape->get_size());
 			m_variableSlots[slot] = local.dataAddress;
 		}
 

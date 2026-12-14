@@ -41,6 +41,26 @@ namespace
 	}
 }
 
+void ByteCodeDecoder::throw_read_out_of_bounds()
+{
+	throw std::out_of_range("ByteCodeDecoder: Tried to read out of code boundaries");
+}
+
+void ByteCodeDecoder::throw_advance_out_of_bounds()
+{
+	throw std::out_of_range("ByteCodeDecoder: Tried to advance out of code boundaries");
+}
+
+void ByteCodeDecoder::throw_seek_below_bounds()
+{
+	throw std::out_of_range("ByteCodeDecoder: Tried to seek below code boundaries");
+}
+
+void ByteCodeDecoder::throw_seek_out_of_bounds()
+{
+	throw std::out_of_range("ByteCodeDecoder: Tried to seek out of code boundaries");
+}
+
 ByteCodeDecoder::ByteCodeDecoder(
 	const gmt::vector<std::byte>& code
 ) :
