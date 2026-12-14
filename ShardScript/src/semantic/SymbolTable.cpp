@@ -5,7 +5,7 @@
 #include <shard/semantic/symbols/ParameterSymbol.hpp>
 
 #include <gmt/Containers.hpp>
-#include <gmt/InlineVector.hpp>
+#include <gmt/SmallVector.hpp>
 
 using namespace shard;
 
@@ -20,23 +20,13 @@ namespace
 	constexpr std::uint64_t GenericMethodFamilyTag = ~static_cast<std::uint64_t>(0);
 	constexpr std::size_t InlineKeyWords = 8;
 
-	std::uint64_t* make_generic_key(std::uint64_t* inlineKey, std::pmr::vector<std::uint64_t>& spilledKey, std::uint64_t familyTag, std::size_t underlayingOffset, std::span<StructSymbol* const> typeArguments)
+	void build_generic_key(gmt::small_vector<std::uint64_t, InlineKeyWords>& key, std::uint64_t familyTag, std::size_t underlayingOffset, std::span<StructSymbol* const> typeArguments)
 	{
-		const std::size_t count = 2 + typeArguments.size();
-		std::uint64_t* key = inlineKey;
-
-		if (count > InlineKeyWords)
-		{
-			spilledKey.resize(count);
-			key = spilledKey.data();
-		}
-
-		key[0] = familyTag;
-		key[1] = underlayingOffset;
-		for (std::size_t i = 0; i < typeArguments.size(); ++i)
-			key[2 + i] = reinterpret_cast<std::uint64_t>(typeArguments[i]);
-
-		return key;
+		key.clear();
+		key.push_back(familyTag);
+		key.push_back(underlayingOffset);
+		for (StructSymbol* argument : typeArguments)
+			key.push_back(reinterpret_cast<std::uint64_t>(argument));
 	}
 }
 
@@ -84,7 +74,7 @@ std::span<MethodSymbol* const> SymbolTable::find_root_functions(std::wstring_vie
 
 		MethodSymbol* method = static_cast<MethodSymbol*>(member);
 		if (method->get_linking() == LINK_STATIC)
-			m_rootFunctions[gmt::intern(method->get_name())].push_back(method);
+			m_rootFunctions[method->get_name_reference()].push_back(method);
 	}
 
 	auto found = m_rootFunctions.find(gmt::intern(name));
@@ -144,12 +134,11 @@ ArrayTypeSymbol* SymbolTable::find_array_type(StructSymbol* underlaying, std::si
 
 GenericTypeSymbol* SymbolTable::find_generic_type(StructSymbol* underlaying, std::span<StructSymbol* const> typeArguments) const
 {
-	std::uint64_t inlineKey[InlineKeyWords];
-	gmt::inline_vector<std::uint64_t, 8> spilledKey;
-	const std::uint64_t* key = make_generic_key(inlineKey, spilledKey.get_vector(), GenericFamilyTag, reinterpret_cast<std::uint64_t>(underlaying), typeArguments);
+	gmt::small_vector<std::uint64_t, InlineKeyWords> key;
+	build_generic_key(key, GenericFamilyTag, reinterpret_cast<std::uint64_t>(underlaying), typeArguments);
 
-	SyntaxSymbol* symbol = m_interner.find(key, static_cast<std::uint16_t>(2 + typeArguments.size()));
-	if ((symbol == nullptr) || symbol->get_kind() != SyntaxKind::GenericType)
+	SyntaxSymbol* symbol = m_interner.find(key.data(), static_cast<std::uint16_t>(key.size()));
+	if (symbol == nullptr || symbol->get_kind() != SyntaxKind::GenericType)
 		return nullptr;
 
 	return static_cast<GenericTypeSymbol*>(symbol);
@@ -157,11 +146,10 @@ GenericTypeSymbol* SymbolTable::find_generic_type(StructSymbol* underlaying, std
 
 GenericMethodSymbol* SymbolTable::find_generic_method(MethodSymbol* underlaying, std::span<StructSymbol* const> typeArguments) const
 {
-	std::uint64_t inlineKey[InlineKeyWords];
-	gmt::inline_vector<std::uint64_t, 8> spilledKey;
-	const std::uint64_t* key = make_generic_key(inlineKey, spilledKey.get_vector(), GenericMethodFamilyTag, reinterpret_cast<std::uint64_t>(underlaying), typeArguments);
+	gmt::small_vector<std::uint64_t, InlineKeyWords> key;
+	build_generic_key(key, GenericMethodFamilyTag, reinterpret_cast<std::uint64_t>(underlaying), typeArguments);
 
-	SyntaxSymbol* symbol = m_interner.find(key, static_cast<std::uint16_t>(2 + typeArguments.size()));
+	SyntaxSymbol* symbol = m_interner.find(key.data(), static_cast<std::uint16_t>(key.size()));
 	if (symbol == nullptr)
 		return nullptr;
 
@@ -175,23 +163,26 @@ ArrayTypeSymbol* SymbolTable::find_or_create_array_type(StructSymbol* underlayin
 
 ArrayTypeSymbol* SymbolTable::find_or_create_array_type(StructSymbol* underlaying, std::size_t size)
 {
-	ArrayTypeSymbol* existing = find_array_type(underlaying, size);
-	if (existing != nullptr)
-		return existing;
+	const std::uint64_t key[3] = { ArrayFamilyTag, reinterpret_cast<std::uint64_t>(underlaying), size };
+	SyntaxSymbol* existing = m_interner.find(key, 3);
+	if (existing != nullptr && existing->get_kind() == SyntaxKind::ArrayType)
+		return static_cast<ArrayTypeSymbol*>(existing);
 
 	ArrayTypeSymbol* symbol = m_arena.emplace_obj<ArrayTypeSymbol>(underlaying, m_rootNamespace);
 	symbol->set_length(size);
 
-	const std::uint64_t key[3] = { ArrayFamilyTag, reinterpret_cast<std::uint64_t>(underlaying), size };
 	m_interner.insert(key, 3, symbol);
 	return symbol;
 }
 
 GenericTypeSymbol* SymbolTable::find_or_create_generic_type(StructSymbol* underlaying, std::span<StructSymbol* const> typeArguments)
 {
-	GenericTypeSymbol* existing = find_generic_type(underlaying, typeArguments);
-	if (existing != nullptr)
-		return existing;
+	gmt::small_vector<std::uint64_t, InlineKeyWords> key;
+	build_generic_key(key, GenericFamilyTag, reinterpret_cast<std::uint64_t>(underlaying), typeArguments);
+
+	SyntaxSymbol* existing = m_interner.find(key.data(), static_cast<std::uint16_t>(key.size()));
+	if (existing != nullptr && existing->get_kind() == SyntaxKind::GenericType)
+		return static_cast<GenericTypeSymbol*>(existing);
 
 	GenericTypeSymbol* symbol = m_arena.emplace_obj<GenericTypeSymbol>(underlaying, m_rootNamespace);
 
@@ -199,19 +190,18 @@ GenericTypeSymbol* SymbolTable::find_or_create_generic_type(StructSymbol* underl
 	for (std::size_t i = 0; i < typeParameters.size() && i < typeArguments.size(); ++i)
 		symbol->add_type_parameter(typeParameters[i], typeArguments[i]);
 
-	std::uint64_t inlineKey[InlineKeyWords];
-	gmt::inline_vector<std::uint64_t, 8> spilledKey;
-	const std::uint64_t* key = make_generic_key(inlineKey, spilledKey.get_vector(), GenericFamilyTag, reinterpret_cast<std::uint64_t>(underlaying), typeArguments);
-
-	m_interner.insert(key, static_cast<std::uint16_t>(2 + typeArguments.size()), symbol);
+	m_interner.insert(key.data(), static_cast<std::uint16_t>(key.size()), symbol);
 	return symbol;
 }
 
 GenericMethodSymbol* SymbolTable::find_or_create_generic_method(MethodSymbol* underlaying, std::span<StructSymbol* const> typeArguments, StructSymbol* returnType)
 {
-	GenericMethodSymbol* existing = find_generic_method(underlaying, typeArguments);
+	gmt::small_vector<std::uint64_t, InlineKeyWords> key;
+	build_generic_key(key, GenericMethodFamilyTag, reinterpret_cast<std::uint64_t>(underlaying), typeArguments);
+
+	SyntaxSymbol* existing = m_interner.find(key.data(), static_cast<std::uint16_t>(key.size()));
 	if (existing != nullptr)
-		return existing;
+		return static_cast<GenericMethodSymbol*>(existing);
 
 	const SyntaxSymbol* parent = underlaying->get_parent();
 	GenericMethodSymbol* symbol = m_arena.emplace_obj<GenericMethodSymbol>(underlaying, const_cast<SyntaxSymbol*>(parent));
@@ -231,11 +221,7 @@ GenericMethodSymbol* SymbolTable::find_or_create_generic_method(MethodSymbol* un
 	for (ParameterSymbol* parameter : underlaying->get_parameters())
 		symbol->on_symbol_declared(parameter);
 
-	std::uint64_t inlineKey[InlineKeyWords];
-	gmt::inline_vector<std::uint64_t, 8> spilledKey;
-	const std::uint64_t* key = make_generic_key(inlineKey, spilledKey.get_vector(), GenericMethodFamilyTag, reinterpret_cast<std::uint64_t>(underlaying), typeArguments);
-
-	m_interner.insert(key, static_cast<std::uint16_t>(2 + typeArguments.size()), symbol);
+	m_interner.insert(key.data(), static_cast<std::uint16_t>(key.size()), symbol);
 	return symbol;
 }
 

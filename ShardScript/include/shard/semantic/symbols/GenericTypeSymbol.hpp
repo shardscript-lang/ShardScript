@@ -8,6 +8,7 @@
 #include <gmt/FlatMap.hpp>
 #include <gmt/Interner.hpp>
 #include <gmt/Ref.hpp>
+#include <gmt/SmallVector.hpp>
 
 namespace shard
 {
@@ -17,6 +18,7 @@ namespace shard
 	{
 		StructSymbol* m_underlayingType = nullptr;
 		gmt::FlatMap<gmt::StringReference, StructSymbol*> m_typeArguments;
+		gmt::small_vector<StructSymbol*, 4> m_indexedArguments;
 
 	public:
 		GenericTypeSymbol(StructSymbol* underlaying_type, SyntaxSymbol* parent);

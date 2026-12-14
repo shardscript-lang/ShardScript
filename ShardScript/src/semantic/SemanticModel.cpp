@@ -21,11 +21,81 @@
 
 #include <gmt/Concat.hpp>
 #include <gmt/Containers.hpp>
+#include <gmt/SmallVector.hpp>
 
 #include <stdexcept>
 #include <unordered_set>
 
 using namespace shard;
+
+namespace
+{
+	template <typename Resolver>
+	StructSymbol* substitute_type_fast(SymbolTable& table, StructSymbol* type, const Resolver& resolveParameter)
+	{
+		if (type == nullptr)
+			return nullptr;
+
+		switch (type->get_kind())
+		{
+			case SyntaxKind::TypeParameter:
+			{
+				StructSymbol* resolved = resolveParameter(static_cast<TypeParameterSymbol*>(type));
+				return resolved != nullptr ? resolved : type;
+			}
+
+			case SyntaxKind::ArrayType:
+			{
+				ArrayTypeSymbol* arrayType = static_cast<ArrayTypeSymbol*>(type);
+				StructSymbol* underlaying = arrayType->get_underlaying_type();
+				StructSymbol* resolvedUnderlaying = substitute_type_fast(table, underlaying, resolveParameter);
+				if (resolvedUnderlaying == nullptr || resolvedUnderlaying == underlaying)
+					return type;
+
+				return table.find_or_create_array_type(resolvedUnderlaying, arrayType->get_length());
+			}
+
+			case SyntaxKind::GenericType:
+			{
+				GenericTypeSymbol* generic = static_cast<GenericTypeSymbol*>(type);
+				StructSymbol* baseType = generic->get_underlaying_type();
+				const gmt::vector<TypeParameterSymbol*>& typeParameters = baseType->type_parameters;
+
+				gmt::small_vector<StructSymbol*, 8> genericArgs;
+				bool changed = false;
+				for (TypeParameterSymbol* parameter : typeParameters)
+				{
+					StructSymbol* argument = generic->substitute_type_parameter(parameter);
+					StructSymbol* resolvedArgument = substitute_type_fast(table, argument, resolveParameter);
+					StructSymbol* finalArg = resolvedArgument != nullptr ? resolvedArgument : argument;
+					if (finalArg != argument)
+						changed = true;
+
+					genericArgs.push_back(finalArg);
+				}
+
+				if (!changed)
+					return type;
+
+				return table.find_or_create_generic_type(baseType, genericArgs.span());
+			}
+
+			case SyntaxKind::NullableType:
+			{
+				NullableTypeSymbol* nullable = static_cast<NullableTypeSymbol*>(type);
+				StructSymbol* underlaying = nullable->get_underlaying_type();
+				StructSymbol* resolvedUnderlaying = substitute_type_fast(table, underlaying, resolveParameter);
+				if (resolvedUnderlaying == nullptr || resolvedUnderlaying == underlaying)
+					return type;
+
+				return table.find_or_create_nullable_type(resolvedUnderlaying);
+			}
+
+			default:
+				return type;
+		}
+	}
+}
 
 SemanticModel::SemanticModel(shard::SyntaxTree& tree)
 	: m_tree(tree) { }
@@ -820,15 +890,13 @@ StructSymbol* SemanticModel::get_await_result_type(StructSymbol* type)
 
 StructSymbol* SemanticModel::substitute_type(StructSymbol* type, GenericTypeSymbol* within)
 {
-	if ((type == nullptr) || (within == nullptr))
+	if (type == nullptr || within == nullptr)
 		return type;
 
-	const TypeParameterResolver resolver = [within](TypeParameterSymbol* parameter) -> StructSymbol*
+	return substitute_type_fast(m_table, type, [within](TypeParameterSymbol* parameter) -> StructSymbol*
 	{
 		return within->substitute_type_parameter(parameter);
-	};
-
-	return resolve_runtime_type_argument(type, resolver);
+	});
 }
 
 StructSymbol* SemanticModel::get_field_type(FieldSymbol* field, GenericTypeSymbol* within)
@@ -1112,19 +1180,17 @@ StructSymbol* SemanticModel::resolve_runtime_type_argument(StructSymbol* type, c
 
 StructSymbol* SemanticModel::substitute_type(StructSymbol* type, std::span<StructSymbol* const> typeArguments)
 {
-	if ((type == nullptr) || typeArguments.empty())
+	if (type == nullptr || typeArguments.empty())
 		return type;
 
-	const TypeParameterResolver resolver = [typeArguments](TypeParameterSymbol* parameter) -> StructSymbol*
+	return substitute_type_fast(m_table, type, [typeArguments](TypeParameterSymbol* parameter) -> StructSymbol*
 	{
 		const std::uint16_t index = parameter->get_type_argument_index();
 		if (index >= typeArguments.size())
 			return nullptr;
 
 		return typeArguments[index];
-	};
-
-	return resolve_runtime_type_argument(type, resolver);
+	});
 }
 
 bool SemanticModel::contains_type_parameter(const StructSymbol* type) const

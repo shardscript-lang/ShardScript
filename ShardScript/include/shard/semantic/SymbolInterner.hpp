@@ -29,6 +29,7 @@ namespace shard
 		{
 			SyntaxSymbol* symbol = nullptr;
 			const std::uint64_t* words = nullptr;
+			std::uint32_t hash = 0;
 			std::uint16_t count = 0;
 		};
 

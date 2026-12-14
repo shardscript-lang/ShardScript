@@ -11,7 +11,9 @@ namespace gmt
 	inline_vector<T, Capacity>::inline_vector()
 		: m_pool(m_buffer, sizeof(m_buffer))
 		, m_list(&m_pool)
-	{ }
+	{
+		m_list.reserve(Capacity);
+	}
 
 	template<typename T, std::size_t Capacity>
 	SHARD_FORCE_INLINE std::pmr::vector<T>& inline_vector<T, Capacity>::get_vector()

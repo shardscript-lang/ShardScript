@@ -38,9 +38,9 @@ namespace
 		return static_cast<std::size_t>(mix_word(hash));
 	}
 
-	bool same_words(const SymbolInterner::Entry& entry, const std::uint64_t* words, std::uint16_t count)
+	bool same_words(const SymbolInterner::Entry& entry, std::uint32_t hash, const std::uint64_t* words, std::uint16_t count)
 	{
-		if (entry.count != count)
+		if (entry.hash != hash || entry.count != count)
 			return false;
 
 		for (std::uint16_t i = 0; i < count; ++i)
@@ -64,15 +64,14 @@ void SymbolInterner::grow()
 	m_slots.clear();
 	m_slots.resize(old.size() * 2);
 
+	const std::size_t mask = m_slots.size() - 1;
 	for (const Entry& entry : old)
 	{
 		if (entry.symbol == nullptr)
 			continue;
 
-		const std::size_t mask = m_slots.size() - 1;
-		std::size_t slot = hash_words(entry.words, entry.count) & mask;
-
-		while (!(m_slots[slot].symbol == nullptr))
+		std::size_t slot = static_cast<std::size_t>(entry.hash) & mask;
+		while (m_slots[slot].symbol != nullptr)
 			slot = (slot + 1) & mask;
 
 		m_slots[slot] = entry;
@@ -82,7 +81,8 @@ void SymbolInterner::grow()
 SyntaxSymbol* SymbolInterner::find(const std::uint64_t* words, std::uint16_t count) const
 {
 	const std::size_t mask = m_slots.size() - 1;
-	std::size_t slot = hash_words(words, count) & mask;
+	const std::uint32_t hash = static_cast<std::uint32_t>(hash_words(words, count));
+	std::size_t slot = static_cast<std::size_t>(hash) & mask;
 
 	while (true)
 	{
@@ -90,7 +90,7 @@ SyntaxSymbol* SymbolInterner::find(const std::uint64_t* words, std::uint16_t cou
 		if (entry.symbol == nullptr)
 			return nullptr; // insertion-only table: an empty slot ends the probe
 
-		if (same_words(entry, words, count))
+		if (same_words(entry, hash, words, count))
 			return entry.symbol;
 
 		slot = (slot + 1) & mask;
@@ -101,7 +101,8 @@ const std::uint64_t* SymbolInterner::store_key(const std::uint64_t* words, std::
 {
 	if (m_keyChunks.empty() || m_keyChunkUsed + count > KeyChunkWords)
 	{
-		m_keyChunks.emplace_back(KeyChunkWords);
+		const std::size_t chunkCapacity = count > KeyChunkWords ? static_cast<std::size_t>(count) : KeyChunkWords;
+		m_keyChunks.emplace_back(chunkCapacity);
 		m_keyChunkUsed = 0;
 	}
 
@@ -113,11 +114,12 @@ const std::uint64_t* SymbolInterner::store_key(const std::uint64_t* words, std::
 
 void SymbolInterner::insert(const std::uint64_t* words, std::uint16_t count, SyntaxSymbol* symbol)
 {
+	const std::uint32_t hash = static_cast<std::uint32_t>(hash_words(words, count));
 	std::size_t mask = m_slots.size() - 1;
-	std::size_t slot = hash_words(words, count) & mask;
+	std::size_t slot = static_cast<std::size_t>(hash) & mask;
 	while (m_slots[slot].symbol != nullptr)
 	{
-		if (same_words(m_slots[slot], words, count))
+		if (same_words(m_slots[slot], hash, words, count))
 		{
 			m_slots[slot].symbol = symbol;
 			return;
@@ -129,13 +131,14 @@ void SymbolInterner::insert(const std::uint64_t* words, std::uint16_t count, Syn
 	{
 		grow();
 		mask = m_slots.size() - 1;
-		slot = hash_words(words, count) & mask;
+		slot = static_cast<std::size_t>(hash) & mask;
 		while (m_slots[slot].symbol != nullptr)
 			slot = (slot + 1) & mask;
 	}
 
 	m_slots[slot].words = store_key(words, count);
 	m_slots[slot].symbol = symbol;
+	m_slots[slot].hash = hash;
 	m_slots[slot].count = count;
 	++m_count;
 }
