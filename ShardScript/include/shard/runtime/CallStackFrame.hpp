@@ -205,6 +205,37 @@ namespace shard
 				std::memcpy(destination, source, bytes);
 		}
 
+		SHARD_FORCE_INLINE void discard_entry()
+		{
+			if (m_evalDepth == 0) [[unlikely]]
+				throw_eval_underflow();
+
+			--m_evalDepth;
+		}
+
+		SHARD_FORCE_INLINE void pop_to_local(std::uint16_t slot)
+		{
+			if ((m_evalDepth > 0) && (slot < m_localCount)) [[likely]]
+			{
+				const LocalSlot& local = m_localSlots[slot];
+				std::byte* const topEntry = entry_at(m_evalDepth - 1);
+				const auto* const topHeader = reinterpret_cast<const ObjectHeader*>(topEntry);
+
+				const bool inlineValue = (local.dataAddress != nullptr) && !local.isOpen
+					&& (local.shape != nullptr) && !local.shape->is_reference();
+
+				if (inlineValue && (topHeader->control == ObjectHeader::STACK_PINNED) && (topHeader->shape == local.shape)) [[likely]]
+				{
+					--m_evalDepth;
+					m_variableSlots[slot] = local.dataAddress;
+					copy_scalar_payload(local.dataAddress, topEntry + EntryHeaderSize, local.shape->get_size());
+					return;
+				}
+			}
+
+			set_local(slot, pop_entry());
+		}
+
 		SHARD_FORCE_INLINE bool has_async_children() const { return m_hasAsyncChildren; }
 
 		SHARD_FORCE_INLINE ObjectInstance get_inline_or_value_storage(std::uint16_t slot, bool calleeNeedsBuffer)

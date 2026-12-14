@@ -96,7 +96,17 @@ namespace shard
 		void pop_frame();
 
 		void execute_frame(CallStackFrame* frame);
-		void process_code(CallStackFrame* frame, ByteCodeDecoder& decoder, OpCode opcode);
+		SHARD_NOINLINE void process_code(CallStackFrame* frame, ByteCodeDecoder& decoder, OpCode opcode);
+
+		SHARD_NOINLINE void handle_binary_math_slow(CallStackFrame* frame, OpCode opcode);
+		SHARD_NOINLINE void handle_negate_slow(CallStackFrame* frame);
+		SHARD_NOINLINE void handle_compare_slow(CallStackFrame* frame, OpCode opcode);
+		SHARD_NOINLINE void handle_load_string_slow(CallStackFrame* frame, std::uint32_t literalIndex);
+		SHARD_NOINLINE bool handle_return_async_slow(CallStackFrame* frame, ByteCodeDecoder& decoder, bool placed);
+		SHARD_NOINLINE void handle_call_method(CallStackFrame* frame, MethodSymbol* method, std::uint32_t interfaceSlot, std::uint16_t returnSlot);
+		SHARD_NOINLINE void handle_call_method_into(CallStackFrame* frame, MethodSymbol* method, std::uint16_t slot);
+		SHARD_NOINLINE void handle_call_delegate(CallStackFrame* frame, DelegateTypeSymbol* delegateType);
+		[[noreturn]] SHARD_NOINLINE void handle_invalid_opcode(std::uint16_t rawOpcode);
 
 		// ---- interactive -------------------------------------------------------
 
