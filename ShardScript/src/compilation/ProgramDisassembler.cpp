@@ -5,6 +5,8 @@
 
 #include <shard/ApplicationDomain.hpp>
 
+#include <shard/parsing/nodes/members/FunctionDeclarationSyntax.hpp>
+
 #include <shard/semantic/SemanticModel.hpp>
 #include <shard/semantic/SymbolTable.hpp>
 #include <shard/semantic/SyntaxSymbol.hpp>

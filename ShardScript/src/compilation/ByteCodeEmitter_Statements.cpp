@@ -4,6 +4,7 @@
 #include <shard/parsing/TokenType.hpp>
 
 #include <shard/parsing/nodes/blocks/StatementsBlockSyntax.hpp>
+#include <shard/parsing/nodes/expressions/InvokationExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/ObjectExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/RangeExpressionSyntax.hpp>
 #include <shard/parsing/nodes/lists/ArgumentsListSyntax.hpp>

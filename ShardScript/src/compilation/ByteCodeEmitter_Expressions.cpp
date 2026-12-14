@@ -3,9 +3,11 @@
 #include <shard/parsing/SyntaxKind.hpp>
 #include <shard/parsing/TokenType.hpp>
 
+#include <shard/parsing/nodes/expressions/AwaitExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/BinaryExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/CastExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/CollectionExpressionSyntax.hpp>
+#include <shard/parsing/nodes/expressions/DefaultExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/IfExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/IndexatorExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/InvokationExpressionSyntax.hpp>

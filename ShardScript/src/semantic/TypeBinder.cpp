@@ -17,10 +17,12 @@
 #include <shard/semantic/symbols/StructSymbol.hpp>
 #include <shard/semantic/symbols/VariableSymbol.hpp>
 
+#include <shard/parsing/nodes/blocks/ArrowClauseSyntax.hpp>
 #include <shard/parsing/nodes/expressions/AwaitExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/BinaryExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/CastExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/CollectionExpressionSyntax.hpp>
+#include <shard/parsing/nodes/expressions/DefaultExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/IfExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/IndexatorExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/InvokationExpressionSyntax.hpp>

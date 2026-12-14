@@ -2,6 +2,7 @@
 
 #include <shard/lexical/SyntaxFacts.hpp>
 #include <shard/parsing/SyntaxKind.hpp>
+#include <shard/parsing/nodes/expressions/DefaultExpressionSyntax.hpp>
 
 #include <shard/semantic/SemanticModel.hpp>
 #include <shard/semantic/symbols/ArrayTypeSymbol.hpp>

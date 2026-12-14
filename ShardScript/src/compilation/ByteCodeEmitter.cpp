@@ -15,6 +15,7 @@
 #include <shard/parsing/nodes/members/PropertyDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/StructDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/expressions/LambdaExpressionSyntax.hpp>
+#include <shard/parsing/nodes/expressions/LiteralExpressionsSyntax.hpp>
 
 #include <shard/pragmatic/FrameLayout.hpp>
 #include <shard/pragmatic/PragmaticModel.hpp>

@@ -1,6 +1,9 @@
 #include <shard/semantic/ExpressionBinder.hpp>
 
 #include <shard/parsing/SyntaxKind.hpp>
+#include <shard/parsing/nodes/statements/ElseStatementSyntax.hpp>
+#include <shard/parsing/nodes/statements/IfStatementSyntax.hpp>
+#include <shard/parsing/nodes/statements/UnlessStatementSyntax.hpp>
 #include <shard/lexical/SyntaxFacts.hpp>
 
 #include <shard/semantic/SemanticModel.hpp>
