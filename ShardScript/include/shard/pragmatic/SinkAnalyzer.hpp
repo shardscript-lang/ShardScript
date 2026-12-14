@@ -43,7 +43,7 @@ namespace shard
 			gmt::vector<bool> topSeeds;
 
 			// container -> values that inherit its sinks (a retention edge)
-			gmt::vector<gmt::vector<std::int32_t>> baseDependents;
+			gmt::vector<std::size_t> baseDependentCounts;
 			gmt::vector<gmt::vector<std::int32_t>> dependents;
 
 			gmt::unordered_map<SyntaxSymbol*, std::int32_t> symbols;
@@ -76,6 +76,7 @@ namespace shard
 		gmt::unordered_map<SyntaxSymbol*, ValueNode> m_valueNodes;
 		gmt::vector<Graph*> m_frames;
 		gmt::vector<CallSite> m_callSites;
+		gmt::vector<std::int32_t> m_work;
 
 		Graph* current_graph();
 		bool in_frame() const;
@@ -115,7 +116,7 @@ namespace shard
 		void mark_top_expression(const ExpressionSyntax* expression);
 
 		void apply_call_site(const CallSite& site, const gmt::unordered_map<MethodSymbol*, SinkSummary>& summaries);
-		static void propagate(Graph& graph);
+		void propagate(Graph& graph);
 		static void reset_graph(Graph& graph);
 		static bool same_summary(const SinkSummary& left, const SinkSummary& right);
 		void solve();

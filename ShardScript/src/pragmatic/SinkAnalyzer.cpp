@@ -95,7 +95,6 @@ std::int32_t SinkAnalyzer::add_node(Graph& graph)
 	const std::int32_t id = static_cast<std::int32_t>(graph.sinks.size());
 	graph.sinks.push_back(SinkSet::none());
 	graph.topSeeds.push_back(false);
-	graph.baseDependents.emplace_back();
 	graph.dependents.emplace_back();
 	return id;
 }
@@ -110,7 +109,7 @@ void SinkAnalyzer::retain(Graph& graph, std::int32_t value, std::int32_t contain
 
 	// the value inherits every sink the container reaches: if the container escapes,
 	// everything it holds must escape with it
-	graph.baseDependents[static_cast<std::size_t>(container)].push_back(value);
+	graph.dependents[static_cast<std::size_t>(container)].push_back(value);
 }
 
 void SinkAnalyzer::alias(Graph& graph, std::int32_t left, std::int32_t right)
@@ -936,26 +935,28 @@ void SinkAnalyzer::apply_call_site(const CallSite& site, const gmt::unordered_ma
 void SinkAnalyzer::reset_graph(Graph& graph)
 {
 	for (std::size_t index = 0; index < graph.sinks.size(); ++index)
+	{
 		graph.sinks[index] = graph.topSeeds[index] ? SinkSet::top() : SinkSet::none();
-
-	graph.dependents = graph.baseDependents;
+		graph.dependents[index].resize(graph.baseDependentCounts[index]);
+	}
 }
 
 void SinkAnalyzer::propagate(Graph& graph)
 {
-	gmt::vector<std::int32_t> work;
-	work.reserve(graph.sinks.size());
+	m_work.clear();
+	if (m_work.capacity() < graph.sinks.size())
+		m_work.reserve(graph.sinks.size());
 
 	for (std::size_t index = 0; index < graph.sinks.size(); ++index)
 	{
 		if (!graph.sinks[index].empty())
-			work.push_back(static_cast<std::int32_t>(index));
+			m_work.push_back(static_cast<std::int32_t>(index));
 	}
 
-	while (!work.empty())
+	while (!m_work.empty())
 	{
-		const std::int32_t container = work.back();
-		work.pop_back();
+		const std::int32_t container = m_work.back();
+		m_work.pop_back();
 
 		for (const std::int32_t value : graph.dependents[static_cast<std::size_t>(container)])
 		{
@@ -969,7 +970,7 @@ void SinkAnalyzer::propagate(Graph& graph)
 				continue;
 
 			graph.sinks[static_cast<std::size_t>(value)] = merged;
-			work.push_back(value);
+			m_work.push_back(value);
 		}
 	}
 }
@@ -1029,7 +1030,10 @@ void SinkAnalyzer::solve()
 
 	for (const gmt::unique_ptr<Graph>& graphPtr : m_graphs)
 	{
-		const Graph& graph = *graphPtr;
+		Graph& graph = *graphPtr;
+		graph.baseDependentCounts.resize(graph.dependents.size());
+		for (std::size_t index = 0; index < graph.dependents.size(); ++index)
+			graph.baseDependentCounts[index] = graph.dependents[index].size();
 
 		SinkSummary summary;
 		summary.computed = graph.method != nullptr;

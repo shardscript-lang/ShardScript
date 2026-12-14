@@ -48,9 +48,9 @@ namespace shard
 		/// </summary>
 		struct Node
 		{
-			State state = State::UNKNOWN;
 			StructSymbol* type = nullptr;
 			std::int32_t group = -1;
+			State state = State::UNKNOWN;
 		};
 
 		/// <summary>

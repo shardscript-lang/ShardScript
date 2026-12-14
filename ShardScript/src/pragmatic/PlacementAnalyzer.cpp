@@ -928,55 +928,88 @@ bool PlacementAnalyzer::is_frame_resident(const ExpressionSyntax* expression)
 
 void PlacementAnalyzer::run_fixpoint(Frame& frame)
 {
-	while (!frame.localWork.empty() || !frame.siteWork.empty())
+	frame.localWork.clear();
+	frame.siteWork.clear();
+
+	const std::size_t groupCount = frame.parents.size();
+	if (groupCount == 0)
+		return;
+
+	gmt::vector<State> groupState(groupCount, State::UNKNOWN);
+
+	for (auto& [symbol, node] : frame.locals)
 	{
-		if (!frame.localWork.empty())
+		if (node.group < 0)
+			continue;
+
+		const std::size_t root = static_cast<std::size_t>(find_group(frame, node.group));
+		if (node.state > groupState[root])
+			groupState[root] = node.state;
+	}
+
+	for (auto& [site, node] : frame.sites)
+	{
+		if (node.group < 0)
+			continue;
+
+		const std::size_t root = static_cast<std::size_t>(find_group(frame, node.group));
+		if (node.state > groupState[root])
+			groupState[root] = node.state;
+	}
+
+	// a closure that reached the heap hands its captures the same fate: the box
+	// outlives the frame that declared it
+	if (!frame.captures.empty())
+	{
+		bool changed = true;
+		while (changed)
 		{
-			SyntaxSymbol* symbol = frame.localWork.back();
-			frame.localWork.pop_back();
-
-			const auto existing = frame.locals.find(symbol);
-			if (existing == frame.locals.end())
-				continue;
-
-			const std::int32_t group = find_group(frame, existing->second.group);
-			raise_group(frame, group, existing->second.state);
-
-			// a local that names a closure site carries the box with it
-			for (const auto& [site, node] : frame.sites)
+			changed = false;
+			for (const CaptureEdge& edge : frame.captures)
 			{
-				if (node.group < 0)
+				const auto siteIt = frame.sites.find(edge.closureSite);
+				if (siteIt == frame.sites.end() || siteIt->second.group < 0)
 					continue;
 
-				if (find_group(frame, node.group) != group)
+				const std::size_t siteRoot = static_cast<std::size_t>(find_group(frame, siteIt->second.group));
+				if (groupState[siteRoot] != State::HEAP)
 					continue;
 
-				if (node.state == State::HEAP)
-					raise_site(site, State::HEAP);
+				const auto capIt = frame.locals.find(edge.captured);
+				if (capIt == frame.locals.end() || capIt->second.group < 0)
+					continue;
+
+				if (!is_tracked_type(get_model(), capIt->second.type))
+					continue;
+
+				const std::size_t capRoot = static_cast<std::size_t>(find_group(frame, capIt->second.group));
+				if (groupState[capRoot] < State::HEAP)
+				{
+					groupState[capRoot] = State::HEAP;
+					changed = true;
+				}
 			}
-
-			continue;
 		}
+	}
 
-		const ExpressionSyntax* site = frame.siteWork.back();
-		frame.siteWork.pop_back();
-
-		const auto existing = frame.sites.find(site);
-		if (existing == frame.sites.end())
+	for (auto& [symbol, node] : frame.locals)
+	{
+		if (node.group < 0)
 			continue;
 
-		raise_group(frame, find_group(frame, existing->second.group), existing->second.state);
+		const State resolved = groupState[static_cast<std::size_t>(find_group(frame, node.group))];
+		if (resolved > node.state)
+			node.state = resolved;
+	}
 
-		// a closure that reached the heap hands its captures the same fate: the box
-		// outlives the frame that declared it
-		if (existing->second.state != State::HEAP)
+	for (auto& [site, node] : frame.sites)
+	{
+		if (node.group < 0)
 			continue;
 
-		for (const CaptureEdge& edge : frame.captures)
-		{
-			if (edge.closureSite == site)
-				raise_local(edge.captured, State::HEAP);
-		}
+		const State resolved = groupState[static_cast<std::size_t>(find_group(frame, node.group))];
+		if (resolved > node.state)
+			node.state = resolved;
 	}
 }
 
@@ -984,7 +1017,7 @@ void PlacementAnalyzer::publish(Frame& frame)
 {
 	MethodSymbol* method = frame.method;
 	if (method != nullptr)
-		m_pragmatic.set_local_order(method, frame.orderedLocals);
+		m_pragmatic.set_local_order(method, std::move(frame.orderedLocals));
 
 	// one return buffer per frame, and only for a value of the returned type; anything
 	// else keeps its own storage
