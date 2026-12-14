@@ -43,6 +43,8 @@ namespace shard
 		friend class AsyncFuncCallState;
 		friend struct AsyncRuntime;
 
+		struct Dispatch;
+
 		// ---- fields ------------------------------------------------------------
 
 		VirtualProgramImage& m_program;
@@ -128,6 +130,27 @@ namespace shard
 		ObjectInstance invoke_native_async(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes);
 
 		void push_scalar(CallStackFrame* frame, const ScalarResult& result);
+
+		SHARD_FORCE_INLINE static void push_instance(CallStackFrame* frame, ObjectInstance instance)
+		{
+			const TypeShape* shape = instance.get_shape();
+			if ((shape == nullptr) || (instance == nullptr))
+			{
+				std::byte* pointer = nullptr;
+				frame->push_entry(shape, true, &pointer, sizeof(std::byte*));
+				return;
+			}
+
+			if (shape->is_reference())
+			{
+				std::byte* pointer = instance.get_memory();
+				frame->push_entry(shape, true, &pointer, sizeof(std::byte*));
+				return;
+			}
+
+			frame->push_entry(shape, false, instance.get_memory(), shape->get_size());
+		}
+
 		bool is_void_method(MethodSymbol* method) const;
 		bool is_instance_of(const TypeShape* objectShape, StructSymbol* targetType) const;
 

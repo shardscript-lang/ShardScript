@@ -1,0 +1,1044 @@
+#include <shard/runtime/VirtualMachine.hpp>
+
+#include <shard/compilation/ByteCodeDecoder.hpp>
+#include <shard/compilation/OperationCode.hpp>
+#include <shard/compilation/VirtualProgramImage.hpp>
+
+#include <shard/pragmatic/TypeShape.hpp>
+#include <shard/semantic/symbols/DelegateTypeSymbol.hpp>
+#include <shard/semantic/symbols/MethodSymbol.hpp>
+#include <shard/semantic/symbols/StructSymbol.hpp>
+
+#include <array>
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <functional>
+#include <limits>
+#include <type_traits>
+
+using namespace shard;
+
+#if defined(__clang__) && __has_attribute(preserve_none)
+
+namespace
+{
+	enum class IntMathStatus : std::uint8_t
+	{
+		Ok,
+		Overflow,
+		DivideByZero
+	};
+
+	struct IntAdd
+	{
+		static SHARD_FORCE_INLINE IntMathStatus apply(std::int64_t left, std::int64_t right, std::int64_t& out)
+		{
+			return __builtin_add_overflow(left, right, &out) ? IntMathStatus::Overflow : IntMathStatus::Ok;
+		}
+	};
+
+	struct IntSub
+	{
+		static SHARD_FORCE_INLINE IntMathStatus apply(std::int64_t left, std::int64_t right, std::int64_t& out)
+		{
+			return __builtin_sub_overflow(left, right, &out) ? IntMathStatus::Overflow : IntMathStatus::Ok;
+		}
+	};
+
+	struct IntMul
+	{
+		static SHARD_FORCE_INLINE IntMathStatus apply(std::int64_t left, std::int64_t right, std::int64_t& out)
+		{
+			return __builtin_mul_overflow(left, right, &out) ? IntMathStatus::Overflow : IntMathStatus::Ok;
+		}
+	};
+
+	struct IntDiv
+	{
+		static SHARD_FORCE_INLINE IntMathStatus apply(std::int64_t left, std::int64_t right, std::int64_t& out)
+		{
+			if (right == 0) [[unlikely]]
+				return IntMathStatus::DivideByZero;
+
+			if ((left == (std::numeric_limits<std::int64_t>::min)()) && (right == -1)) [[unlikely]]
+				return IntMathStatus::Overflow;
+
+			out = left / right;
+			return IntMathStatus::Ok;
+		}
+	};
+
+	struct IntMod
+	{
+		static SHARD_FORCE_INLINE IntMathStatus apply(std::int64_t left, std::int64_t right, std::int64_t& out)
+		{
+			if (right == 0) [[unlikely]]
+				return IntMathStatus::DivideByZero;
+
+			if ((left == (std::numeric_limits<std::int64_t>::min)()) && (right == -1)) [[unlikely]]
+				return IntMathStatus::Overflow;
+
+			out = left % right;
+			return IntMathStatus::Ok;
+		}
+	};
+
+	struct IntShl
+	{
+		static SHARD_FORCE_INLINE IntMathStatus apply(std::int64_t left, std::int64_t right, std::int64_t& out)
+		{
+			if (static_cast<std::uint64_t>(right) >= 64) [[unlikely]]
+				return IntMathStatus::Overflow;
+
+			const std::int64_t minimum = (std::numeric_limits<std::int64_t>::min)() >> right;
+			const std::int64_t maximum = (std::numeric_limits<std::int64_t>::max)() >> right;
+			if ((left < minimum) || (left > maximum)) [[unlikely]]
+				return IntMathStatus::Overflow;
+
+			out = std::bit_cast<std::int64_t>(static_cast<std::uint64_t>(left) << right);
+			return IntMathStatus::Ok;
+		}
+	};
+
+	struct IntShr
+	{
+		static SHARD_FORCE_INLINE IntMathStatus apply(std::int64_t left, std::int64_t right, std::int64_t& out)
+		{
+			if (static_cast<std::uint64_t>(right) >= 64) [[unlikely]]
+				return IntMathStatus::Overflow;
+
+			out = left >> right;
+			return IntMathStatus::Ok;
+		}
+	};
+
+	struct IntOr
+	{
+		static SHARD_FORCE_INLINE IntMathStatus apply(std::int64_t left, std::int64_t right, std::int64_t& out)
+		{
+			out = left | right;
+			return IntMathStatus::Ok;
+		}
+	};
+
+	struct IntAnd
+	{
+		static SHARD_FORCE_INLINE IntMathStatus apply(std::int64_t left, std::int64_t right, std::int64_t& out)
+		{
+			out = left & right;
+			return IntMathStatus::Ok;
+		}
+	};
+}
+
+struct VirtualMachine::Dispatch
+{
+	struct alignas(64) Context
+	{
+		const std::byte* codeData;
+		std::size_t baseOffset;
+		std::size_t codeSpan;
+		const gmt::vector<std::byte>* textSection;
+	};
+
+	static constexpr std::size_t OpCodeCount = static_cast<std::size_t>(OpCode::FINALIZE) + 1;
+
+	using OpHandler = void (__attribute__((preserve_none)) *)(
+		VirtualMachine* vm,
+		CallStackFrame* frame,
+		const std::byte* ip,
+		const std::byte* codeEnd,
+		const TypeShape* intShape,
+		const TypeShape* boolShape,
+		std::size_t evalStride,
+		const Context* ctx);
+
+	static_assert(std::is_trivially_destructible_v<ByteCodeDecoder>);
+	static_assert(std::is_trivially_destructible_v<ObjectInstance>);
+
+	static const std::array<OpHandler, OpCodeCount> Table;
+
+	static constexpr std::size_t idx(OpCode op) noexcept
+	{
+		return static_cast<std::size_t>(op);
+	}
+
+	template <typename T>
+	static SHARD_FORCE_INLINE T read_operand(const std::byte*& ip, const std::byte* codeEnd)
+	{
+		if (static_cast<std::size_t>(codeEnd - ip) < sizeof(T)) [[unlikely]]
+			ByteCodeDecoder::throw_read_out_of_bounds();
+
+		T value{};
+		std::memcpy(&value, ip, sizeof(T));
+		ip += sizeof(T);
+		return value;
+	}
+
+	static SHARD_FORCE_INLINE bool pop_inline_bool(CallStackFrame* frame, const TypeShape* boolShape)
+	{
+		const std::uint32_t depth = frame->m_evalDepth;
+		if (depth > 0) [[likely]]
+		{
+			std::byte* const topEntry = frame->entry_at(depth - 1);
+			const auto* const topHeader = reinterpret_cast<const ObjectHeader*>(topEntry);
+			if ((topHeader->shape == boolShape) & (topHeader->control == ObjectHeader::STACK_PINNED)) [[likely]]
+			{
+				bool condition;
+				std::memcpy(&condition, topEntry + CallStackFrame::EntryHeaderSize, sizeof(bool));
+				frame->m_evalDepth = depth - 1;
+				return condition;
+			}
+		}
+
+		return frame->pop_entry().as_boolean();
+	}
+
+	[[clang::preserve_none]] static void op_done(
+		VirtualMachine*, CallStackFrame*, const std::byte*, const std::byte*,
+		const TypeShape*, const TypeShape*, std::size_t, const Context*)
+	{
+	}
+
+	static SHARD_FORCE_INLINE OpHandler fetch_next(VirtualMachine* vm, const std::byte*& ip, const std::byte* codeEnd)
+	{
+		if (static_cast<std::size_t>(codeEnd - ip) < sizeof(std::uint16_t)) [[unlikely]]
+		{
+			if (ip >= codeEnd)
+				return &op_done;
+
+			ByteCodeDecoder::throw_read_out_of_bounds();
+		}
+
+		std::uint16_t rawOp;
+		std::memcpy(&rawOp, ip, sizeof(std::uint16_t));
+		ip += sizeof(std::uint16_t);
+
+		if (rawOp >= OpCodeCount) [[unlikely]]
+			vm->handle_invalid_opcode(rawOp);
+
+		return Table[rawOp];
+	}
+
+	[[clang::preserve_none]] static SHARD_NOINLINE void handle_interruption(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		if (frame->get_interruption() == InterruptionReason::ExceptionRaised)
+		{
+			ByteCodeDecoder decoder(*ctx->textSection, ctx->baseOffset);
+			decoder.m_ip = ip;
+			if (vm->handle_exception_in_frame(frame, decoder))
+			{
+				ip = decoder.m_ip;
+				[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+			}
+		}
+	}
+
+	static SHARD_FORCE_INLINE OpHandler fetch_after_check(VirtualMachine* vm, CallStackFrame* frame, const std::byte*& ip, const std::byte* codeEnd)
+	{
+		if (frame->get_interruption() != InterruptionReason::None) [[unlikely]]
+			return &handle_interruption;
+
+		return fetch_next(vm, ip, codeEnd);
+	}
+
+	// ---- basic & constants -------------------------------------------------
+
+	[[clang::preserve_none]] static void op_invalid(
+		VirtualMachine* vm, CallStackFrame*, const std::byte*, const std::byte*,
+		const TypeShape*, const TypeShape*, std::size_t, const Context*)
+	{
+		vm->handle_invalid_opcode(0);
+	}
+
+	[[clang::preserve_none]] static void op_nop(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	[[clang::preserve_none]] static void op_halt(
+		VirtualMachine*, CallStackFrame* frame, const std::byte*, const std::byte*,
+		const TypeShape*, const TypeShape*, std::size_t, const Context*)
+	{
+		frame->set_interruption(InterruptionReason::ValueReturned);
+	}
+
+	[[clang::preserve_none]] static void op_pop(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		frame->discard_entry();
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	[[clang::preserve_none]] static void op_dup(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		VirtualMachine::push_instance(frame, frame->peek_entry());
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	[[clang::preserve_none]] static void op_load_null(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		std::byte* pointer = nullptr;
+		frame->push_entry(nullptr, true, &pointer, sizeof(std::byte*));
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	[[clang::preserve_none]] static void op_load_int8(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		const shard_byte_t raw = read_operand<shard_byte_t>(ip, codeEnd);
+		const shard_int_t value = static_cast<std::int8_t>(raw);
+		frame->push_entry(intShape, false, &value, sizeof(shard_int_t));
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	template <typename T, const TypeShape* PrimitiveShapes::* ShapeMember>
+	[[clang::preserve_none]] static void op_load_const(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		const T value = read_operand<T>(ip, codeEnd);
+		frame->push_entry(vm->m_primitiveShapes.*ShapeMember, false, &value, sizeof(T));
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	[[clang::preserve_none]] static void op_load_string(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		const std::uint32_t literalIndex = read_operand<std::uint32_t>(ip, codeEnd);
+		if ((literalIndex < vm->m_stringLiteralCache.size()) && (vm->m_stringLiteralCache[literalIndex].get_memory() != nullptr)) [[likely]]
+		{
+			std::byte* pointer = vm->m_stringLiteralCache[literalIndex].get_memory();
+			frame->push_entry(vm->m_primitiveShapes.string, true, &pointer, sizeof(std::byte*));
+			[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+		}
+
+		vm->handle_load_string_slow(frame, literalIndex);
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	// ---- locals & arguments ------------------------------------------------
+
+	template <bool IsArg>
+	[[clang::preserve_none]] static void op_store_slot(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		const std::uint16_t slot = read_operand<std::uint16_t>(ip, codeEnd);
+		frame->pop_to_local(slot);
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	template <bool IsArg>
+	[[clang::preserve_none]] static void op_load_slot(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		const std::uint16_t slot = read_operand<std::uint16_t>(ip, codeEnd);
+		frame->push_local(slot);
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	[[clang::preserve_none]] static void op_load_slot_addr(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		const std::uint16_t slot = read_operand<std::uint16_t>(ip, codeEnd);
+		VirtualMachine::push_instance(frame, frame->get_local_address(slot));
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	// ---- control flow ------------------------------------------------------
+
+	[[clang::preserve_none]] static void op_jump(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		const std::size_t target = read_operand<std::size_t>(ip, codeEnd);
+		if (target - ctx->baseOffset > ctx->codeSpan) [[unlikely]]
+			ByteCodeDecoder::throw_seek_out_of_bounds();
+
+		ip = ctx->codeData + target;
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	template <bool JumpOnTrue>
+	[[clang::preserve_none]] static void op_jump_cond(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		const std::size_t target = read_operand<std::size_t>(ip, codeEnd);
+		const bool condition = pop_inline_bool(frame, boolShape);
+
+		if (condition == JumpOnTrue)
+		{
+			if (target - ctx->baseOffset > ctx->codeSpan) [[unlikely]]
+				ByteCodeDecoder::throw_seek_out_of_bounds();
+
+			ip = ctx->codeData + target;
+		}
+
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	[[clang::preserve_none]] static void op_jump_null(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		const std::size_t target = read_operand<std::size_t>(ip, codeEnd);
+		if (frame->pop_entry() == nullptr)
+		{
+			if (target - ctx->baseOffset > ctx->codeSpan) [[unlikely]]
+				ByteCodeDecoder::throw_seek_out_of_bounds();
+
+			ip = ctx->codeData + target;
+		}
+
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	[[clang::preserve_none]] static void op_jump_table(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		const std::uint32_t count = read_operand<std::uint32_t>(ip, codeEnd);
+		const std::byte* const tablePtr = ip;
+		const std::size_t tableBytes = static_cast<std::size_t>(count) * sizeof(std::size_t);
+		if (static_cast<std::size_t>(codeEnd - ip) < tableBytes) [[unlikely]]
+			ByteCodeDecoder::throw_advance_out_of_bounds();
+
+		ip += tableBytes;
+
+		const std::int64_t index = frame->pop_entry().as_integer();
+		if (static_cast<std::uint64_t>(index) < static_cast<std::uint64_t>(count))
+		{
+			std::size_t target;
+			std::memcpy(&target, tablePtr + static_cast<std::size_t>(index) * sizeof(std::size_t), sizeof(std::size_t));
+			if (target - ctx->baseOffset > ctx->codeSpan) [[unlikely]]
+				ByteCodeDecoder::throw_seek_out_of_bounds();
+
+			ip = ctx->codeData + target;
+		}
+
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	template <bool Placed>
+	[[clang::preserve_none]] static void op_return(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		if ((frame->get_async_state() != nullptr) || frame->has_async_children()) [[unlikely]]
+		{
+			ByteCodeDecoder decoder(*ctx->textSection, ctx->baseOffset);
+			decoder.m_ip = ip;
+			if (!vm->handle_return_async_slow(frame, decoder, Placed))
+			{
+				[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+			}
+		}
+
+		if constexpr (!Placed)
+		{
+			if (!vm->is_void_method(frame->get_method()))
+			{
+				ObjectInstance value = frame->pop_entry();
+				frame->complete_return(value);
+			}
+		}
+
+		frame->set_interruption(InterruptionReason::ValueReturned);
+	}
+
+	[[clang::preserve_none]] static void op_rethrow(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		frame->set_interruption(InterruptionReason::ExceptionRaised);
+		[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	// ---- arithmetic, comparisons & logic -----------------------------------
+
+	template <OpCode Op, typename ComputeFn>
+	[[clang::preserve_none]] static void op_int_binary(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		const std::uint32_t depth = frame->m_evalDepth;
+		if (depth >= 2) [[likely]]
+		{
+			std::byte* const leftEntry = frame->entry_at(depth - 2);
+			std::byte* const rightEntry = leftEntry + evalStride;
+			const auto* const leftHeader = reinterpret_cast<const ObjectHeader*>(leftEntry);
+			const auto* const rightHeader = reinterpret_cast<const ObjectHeader*>(rightEntry);
+
+			if ((leftHeader->shape == intShape) & (rightHeader->shape == intShape)
+				& ((leftHeader->control | rightHeader->control) == ObjectHeader::STACK_PINNED)) [[likely]]
+			{
+				std::int64_t leftVal;
+				std::int64_t rightVal;
+				std::memcpy(&leftVal, leftEntry + CallStackFrame::EntryHeaderSize, sizeof(std::int64_t));
+				std::memcpy(&rightVal, rightEntry + CallStackFrame::EntryHeaderSize, sizeof(std::int64_t));
+
+				std::int64_t computed = 0;
+				const IntMathStatus status = ComputeFn::apply(leftVal, rightVal, computed);
+				if (status == IntMathStatus::Ok) [[likely]]
+				{
+					std::memcpy(leftEntry + CallStackFrame::EntryHeaderSize, &computed, sizeof(std::int64_t));
+					frame->m_evalDepth = depth - 1;
+					[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+				}
+
+				frame->m_evalDepth = depth - 2;
+				vm->raise_runtime_exception(status == IntMathStatus::DivideByZero ? L"DivideByZeroException" : L"OverflowException");
+				[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+			}
+		}
+
+		vm->handle_binary_math_slow(frame, Op);
+		[[clang::musttail]] return fetch_after_check(vm, frame, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	[[clang::preserve_none]] static void op_math_power(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		vm->handle_binary_math_slow(frame, OpCode::MATH_POWER);
+		[[clang::musttail]] return fetch_after_check(vm, frame, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	[[clang::preserve_none]] static void op_math_negative(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		const std::uint32_t depth = frame->m_evalDepth;
+		if (depth >= 1) [[likely]]
+		{
+			std::byte* const topEntry = frame->entry_at(depth - 1);
+			const auto* const topHeader = reinterpret_cast<const ObjectHeader*>(topEntry);
+			if ((topHeader->shape == intShape) & (topHeader->control == ObjectHeader::STACK_PINNED)) [[likely]]
+			{
+				std::int64_t val;
+				std::memcpy(&val, topEntry + CallStackFrame::EntryHeaderSize, sizeof(std::int64_t));
+				if (val == (std::numeric_limits<std::int64_t>::min)()) [[unlikely]]
+				{
+					frame->m_evalDepth = depth - 1;
+					vm->raise_runtime_exception(L"OverflowException");
+					[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+				}
+
+				const std::int64_t computed = -val;
+				std::memcpy(topEntry + CallStackFrame::EntryHeaderSize, &computed, sizeof(std::int64_t));
+				[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+			}
+		}
+
+		vm->handle_negate_slow(frame);
+		[[clang::musttail]] return fetch_after_check(vm, frame, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	template <OpCode Op, typename CompareFn>
+	[[clang::preserve_none]] static void op_int_compare(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		const std::uint32_t depth = frame->m_evalDepth;
+		if (depth >= 2) [[likely]]
+		{
+			std::byte* const leftEntry = frame->entry_at(depth - 2);
+			std::byte* const rightEntry = leftEntry + evalStride;
+			auto* const leftHeader = reinterpret_cast<ObjectHeader*>(leftEntry);
+			const auto* const rightHeader = reinterpret_cast<const ObjectHeader*>(rightEntry);
+
+			if ((leftHeader->shape == intShape) & (rightHeader->shape == intShape)
+				& ((leftHeader->control | rightHeader->control) == ObjectHeader::STACK_PINNED)) [[likely]]
+			{
+				std::int64_t leftVal;
+				std::int64_t rightVal;
+				std::memcpy(&leftVal, leftEntry + CallStackFrame::EntryHeaderSize, sizeof(std::int64_t));
+				std::memcpy(&rightVal, rightEntry + CallStackFrame::EntryHeaderSize, sizeof(std::int64_t));
+
+				const bool outcome = CompareFn{}(leftVal, rightVal);
+				leftHeader->shape = boolShape;
+				leftHeader->payloadBytes = sizeof(bool);
+				std::memcpy(leftEntry + CallStackFrame::EntryHeaderSize, &outcome, sizeof(bool));
+				frame->m_evalDepth = depth - 1;
+				[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+			}
+		}
+
+		vm->handle_compare_slow(frame, Op);
+		[[clang::musttail]] return fetch_after_check(vm, frame, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	[[clang::preserve_none]] static void op_logical_not(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		const std::uint32_t depth = frame->m_evalDepth;
+		if (depth >= 1) [[likely]]
+		{
+			std::byte* const topEntry = frame->entry_at(depth - 1);
+			const auto* const topHeader = reinterpret_cast<const ObjectHeader*>(topEntry);
+			if ((topHeader->shape == boolShape) & (topHeader->control == ObjectHeader::STACK_PINNED)) [[likely]]
+			{
+				bool value;
+				std::memcpy(&value, topEntry + CallStackFrame::EntryHeaderSize, sizeof(bool));
+				value = !value;
+				std::memcpy(topEntry + CallStackFrame::EntryHeaderSize, &value, sizeof(bool));
+				[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+			}
+		}
+
+		const bool outcome = !frame->pop_entry().as_boolean();
+		frame->push_entry(boolShape, false, &outcome, sizeof(bool));
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	template <bool IsOr>
+	[[clang::preserve_none]] static void op_logical_binary(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		const std::uint32_t depth = frame->m_evalDepth;
+		if (depth >= 2) [[likely]]
+		{
+			std::byte* const leftEntry = frame->entry_at(depth - 2);
+			std::byte* const rightEntry = leftEntry + evalStride;
+			const auto* const leftHeader = reinterpret_cast<const ObjectHeader*>(leftEntry);
+			const auto* const rightHeader = reinterpret_cast<const ObjectHeader*>(rightEntry);
+
+			if ((leftHeader->shape == boolShape) & (rightHeader->shape == boolShape)
+				& ((leftHeader->control | rightHeader->control) == ObjectHeader::STACK_PINNED)) [[likely]]
+			{
+				bool leftVal;
+				bool rightVal;
+				std::memcpy(&leftVal, leftEntry + CallStackFrame::EntryHeaderSize, sizeof(bool));
+				std::memcpy(&rightVal, rightEntry + CallStackFrame::EntryHeaderSize, sizeof(bool));
+				const bool outcome = IsOr ? (leftVal || rightVal) : (leftVal && rightVal);
+				std::memcpy(leftEntry + CallStackFrame::EntryHeaderSize, &outcome, sizeof(bool));
+				frame->m_evalDepth = depth - 1;
+				[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+			}
+		}
+
+		const bool right = frame->pop_entry().as_boolean();
+		const bool left = frame->pop_entry().as_boolean();
+		const bool outcome = IsOr ? (left || right) : (left && right);
+		frame->push_entry(boolShape, false, &outcome, sizeof(bool));
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	// ---- objects, fields & arrays ------------------------------------------
+
+	[[clang::preserve_none]] static void op_alloc_heap(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		const std::size_t rawType = read_operand<std::size_t>(ip, codeEnd);
+		const TypeShape* shape = vm->resolve_shape(reinterpret_cast<StructSymbol*>(rawType));
+		VirtualMachine::push_instance(frame, vm->m_collector.allocate_instance(shape));
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	[[clang::preserve_none]] static void op_is_not_null(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		const bool hasValue = frame->pop_entry() != nullptr;
+		frame->push_entry(boolShape, false, &hasValue, sizeof(bool));
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	[[clang::preserve_none]] static void op_assert_nonnull(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		const ObjectInstance value = frame->pop_entry();
+		if (value == nullptr) [[unlikely]]
+		{
+			vm->raise_runtime_exception(L"InvalidOperationException: nullable value is null");
+			[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+		}
+
+		VirtualMachine::push_instance(frame, value);
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	[[clang::preserve_none]] static void op_load_field(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		const std::uint32_t slot = read_operand<std::uint32_t>(ip, codeEnd);
+		const ObjectInstance instance = frame->pop_entry();
+		if (instance == nullptr) [[unlikely]]
+		{
+			vm->raise_runtime_exception(L"NullReferenceException");
+			[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+		}
+
+		VirtualMachine::push_instance(frame, instance.get_field(slot));
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	template <OpCode Op>
+	[[clang::preserve_none]] static void op_store_field(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		const std::uint32_t slot = read_operand<std::uint32_t>(ip, codeEnd);
+
+		if constexpr (Op == OpCode::SET_FIELD_NULL)
+		{
+			frame->discard_entry();
+			ObjectInstance instance = frame->pop_entry();
+			if (instance == nullptr) [[unlikely]]
+			{
+				vm->raise_runtime_exception(L"NullReferenceException");
+				[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+			}
+
+			instance.set_field(slot, ObjectInstance::null());
+		}
+		else
+		{
+			const ObjectInstance value = frame->pop_entry();
+			ObjectInstance instance = frame->pop_entry();
+			if (instance == nullptr) [[unlikely]]
+			{
+				vm->raise_runtime_exception(L"NullReferenceException");
+				[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+			}
+
+			if constexpr (Op == OpCode::SET_FIELD_SCALAR)
+				instance.set_scalar_field(slot, value);
+			else if constexpr (Op == OpCode::INIT_FIELD_PTR)
+				instance.init_reference_field(slot, value);
+			else
+				instance.set_field(slot, value);
+		}
+
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	[[clang::preserve_none]] static void op_load_array_element(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		const std::int64_t index = frame->pop_entry().as_integer();
+		const ObjectInstance instance = frame->pop_entry();
+		if (instance == nullptr) [[unlikely]]
+		{
+			vm->raise_runtime_exception(L"NullReferenceException");
+			[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+		}
+
+		const std::int64_t length = instance.as_length();
+		if (static_cast<std::uint64_t>(index) >= static_cast<std::uint64_t>(length)) [[unlikely]]
+		{
+			vm->raise_runtime_exception(L"IndexOutOfRangeException");
+			[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+		}
+
+		if (instance.get_shape()->get_element_shape() == nullptr) [[unlikely]]
+		{
+			vm->raise_runtime_exception(L"InvalidOperationException: array value carries no element shape");
+			[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+		}
+
+		VirtualMachine::push_instance(frame, instance.array_element(index));
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	[[clang::preserve_none]] static void op_store_array_element(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		const ObjectInstance value = frame->pop_entry();
+		const std::int64_t index = frame->pop_entry().as_integer();
+		ObjectInstance instance = frame->pop_entry();
+		if (instance == nullptr) [[unlikely]]
+		{
+			vm->raise_runtime_exception(L"NullReferenceException");
+			[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+		}
+
+		const std::int64_t length = instance.as_length();
+		if (static_cast<std::uint64_t>(index) >= static_cast<std::uint64_t>(length)) [[unlikely]]
+		{
+			vm->raise_runtime_exception(L"IndexOutOfRangeException");
+			[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+		}
+
+		if (instance.get_shape()->get_element_shape() == nullptr) [[unlikely]]
+		{
+			vm->raise_runtime_exception(L"InvalidOperationException: array value carries no element shape");
+			[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+		}
+
+		instance.set_array_element(index, value);
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	[[clang::preserve_none]] static void op_array_length(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		const ObjectInstance instance = frame->pop_entry();
+		if (instance == nullptr) [[unlikely]]
+		{
+			vm->raise_runtime_exception(L"NullReferenceException");
+			[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+		}
+
+		const std::int64_t length = instance.as_length();
+		frame->push_entry(intShape, false, &length, sizeof(std::int64_t));
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	// ---- calls -------------------------------------------------------------
+
+	[[clang::preserve_none]] static void op_call_method(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		static constexpr std::size_t OperandBytes = sizeof(std::size_t) + sizeof(std::uint32_t) + sizeof(std::uint16_t);
+		if (static_cast<std::size_t>(codeEnd - ip) < OperandBytes) [[unlikely]]
+			ByteCodeDecoder::throw_read_out_of_bounds();
+
+		std::size_t rawMethod;
+		std::uint32_t interfaceSlot;
+		std::uint16_t returnSlot;
+		std::memcpy(&rawMethod, ip, sizeof(std::size_t));
+		std::memcpy(&interfaceSlot, ip + sizeof(std::size_t), sizeof(std::uint32_t));
+		std::memcpy(&returnSlot, ip + sizeof(std::size_t) + sizeof(std::uint32_t), sizeof(std::uint16_t));
+		ip += OperandBytes;
+
+		vm->handle_call_method(frame, reinterpret_cast<MethodSymbol*>(rawMethod), interfaceSlot, returnSlot);
+		[[clang::musttail]] return fetch_after_check(vm, frame, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	[[clang::preserve_none]] static void op_call_method_into(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		static constexpr std::size_t OperandBytes = sizeof(std::size_t) + sizeof(std::uint16_t);
+		if (static_cast<std::size_t>(codeEnd - ip) < OperandBytes) [[unlikely]]
+			ByteCodeDecoder::throw_read_out_of_bounds();
+
+		std::size_t rawMethod;
+		std::uint16_t slot;
+		std::memcpy(&rawMethod, ip, sizeof(std::size_t));
+		std::memcpy(&slot, ip + sizeof(std::size_t), sizeof(std::uint16_t));
+		ip += OperandBytes;
+
+		vm->handle_call_method_into(frame, reinterpret_cast<MethodSymbol*>(rawMethod), slot);
+		[[clang::musttail]] return fetch_after_check(vm, frame, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	[[clang::preserve_none]] static void op_call_delegate(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		const std::size_t rawDelegateType = read_operand<std::size_t>(ip, codeEnd);
+		vm->handle_call_delegate(frame, reinterpret_cast<DelegateTypeSymbol*>(rawDelegateType));
+		[[clang::musttail]] return fetch_after_check(vm, frame, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	// ---- cold opcodes delegated to process_code ----------------------------
+
+	template <OpCode Op>
+	[[clang::preserve_none]] static void op_cold(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		ByteCodeDecoder decoder(*ctx->textSection, ctx->baseOffset);
+		decoder.m_ip = ip;
+		vm->process_code(frame, decoder, Op);
+		ip = decoder.m_ip;
+		[[clang::musttail]] return fetch_after_check(vm, frame, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
+	// ---- dispatch table ----------------------------------------------------
+
+	static consteval std::array<OpHandler, OpCodeCount> make_table()
+	{
+		std::array<OpHandler, OpCodeCount> table{};
+		table.fill(&op_invalid);
+
+		table[idx(OpCode::NOP)] = &op_nop;
+		table[idx(OpCode::HALT)] = &op_halt;
+		table[idx(OpCode::POP)] = &op_pop;
+		table[idx(OpCode::DUP)] = &op_dup;
+
+		table[idx(OpCode::LOADCONST_NULL)] = &op_load_null;
+		table[idx(OpCode::LOADCONST_BOOLEAN)] = &op_load_const<shard_bool_t, &PrimitiveShapes::boolean>;
+		table[idx(OpCode::LOADCONST_INTEGER8)] = &op_load_int8;
+		table[idx(OpCode::LOADCONST_INTEGER64)] = &op_load_const<shard_int_t, &PrimitiveShapes::integer>;
+		table[idx(OpCode::LOADCONST_NATIVE_INTEGER)] = &op_load_const<shard_nint_t, &PrimitiveShapes::nint>;
+		table[idx(OpCode::LOADCONST_RATIONAL64)] = &op_load_const<shard_float_t, &PrimitiveShapes::floatReal>;
+		table[idx(OpCode::LOADCONST_CHAR)] = &op_load_const<shard_char_t, &PrimitiveShapes::character>;
+		table[idx(OpCode::LOADCONST_STRING)] = &op_load_string;
+
+		table[idx(OpCode::STORE_LOCAL)] = &op_store_slot<false>;
+		table[idx(OpCode::STORE_ARG)] = &op_store_slot<true>;
+		table[idx(OpCode::LOAD_LOCAL)] = &op_load_slot<false>;
+		table[idx(OpCode::LOAD_ARG)] = &op_load_slot<true>;
+		table[idx(OpCode::LOAD_SLOT_ADDR)] = &op_load_slot_addr;
+
+		table[idx(OpCode::JUMP)] = &op_jump;
+		table[idx(OpCode::JUMP_TRUE)] = &op_jump_cond<true>;
+		table[idx(OpCode::JUMP_FALSE)] = &op_jump_cond<false>;
+		table[idx(OpCode::JUMP_NULL)] = &op_jump_null;
+		table[idx(OpCode::JUMP_TABLE)] = &op_jump_table;
+
+		table[idx(OpCode::RETURN)] = &op_return<false>;
+		table[idx(OpCode::RETURN_PLACED)] = &op_return<true>;
+		table[idx(OpCode::RETHROW)] = &op_rethrow;
+
+		table[idx(OpCode::MATH_ADDITION)] = &op_int_binary<OpCode::MATH_ADDITION, IntAdd>;
+		table[idx(OpCode::MATH_SUBTRACT)] = &op_int_binary<OpCode::MATH_SUBTRACT, IntSub>;
+		table[idx(OpCode::MATH_MULTIPLY)] = &op_int_binary<OpCode::MATH_MULTIPLY, IntMul>;
+		table[idx(OpCode::MATH_DIVISION)] = &op_int_binary<OpCode::MATH_DIVISION, IntDiv>;
+		table[idx(OpCode::MATH_MODULO)] = &op_int_binary<OpCode::MATH_MODULO, IntMod>;
+		table[idx(OpCode::MATH_POWER)] = &op_math_power;
+		table[idx(OpCode::MATH_NEGATIVE)] = &op_math_negative;
+		table[idx(OpCode::MATH_SHL)] = &op_int_binary<OpCode::MATH_SHL, IntShl>;
+		table[idx(OpCode::MATH_SHR)] = &op_int_binary<OpCode::MATH_SHR, IntShr>;
+		table[idx(OpCode::MATH_OR)] = &op_int_binary<OpCode::MATH_OR, IntOr>;
+		table[idx(OpCode::MATH_AND)] = &op_int_binary<OpCode::MATH_AND, IntAnd>;
+
+		table[idx(OpCode::COMPARE_EQUAL)] = &op_int_compare<OpCode::COMPARE_EQUAL, std::equal_to<>>;
+		table[idx(OpCode::COMPARE_NOTEQUAL)] = &op_int_compare<OpCode::COMPARE_NOTEQUAL, std::not_equal_to<>>;
+		table[idx(OpCode::COMPARE_GREATER)] = &op_int_compare<OpCode::COMPARE_GREATER, std::greater<>>;
+		table[idx(OpCode::COMPARE_GREATER_OR_EQUAL)] = &op_int_compare<OpCode::COMPARE_GREATER_OR_EQUAL, std::greater_equal<>>;
+		table[idx(OpCode::COMPARE_LESS)] = &op_int_compare<OpCode::COMPARE_LESS, std::less<>>;
+		table[idx(OpCode::COMPARE_LESS_OR_EQUAL)] = &op_int_compare<OpCode::COMPARE_LESS_OR_EQUAL, std::less_equal<>>;
+
+		table[idx(OpCode::LOGICAL_NOT)] = &op_logical_not;
+		table[idx(OpCode::LOGICAL_OR)] = &op_logical_binary<true>;
+		table[idx(OpCode::LOGICAL_AND)] = &op_logical_binary<false>;
+
+		table[idx(OpCode::ALLOC_HEAP)] = &op_alloc_heap;
+		table[idx(OpCode::IS_NOT_NULL)] = &op_is_not_null;
+		table[idx(OpCode::ASSERT_NONNULL)] = &op_assert_nonnull;
+		table[idx(OpCode::LOADFIELD)] = &op_load_field;
+		table[idx(OpCode::STOREFIELD)] = &op_store_field<OpCode::STOREFIELD>;
+		table[idx(OpCode::SET_FIELD_SCALAR)] = &op_store_field<OpCode::SET_FIELD_SCALAR>;
+		table[idx(OpCode::INIT_FIELD_PTR)] = &op_store_field<OpCode::INIT_FIELD_PTR>;
+		table[idx(OpCode::SET_FIELD_NULL)] = &op_store_field<OpCode::SET_FIELD_NULL>;
+		table[idx(OpCode::SET_FIELD_PTR)] = &op_store_field<OpCode::SET_FIELD_PTR>;
+
+		table[idx(OpCode::LOADARRAYELEMENT)] = &op_load_array_element;
+		table[idx(OpCode::STOREARRAYELEMENT)] = &op_store_array_element;
+		table[idx(OpCode::ARRAYLENGTH)] = &op_array_length;
+
+		table[idx(OpCode::CALLMETHODSYMBOL)] = &op_call_method;
+		table[idx(OpCode::CALL_METHOD_INTO)] = &op_call_method_into;
+		table[idx(OpCode::CALLDELEGATE)] = &op_call_delegate;
+
+		table[idx(OpCode::THROW)] = &op_cold<OpCode::THROW>;
+		table[idx(OpCode::NEWDELEGATE)] = &op_cold<OpCode::NEWDELEGATE>;
+		table[idx(OpCode::NEWARRAY)] = &op_cold<OpCode::NEWARRAY>;
+		table[idx(OpCode::NEWARRAY_DYNAMIC)] = &op_cold<OpCode::NEWARRAY_DYNAMIC>;
+		table[idx(OpCode::LOADSTATICFIELD)] = &op_cold<OpCode::LOADSTATICFIELD>;
+		table[idx(OpCode::LOADENUMFIELD)] = &op_cold<OpCode::LOADENUMFIELD>;
+		table[idx(OpCode::STORESTATICFIELD)] = &op_cold<OpCode::STORESTATICFIELD>;
+		table[idx(OpCode::LOAD_TYPEARGUMENT)] = &op_cold<OpCode::LOAD_TYPEARGUMENT>;
+		table[idx(OpCode::ISINSTANCE)] = &op_cold<OpCode::ISINSTANCE>;
+		table[idx(OpCode::CAST_AS)] = &op_cold<OpCode::CAST_AS>;
+		table[idx(OpCode::CAST)] = &op_cold<OpCode::CAST>;
+		table[idx(OpCode::CASTPRIMITIVE)] = &op_cold<OpCode::CASTPRIMITIVE>;
+		table[idx(OpCode::ENTER_TRY)] = &op_cold<OpCode::ENTER_TRY>;
+		table[idx(OpCode::LEAVE_TRY)] = &op_cold<OpCode::LEAVE_TRY>;
+		table[idx(OpCode::END_CATCH)] = &op_cold<OpCode::END_CATCH>;
+		table[idx(OpCode::LOAD_CURRENT_EXCEPTION)] = &op_cold<OpCode::LOAD_CURRENT_EXCEPTION>;
+		table[idx(OpCode::STORE_CURRENT_EXCEPTION)] = &op_cold<OpCode::STORE_CURRENT_EXCEPTION>;
+		table[idx(OpCode::DEFER)] = &op_cold<OpCode::DEFER>;
+		table[idx(OpCode::DEFER_BREAK)] = &op_cold<OpCode::DEFER_BREAK>;
+		table[idx(OpCode::DEFER_DRAIN)] = &op_cold<OpCode::DEFER_DRAIN>;
+		table[idx(OpCode::CREATERANGE)] = &op_cold<OpCode::CREATERANGE>;
+		table[idx(OpCode::AWAIT)] = &op_cold<OpCode::AWAIT>;
+		table[idx(OpCode::FINALIZE)] = &op_cold<OpCode::FINALIZE>;
+
+		return table;
+	}
+};
+
+alignas(64) const std::array<VirtualMachine::Dispatch::OpHandler, VirtualMachine::Dispatch::OpCodeCount> VirtualMachine::Dispatch::Table = VirtualMachine::Dispatch::make_table();
+
+#endif
+
+void VirtualMachine::execute_frame(CallStackFrame* frame)
+{
+	MethodSymbol* method = frame->get_method();
+	const std::size_t entry = reinterpret_cast<std::size_t>(method->get_function_pointer());
+	const std::size_t resume = frame->get_instruction_pointer();
+
+	if (frame->get_interruption() == InterruptionReason::Awaiting) [[unlikely]]
+		frame->set_interruption(InterruptionReason::None);
+
+	const gmt::vector<std::byte>& textSection = m_program.get_text_section();
+	ByteCodeDecoder decoder(textSection, entry);
+	if (resume != 0) [[unlikely]]
+		decoder.set_cursor(resume);
+
+#if defined(__clang__) && __has_attribute(preserve_none)
+	const Dispatch::Context ctx
+	{
+		decoder.m_data,
+		static_cast<std::size_t>(decoder.m_base - decoder.m_data),
+		static_cast<std::size_t>(decoder.m_end - decoder.m_base),
+		&textSection
+	};
+
+	const std::byte* ip = decoder.m_ip;
+	const std::byte* const codeEnd = decoder.m_end;
+	const TypeShape* const intShape = m_primitiveShapes.integer;
+	const TypeShape* const boolShape = m_primitiveShapes.boolean;
+	const std::size_t evalStride = frame->m_evalStride;
+
+	if (frame->get_interruption() != InterruptionReason::None) [[unlikely]]
+	{
+		Dispatch::handle_interruption(this, frame, ip, codeEnd, intShape, boolShape, evalStride, &ctx);
+		return;
+	}
+
+	Dispatch::fetch_next(this, ip, codeEnd)(this, frame, ip, codeEnd, intShape, boolShape, evalStride, &ctx);
+#else
+	while (true)
+	{
+		const InterruptionReason interruption = frame->get_interruption();
+		if (interruption != InterruptionReason::None) [[unlikely]]
+		{
+			if (interruption == InterruptionReason::ExceptionRaised)
+			{
+				if (handle_exception_in_frame(frame, decoder))
+					continue;
+			}
+
+			return;
+		}
+
+		if (decoder.is_eof()) [[unlikely]]
+			return;
+
+		OpCode opcode = decoder.absorb_opcode();
+		process_code(frame, decoder, opcode);
+	}
+#endif
+}
