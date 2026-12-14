@@ -228,8 +228,7 @@ void ByteCodeEmitter::visit_literal_expression(const LiteralExpressionSyntax* no
 
 		case TokenType::StringLiteral:
 		{
-			gmt::wstring text(literal.get_lexeme());
-			m_encoder.emit_load_const_string(text.c_str());
+			m_encoder.emit_load_const_string_view(literal.get_lexeme());
 			eval_push(sizeof(void*));
 			return;
 		}
@@ -1001,7 +1000,7 @@ void ByteCodeEmitter::emit_dynamic_access(const SyntaxNode* node, const Expressi
 	if (target == nullptr)
 		return;
 
-	m_encoder.emit_load_const_string(gmt::wstring(memberName.get_lexeme()).c_str());
+	m_encoder.emit_load_const_string_view(memberName.get_lexeme());
 	eval_push_type(get_symbol_table().get_string_primitive());
 
 	bool instance = target->get_linking() != LINK_STATIC;

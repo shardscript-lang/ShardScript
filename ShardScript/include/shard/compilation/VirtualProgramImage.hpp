@@ -5,14 +5,18 @@
 #include <shard/semantic/symbols/MethodSymbol.hpp>
 
 #include <gmt/Containers.hpp>
+#include <gmt/Interner.hpp>
 #include <gmt/Ref.hpp>
 
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 #include <vector>
 
 namespace shard
 {
+	class ByteCodeEncoder;
+
 	using DataSection = gmt::vector<std::byte>;
 	using BytecodeSection = gmt::vector<std::byte>;
 
@@ -20,6 +24,8 @@ namespace shard
 	// needs it for stack traces, line breakpoints and stepping in the inspector
 	class SHARD_API VirtualProgramImage
 	{
+		friend class ByteCodeEncoder;
+
 	public:
 		struct StringLiteral
 		{
@@ -32,6 +38,9 @@ namespace shard
 		BytecodeSection m_textSection;
 		MethodSymbol* m_entryPoint = nullptr;
 		gmt::vector<StringLiteral> m_stringLiterals;
+		gmt::unordered_map<gmt::StringReference, std::uint32_t> m_stringLiteralIndex;
+
+		std::uint32_t intern_string_literal(std::wstring_view value);
 
 	public:
 		VirtualProgramImage() = default;

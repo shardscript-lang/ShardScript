@@ -58,6 +58,7 @@ namespace shard
 
 		CallStackFrame* m_currentFrame = nullptr;
 		FrameBlockPool m_framePool;
+		gmt::vector<ObjectInstance> m_stringLiteralCache;
 
 		/// <summary>
 		/// The async task table, runnable queue and libuv loop. Declared after the collector so it

@@ -16,14 +16,20 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 #include <vector>
 
 namespace shard
 {
+	class ByteCodeEmitter;
 
 	class SHARD_API ByteCodeEncoder
 	{
+		friend class ByteCodeEmitter;
+
 		VirtualProgramImage& m_image;
+
+		void emit_load_const_string_view(std::wstring_view value);
 
 	public:
 		explicit ByteCodeEncoder(VirtualProgramImage& image);

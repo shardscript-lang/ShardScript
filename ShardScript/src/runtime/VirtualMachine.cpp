@@ -1227,12 +1227,24 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 		case OpCode::LOADCONST_STRING:
 		{
 			const std::uint32_t literalIndex = decoder.absorb_uint32();
-			if (literalIndex >= m_program.get_string_literal_count())
+			if (literalIndex < m_stringLiteralCache.size() && m_stringLiteralCache[literalIndex].get_memory() != nullptr)
+			{
+				push_instance(frame, m_stringLiteralCache[literalIndex]);
+				break;
+			}
+
+			const std::size_t literalCount = m_program.get_string_literal_count();
+			if (literalIndex >= literalCount)
 				throw std::runtime_error("ByteCodeDecoder: invalid string literal index");
+
+			if (m_stringLiteralCache.size() < literalCount)
+				m_stringLiteralCache.resize(literalCount);
 
 			const VirtualProgramImage::StringLiteral& literal = m_program.get_string_literal(literalIndex);
 			const wchar_t* text = reinterpret_cast<const wchar_t*>(m_program.get_data_section().data() + literal.offset);
-			push_instance(frame, m_collector.intern_string(std::wstring_view(text, literal.length)));
+			ObjectInstance interned = m_collector.intern_string(std::wstring_view(text, literal.length));
+			m_stringLiteralCache[literalIndex] = interned;
+			push_instance(frame, interned);
 			break;
 		}
 
