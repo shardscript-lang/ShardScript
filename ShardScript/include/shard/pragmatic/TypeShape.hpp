@@ -83,6 +83,7 @@ namespace shard
 		static constexpr std::uint8_t HasNonWeakSlotsBit = 1u << 4;
 		static constexpr std::uint8_t HasWeakFieldsBit = 1u << 5;
 		static constexpr std::uint8_t HasInlineScalarCellsBit = 1u << 6;
+		static constexpr std::uint8_t PackedValueArrayBit = 1u << 7;
 
 		/// <summary>
 		/// Hot runtime fields are packed into the first cache line (bytes 0..55): size, kind/flags,
@@ -128,6 +129,7 @@ namespace shard
 		SHARD_FORCE_INLINE bool has_non_weak_slots() const { return has_internal_bit(HasNonWeakSlotsBit); }
 		SHARD_FORCE_INLINE bool has_weak_fields() const { return has_internal_bit(HasWeakFieldsBit); }
 		SHARD_FORCE_INLINE bool has_inline_scalar_cells() const { return has_internal_bit(HasInlineScalarCellsBit); }
+		SHARD_FORCE_INLINE bool is_packed_value_array() const { return has_internal_bit(PackedValueArrayBit); }
 
 		SHARD_FORCE_INLINE std::span<const SlotInfo> slots_span() const
 		{

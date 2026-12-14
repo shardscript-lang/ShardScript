@@ -65,24 +65,15 @@ void GarbageCollector::for_each_reference_slot(const TypeShape* shape, std::byte
 
 	if (shape->is_array())
 	{
+		if (shape->is_packed_value_array())
+			return;
+
 		std::int64_t length = 0;
 		std::memcpy(&length, payload, sizeof(std::int64_t));
 
 		const TypeShape* elementShape = shape->get_element_shape();
 		if (elementShape == nullptr)
 			return;
-
-		if (!elementShape->is_reference() && !shape->has_nullable_elements())
-		{
-			if (length > 0)
-			{
-				std::byte* block = nullptr;
-				std::memcpy(&block, payload + sizeof(std::int64_t), sizeof(std::byte*));
-				visit(block);
-			}
-
-			return;
-		}
 
 		for (std::int64_t i = 0; i < length; ++i)
 		{
@@ -351,31 +342,13 @@ ObjectInstance GarbageCollector::allocate_array(const TypeShape* arrayShape, con
 	if (length < 0)
 		throw std::runtime_error("negative array length");
 
-	const std::size_t elementsBytes = checked_multiply(sizeof(void*), static_cast<std::size_t>(length));
+	const bool packedValues = arrayShape->is_packed_value_array();
+	const std::size_t elementStride = packedValues ? elementShape->get_size() : sizeof(void*);
+	const std::size_t elementsBytes = checked_multiply(elementStride, static_cast<std::size_t>(length));
 	const std::size_t payloadBytes = checked_add(sizeof(std::int64_t), elementsBytes);
 
 	ObjectInstance instance = allocate_block(arrayShape, payloadBytes);
 	instance.write_length(length);
-
-	const bool nullableElements = arrayShape->has_nullable_elements();
-	if (!elementShape->is_reference() && !nullableElements && length > 0)
-	{
-		pin(instance);
-		const std::size_t valueBytes = checked_multiply(elementShape->get_size(), static_cast<std::size_t>(length));
-		ObjectInstance cells = allocate_instance(elementShape, valueBytes);
-
-		// every element slot points into the shared block; the block is a single
-		// heap object whose count is owned once, by the first slot
-		store_pointer(instance.get_memory() + sizeof(std::int64_t), cells.get_memory(), true);
-		for (std::int64_t i = 1; i < length; ++i)
-		{
-			std::byte* pointer = cells.get_memory() + static_cast<std::size_t>(i) * elementShape->get_size();
-			std::memcpy(instance.get_memory() + sizeof(std::int64_t) + static_cast<std::size_t>(i) * sizeof(std::byte*), &pointer, sizeof(std::byte*));
-		}
-
-		unpin(1);
-	}
-
 	return instance;
 }
 
@@ -555,10 +528,11 @@ void GarbageCollector::release(std::byte* payload)
 		return;
 	}
 
+	const bool isContainer = (shape->is_array() && !shape->is_packed_value_array())
+		|| shape->has_non_weak_slots();
 	const bool isLeaf = !shape->has_drop()
 		&& ((header->control & WEAKLY_OBSERVED_BIT) == 0)
-		&& !shape->is_array()
-		&& !shape->has_non_weak_slots();
+		&& !isContainer;
 
 	if (isLeaf && !m_drainingEager)
 	{

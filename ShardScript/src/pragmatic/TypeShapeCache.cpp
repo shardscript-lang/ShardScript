@@ -327,12 +327,19 @@ void TypeShapeCache::build(TypeShape* shape, SemanticModel& model)
 		ArrayTypeSymbol* arrayType = static_cast<ArrayTypeSymbol*>(baseType);
 		TypeShape* elementShape = find_or_create_type_shape(model, arrayType->get_underlaying_type());
 
-		if (arrayType->get_underlaying_type()->get_kind() == SyntaxKind::NullableType)
+		const bool nullableElements = arrayType->get_underlaying_type()->get_kind() == SyntaxKind::NullableType;
+		if (nullableElements)
 			flags = flags | TypeShape::ShapeFlag::NullableElements;
 
 		shape->set_kind(kind, flags, 0);
 		shape->m_elementShape = elementShape;
-		shape->m_size = static_cast<std::uint32_t>(sizeof(std::int64_t) + sizeof(void*) * arrayType->get_length());
+
+		const bool packedValues = elementShape != nullptr && !elementShape->is_reference() && !nullableElements;
+		if (packedValues)
+			shape->set_internal_bit(TypeShape::PackedValueArrayBit);
+
+		const std::size_t elementStride = packedValues ? elementShape->get_size() : sizeof(void*);
+		shape->m_size = static_cast<std::uint32_t>(sizeof(std::int64_t) + elementStride * arrayType->get_length());
 		return;
 	}
 

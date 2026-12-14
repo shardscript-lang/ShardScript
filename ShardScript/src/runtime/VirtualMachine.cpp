@@ -1655,13 +1655,30 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 			ObjectInstance instance = m_collector.allocate_array(arrayShape, elementShape, count);
 
 			std::byte* elements = instance.get_memory() + sizeof(std::int64_t);
-			const bool countedElements = GarbageCollector::counts_field_references(instance.get_memory());
+			const bool packedValues = elementShape != nullptr
+				&& !elementShape->is_reference()
+				&& !arrayShape->has_nullable_elements();
 
-			for (std::int64_t i = count - 1; i >= 0; --i)
+			if (packedValues)
 			{
-				ObjectInstance element = frame->pop_entry();
-				std::byte* target = elements + static_cast<std::size_t>(i) * sizeof(void*);
-				write_pointer_slot(m_collector, elementShape, target, element, countedElements);
+				const std::size_t elementBytes = elementShape->get_size();
+				for (std::int64_t i = count - 1; i >= 0; --i)
+				{
+					ObjectInstance element = frame->pop_entry();
+					std::byte* target = elements + static_cast<std::size_t>(i) * elementBytes;
+					if (element != nullptr)
+						std::memcpy(target, element.get_memory(), elementBytes);
+				}
+			}
+			else
+			{
+				const bool countedElements = GarbageCollector::counts_field_references(instance.get_memory());
+				for (std::int64_t i = count - 1; i >= 0; --i)
+				{
+					ObjectInstance element = frame->pop_entry();
+					std::byte* target = elements + static_cast<std::size_t>(i) * sizeof(void*);
+					write_pointer_slot(m_collector, elementShape, target, element, countedElements);
+				}
 			}
 
 			push_instance(frame, instance);

@@ -472,6 +472,12 @@ ObjectInstance ObjectInstance::array_element(std::int64_t index, const TypeShape
 	if (shape == nullptr)
 		throw std::runtime_error("array element access without an element shape");
 
+	if (m_shape != nullptr && m_shape->is_packed_value_array())
+	{
+		std::byte* inlineSlot = m_memory + sizeof(std::int64_t) + static_cast<std::size_t>(index) * shape->get_size();
+		return ObjectInstance(shape, inlineSlot, m_collector);
+	}
+
 	std::byte* pointer = nullptr;
 	std::memcpy(&pointer, element_address(index), sizeof(std::byte*));
 	return ObjectInstance(shape, pointer, m_collector);
@@ -485,6 +491,17 @@ void ObjectInstance::set_array_element(std::int64_t index, ObjectInstance value,
 	const TypeShape* shape = resolve_element_shape(elementShape);
 	if (shape == nullptr)
 		throw std::runtime_error("array element store without an element shape");
+
+	if (m_shape != nullptr && m_shape->is_packed_value_array())
+	{
+		std::byte* inlineSlot = m_memory + sizeof(std::int64_t) + static_cast<std::size_t>(index) * shape->get_size();
+		if (value == nullptr)
+			std::memset(inlineSlot, 0, shape->get_size());
+		else
+			std::memcpy(inlineSlot, value.get_memory(), shape->get_size());
+
+		return;
+	}
 
 	GarbageCollector* owner = m_collector != nullptr ? m_collector : value.get_collector();
 	if (owner == nullptr)
@@ -516,6 +533,18 @@ void ObjectInstance::clear_array_element(std::int64_t index)
 	if (m_memory == nullptr)
 		return;
 
+	if (m_shape != nullptr && m_shape->is_packed_value_array())
+	{
+		const TypeShape* elemShape = m_shape->get_element_shape();
+		if (elemShape != nullptr)
+		{
+			std::byte* inlineSlot = m_memory + sizeof(std::int64_t) + static_cast<std::size_t>(index) * elemShape->get_size();
+			std::memset(inlineSlot, 0, elemShape->get_size());
+		}
+
+		return;
+	}
+
 	std::byte* address = element_address(index);
 	if (m_collector != nullptr)
 	{
@@ -531,6 +560,9 @@ std::uint8_t* ObjectInstance::byte_array_data() const
 {
 	if (array_length() <= 0)
 		return nullptr;
+
+	if (m_shape != nullptr && m_shape->is_packed_value_array())
+		return reinterpret_cast<std::uint8_t*>(m_memory + sizeof(std::int64_t));
 
 	return reinterpret_cast<std::uint8_t*>(array_element(0).get_memory());
 }
