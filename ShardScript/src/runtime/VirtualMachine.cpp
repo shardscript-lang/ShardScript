@@ -461,20 +461,17 @@ void VirtualMachine::execute_frame(CallStackFrame* frame)
 
 	while (true)
 	{
-		InterruptionReason interruption = frame->get_interruption();
-		if (interruption == InterruptionReason::ExceptionRaised)
+		const InterruptionReason interruption = frame->get_interruption();
+		if (interruption != InterruptionReason::None)
 		{
-			if (handle_exception_in_frame(frame, decoder))
-				continue;
+			if (interruption == InterruptionReason::ExceptionRaised)
+			{
+				if (handle_exception_in_frame(frame, decoder))
+					continue;
+			}
 
 			return;
 		}
-
-		if (interruption == InterruptionReason::ValueReturned)
-			return;
-
-		if (interruption == InterruptionReason::Awaiting)
-			return;
 
 		if (decoder.is_eof())
 			return;
@@ -1194,8 +1191,8 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		case OpCode::LOADCONST_INTEGER8:
 		{
-			shard_byte_t value = decoder.absorb_byte();
-			frame->push_entry(m_primitiveShapes.integer, false, &value, sizeof(shard_byte_t));
+			const shard_int_t value = static_cast<std::int8_t>(decoder.absorb_byte());
+			frame->push_entry(m_primitiveShapes.integer, false, &value, sizeof(shard_int_t));
 			break;
 		}
 
@@ -1311,14 +1308,16 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		case OpCode::JUMP_TABLE:
 		{
-			std::uint32_t count = decoder.absorb_uint32();
-			gmt::small_vector<std::size_t, 16> targets;
-			for (std::uint32_t i = 0; i < count; ++i)
-				targets.push_back(decoder.absorb_jump());
+			const std::uint32_t count = decoder.absorb_uint32();
+			const std::size_t tableBase = decoder.get_cursor();
+			decoder.advance(static_cast<std::size_t>(count) * sizeof(std::size_t));
 
-			std::int64_t index = frame->pop_entry().as_integer();
+			const std::int64_t index = frame->pop_entry().as_integer();
 			if (index >= 0 && index < static_cast<std::int64_t>(count))
-				decoder.set_cursor(static_cast<std::int64_t>(targets[static_cast<std::size_t>(index)]));
+			{
+				const std::size_t target = decoder.peek_jump_at(tableBase + static_cast<std::size_t>(index) * sizeof(std::size_t));
+				decoder.set_cursor(static_cast<std::int64_t>(target));
+			}
 
 			break;
 		}
@@ -1561,7 +1560,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		case OpCode::ALLOC_HEAP:
 		{
-			StructSymbol* type = decoder.absorb_type_symbol();
+			StructSymbol* type = decoder.absorb_symbol_fast<StructSymbol>();
 			const TypeShape* shape = resolve_shape(type);
 			ObjectInstance instance = m_collector.allocate_instance(shape);
 			push_instance(frame, instance);
@@ -1644,7 +1643,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		case OpCode::NEWARRAY:
 		{
-			ArrayTypeSymbol* arrayType = decoder.absorb_array_symbol();
+			ArrayTypeSymbol* arrayType = decoder.absorb_symbol_fast<ArrayTypeSymbol>();
 			const TypeShape* arrayShape = resolve_shape(arrayType);
 			const TypeShape* elementShape = resolve_shape(arrayType->get_underlaying_type());
 
@@ -1667,7 +1666,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		case OpCode::NEWARRAY_DYNAMIC:
 		{
-			ArrayTypeSymbol* arrayType = decoder.absorb_array_symbol();
+			ArrayTypeSymbol* arrayType = decoder.absorb_symbol_fast<ArrayTypeSymbol>();
 			const TypeShape* arrayShape = resolve_shape(arrayType);
 			const TypeShape* elementShape = resolve_shape(arrayType->get_underlaying_type());
 
@@ -1752,7 +1751,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		case OpCode::CREATERANGE:
 		{
-			StructSymbol* rangeType = decoder.absorb_type_symbol();
+			StructSymbol* rangeType = decoder.absorb_symbol_fast<StructSymbol>();
 			const TypeShape* rangeShape = resolve_shape(rangeType);
 
 			bool inclusive = frame->pop_entry().as_boolean();
@@ -1775,7 +1774,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		case OpCode::LOADSTATICFIELD:
 		{
-			FieldSymbol* field = decoder.absorb_field_symbol();
+			FieldSymbol* field = decoder.absorb_symbol_fast<FieldSymbol>();
 			bool isNullable = false;
 			const TypeShape* shape = resolve_static_shape(frame, field, isNullable);
 
@@ -1800,7 +1799,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		case OpCode::STORESTATICFIELD:
 		{
-			FieldSymbol* field = decoder.absorb_field_symbol();
+			FieldSymbol* field = decoder.absorb_symbol_fast<FieldSymbol>();
 			ObjectInstance value = frame->pop_entry();
 
 			bool isNullable = false;
@@ -1832,7 +1831,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		case OpCode::LOADENUMFIELD:
 		{
-			FieldSymbol* field = decoder.absorb_field_symbol();
+			FieldSymbol* field = decoder.absorb_symbol_fast<FieldSymbol>();
 			const TypeShape* shape = resolve_shape(field->get_return_type());
 
 			std::int64_t value = field->get_enum_value();
@@ -1842,7 +1841,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		case OpCode::CALLMETHODSYMBOL:
 		{
-			MethodSymbol* method = decoder.absorb_method_symbol();
+			MethodSymbol* method = decoder.absorb_symbol_fast<MethodSymbol>();
 			std::uint32_t interfaceSlot = decoder.absorb_uint32();
 			std::uint16_t returnSlot = decoder.absorb_uint16();
 
@@ -1898,7 +1897,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		case OpCode::CALL_METHOD_INTO:
 		{
-			MethodSymbol* method = decoder.absorb_method_symbol();
+			MethodSymbol* method = decoder.absorb_symbol_fast<MethodSymbol>();
 			std::uint16_t slot = decoder.absorb_uint16();
 
 			std::size_t argumentCount;
@@ -1938,8 +1937,8 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		case OpCode::NEWDELEGATE:
 		{
-			DelegateTypeSymbol* delegateType = decoder.absorb_delegate_type_symbol();
-			MethodSymbol* method = decoder.absorb_method_symbol();
+			DelegateTypeSymbol* delegateType = decoder.absorb_symbol_fast<DelegateTypeSymbol>();
+			MethodSymbol* method = decoder.absorb_symbol_fast<MethodSymbol>();
 
 			const TypeShape* shape = resolve_shape(delegateType);
 			ObjectInstance instance = m_collector.allocate_instance(shape, sizeof(void*) * 2);
@@ -1956,7 +1955,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		case OpCode::CALLDELEGATE:
 		{
-			DelegateTypeSymbol* delegateType = decoder.absorb_delegate_type_symbol();
+			DelegateTypeSymbol* delegateType = decoder.absorb_symbol_fast<DelegateTypeSymbol>();
 			ObjectInstance delegate = frame->pop_entry();
 
 			if (delegate == nullptr)
@@ -2007,7 +2006,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		case OpCode::ISINSTANCE:
 		{
-			StructSymbol* type = decoder.absorb_type_symbol();
+			StructSymbol* type = decoder.absorb_symbol_fast<StructSymbol>();
 			ObjectInstance instance = frame->pop_entry();
 
 			bool outcome = instance != nullptr && is_instance_of(instance.get_shape(), type);
@@ -2017,7 +2016,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		case OpCode::CAST_AS:
 		{
-			StructSymbol* type = decoder.absorb_type_symbol();
+			StructSymbol* type = decoder.absorb_symbol_fast<StructSymbol>();
 			ObjectInstance instance = frame->pop_entry();
 
 			if (instance != nullptr && is_instance_of(instance.get_shape(), type))
@@ -2033,7 +2032,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		case OpCode::CAST:
 		{
-			StructSymbol* type = decoder.absorb_type_symbol();
+			StructSymbol* type = decoder.absorb_symbol_fast<StructSymbol>();
 			ObjectInstance instance = frame->pop_entry();
 
 			if ((instance == nullptr) || is_instance_of(instance.get_shape(), type))
@@ -2048,7 +2047,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		case OpCode::CASTPRIMITIVE:
 		{
-			StructSymbol* type = decoder.absorb_type_symbol();
+			StructSymbol* type = decoder.absorb_symbol_fast<StructSymbol>();
 			ObjectInstance value = frame->pop_entry();
 
 			const TypeShape* targetShape = resolve_shape(type);

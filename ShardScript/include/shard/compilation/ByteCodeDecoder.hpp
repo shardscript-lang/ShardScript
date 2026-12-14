@@ -20,32 +20,49 @@
 
 namespace shard
 {
+	class VirtualMachine;
+
 	class SHARD_API ByteCodeDecoder
 	{
+		friend class VirtualMachine;
+
 		// ---- fields ------------------------------------------------------------
 
-		const gmt::vector<std::byte>& m_code;
-		std::size_t m_base;
-		std::size_t m_end;
-		std::size_t m_ip = 0;
+		const std::byte* m_data;
+		std::size_t m_size;
+		const std::byte* m_base;
+		const std::byte* m_end;
+		const std::byte* m_ip;
 
 		// ---- methods -----------------------------------------------------------
 
 		/// <summary>
-		/// Reads one raw operand. Operand reads happen several times per opcode, so they inline;
-		/// the symbol-resolving operands below stay out of line because they need the concrete
-		/// symbol types.
+		/// Reads one raw operand directly from the cached bytecode pointer.
 		/// </summary>
 		template <typename T>
 		SHARD_FORCE_INLINE T absorb_value()
 		{
-			if (m_ip + sizeof(T) > m_end)
+			if (static_cast<std::size_t>(m_end - m_ip) < sizeof(T))
 				throw std::out_of_range("ByteCodeDecoder: Tried to read out of code boundaries");
 
 			T value{};
-			std::memcpy(&value, &m_code[m_ip], sizeof(T));
+			std::memcpy(&value, m_ip, sizeof(T));
 			m_ip += sizeof(T);
 			return value;
+		}
+
+		template <typename T>
+		SHARD_FORCE_INLINE T* absorb_symbol_fast()
+		{
+			return reinterpret_cast<T*>(absorb_value<std::size_t>());
+		}
+
+		SHARD_FORCE_INLINE void advance(std::size_t bytes)
+		{
+			if (static_cast<std::size_t>(m_end - m_ip) < bytes)
+				throw std::out_of_range("ByteCodeDecoder: Tried to advance out of code boundaries");
+
+			m_ip += bytes;
 		}
 
 	public:
@@ -64,17 +81,21 @@ namespace shard
 
 		SHARD_FORCE_INLINE void set_cursor(std::int64_t amount)
 		{
-			if (amount < static_cast<std::int64_t>(m_base))
+			if (amount < 0)
 				throw std::out_of_range("ByteCodeDecoder: Tried to seek below code boundaries");
 
-			if (amount > static_cast<std::int64_t>(m_end))
+			const std::byte* target = m_data + static_cast<std::size_t>(amount);
+			if (target < m_base)
+				throw std::out_of_range("ByteCodeDecoder: Tried to seek below code boundaries");
+
+			if (target > m_end)
 				throw std::out_of_range("ByteCodeDecoder: Tried to seek out of code boundaries");
 
-			m_ip = static_cast<std::size_t>(amount);
+			m_ip = target;
 		}
 
 		void skip_to_end();
-		SHARD_FORCE_INLINE std::size_t get_cursor() const { return m_ip; }
+		SHARD_FORCE_INLINE std::size_t get_cursor() const { return static_cast<std::size_t>(m_ip - m_data); }
 		std::size_t peek_jump_at(std::size_t offset) const;
 
 		// ---- operands ----------------------------------------------------------

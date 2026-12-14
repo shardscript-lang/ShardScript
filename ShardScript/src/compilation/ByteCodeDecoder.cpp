@@ -44,22 +44,24 @@ namespace
 ByteCodeDecoder::ByteCodeDecoder(
 	const gmt::vector<std::byte>& code
 ) :
-	m_code(code),
-	m_base(0),
-	m_end(m_code.size()),
-	m_ip(0)
+	m_data(code.data()),
+	m_size(code.size()),
+	m_base(m_data),
+	m_end(m_data + m_size),
+	m_ip(m_data)
 { }
 
 ByteCodeDecoder::ByteCodeDecoder(
 	const gmt::vector<std::byte>& code,
 	std::size_t start
 ) :
-	m_code(code),
-	m_base(start),
-	m_end(m_code.size()),
-	m_ip(start)
+	m_data(code.data()),
+	m_size(code.size()),
+	m_base(m_data + start),
+	m_end(m_data + m_size),
+	m_ip(m_data + start)
 {
-	if (m_base > m_end)
+	if (start > m_size)
 		throw std::out_of_range("ByteCodeDecoder: Method range out of code boundaries");
 }
 
@@ -68,18 +70,19 @@ ByteCodeDecoder::ByteCodeDecoder(
 	std::size_t start,
 	std::size_t length
 ) :
-	m_code(code),
-	m_base(start),
-	m_end(start + length),
-	m_ip(start)
+	m_data(code.data()),
+	m_size(code.size()),
+	m_base(m_data + start),
+	m_end(m_data + start + length),
+	m_ip(m_data + start)
 {
-	if (m_end > m_code.size() || m_base > m_end)
+	if (start > m_size || length > m_size - start)
 		throw std::out_of_range("ByteCodeDecoder: Method range out of code boundaries");
 }
 
 std::size_t ByteCodeDecoder::index() const
 {
-	return m_ip;
+	return static_cast<std::size_t>(m_ip - m_data);
 }
 
 void ByteCodeDecoder::skip_to_end()
@@ -89,11 +92,11 @@ void ByteCodeDecoder::skip_to_end()
 
 std::size_t ByteCodeDecoder::peek_jump_at(std::size_t offset) const
 {
-	if (offset + sizeof(std::size_t) > m_code.size())
+	if (offset > m_size || sizeof(std::size_t) > m_size - offset)
 		throw std::out_of_range("ByteCodeDecoder: Tried to read jump target out of code boundaries");
 
 	std::size_t value{};
-	std::memcpy(&value, &m_code[offset], sizeof(std::size_t));
+	std::memcpy(&value, m_data + offset, sizeof(std::size_t));
 	return value;
 }
 
