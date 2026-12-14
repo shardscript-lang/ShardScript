@@ -103,6 +103,8 @@ namespace shard
 	/// </summary>
 	class SHARD_API CallStackFrame
 	{
+		friend class VirtualMachine;
+
 		// ---- types -------------------------------------------------------------
 
 		/// <summary>
@@ -169,6 +171,9 @@ namespace shard
 		std::byte* m_awaitedState = nullptr;
 		bool m_suspendedAtReturn = false;
 		bool m_runnable = false;
+		bool m_hasAsyncChildren = false;
+
+		SHARD_FORCE_INLINE bool has_async_children() const { return m_hasAsyncChildren; }
 
 		// ---- ctors -------------------------------------------------------------
 
@@ -444,7 +449,7 @@ namespace shard
 		// ---- async -------------------------------------------------------------
 
 		SHARD_FORCE_INLINE std::uint32_t get_pending_children() const { return m_pendingChildren; }
-		SHARD_FORCE_INLINE void increment_pending_children() { ++m_pendingChildren; }
+		SHARD_FORCE_INLINE void increment_pending_children() { ++m_pendingChildren; m_hasAsyncChildren = true; }
 		SHARD_FORCE_INLINE void decrement_pending_children() { if (m_pendingChildren > 0) --m_pendingChildren; }
 
 		SHARD_FORCE_INLINE std::byte* get_async_state() const { return m_asyncState; }

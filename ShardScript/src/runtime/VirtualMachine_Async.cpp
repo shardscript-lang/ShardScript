@@ -840,7 +840,7 @@ void VirtualMachine::enqueue_runnable(CallStackFrame* frame)
 
 void VirtualMachine::abandon_children(CallStackFrame* frame)
 {
-	if ((m_async == nullptr) || (frame == nullptr))
+	if ((m_async == nullptr) || (frame == nullptr) || !frame->has_async_children() || m_async->tasks.empty())
 		return;
 
 	gmt::vector<ObjectInstance> abandoned;
@@ -916,6 +916,9 @@ void VirtualMachine::abandon_children(CallStackFrame* frame)
 
 ObjectInstance VirtualMachine::take_unobserved_fault(CallStackFrame* frame)
 {
+	if ((m_async == nullptr) || (frame == nullptr) || !frame->has_async_children() || m_async->tasks.empty())
+		return ObjectInstance::null();
+
 	for (auto& [key, record] : m_async->tasks)
 	{
 		if (record.parent != frame || !record.completed || record.observed)
@@ -933,6 +936,9 @@ ObjectInstance VirtualMachine::take_unobserved_fault(CallStackFrame* frame)
 
 void VirtualMachine::prune_tasks_for_frame(CallStackFrame* frame)
 {
+	if ((m_async == nullptr) || (frame == nullptr) || !frame->has_async_children() || m_async->tasks.empty())
+		return;
+
 	for (auto choice = m_async->tasks.begin(); choice != m_async->tasks.end();)
 	{
 		TaskRuntime& record = choice->second;

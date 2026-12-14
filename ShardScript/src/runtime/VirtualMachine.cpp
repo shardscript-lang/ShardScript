@@ -214,8 +214,11 @@ void VirtualMachine::pop_frame()
 {
 	CallStackFrame* frame = m_currentFrame;
 	m_currentFrame = frame->get_previous();
-	abandon_children(frame);
-	prune_tasks_for_frame(frame);
+	if (frame->has_async_children())
+	{
+		abandon_children(frame);
+		prune_tasks_for_frame(frame);
+	}
 	m_collector.unregister_frame(frame);
 	CallStackFrame::destroy(frame, &m_framePool);
 }
@@ -1340,7 +1343,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 					break;
 				}
 			}
-			else
+			else if (frame->has_async_children())
 			{
 				// non-async callers block on pending children, then surface any
 				// fault the caller never observed
@@ -1384,7 +1387,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 					break;
 				}
 			}
-			else
+			else if (frame->has_async_children())
 			{
 				if (frame->get_pending_children() > 0)
 					wait_for_children(frame);
