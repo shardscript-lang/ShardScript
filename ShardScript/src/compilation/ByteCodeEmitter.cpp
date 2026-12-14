@@ -190,9 +190,12 @@ std::optional<std::uint16_t> ByteCodeEmitter::slot_of(SyntaxSymbol* symbol) cons
 		return std::nullopt;
 	}
 
-	std::optional<std::uint16_t> slot = m_pragmatic.get_local_slot(m_generatingFor, symbol);
-	if (slot.has_value())
-		return slot;
+	if (m_currentLocalSlots != nullptr)
+	{
+		auto slotChoice = m_currentLocalSlots->find(symbol);
+		if (slotChoice != m_currentLocalSlots->end())
+			return slotChoice->second;
+	}
 
 	return std::nullopt;
 }
@@ -242,15 +245,15 @@ PlacementVerdict ByteCodeEmitter::local_verdict(SyntaxSymbol* symbol) const
 		return PlacementVerdict::Heap;
 
 	// the frame layout records the effective slot representation
-	if (m_layout != nullptr)
+	if ((m_layout != nullptr) && (m_currentLocalSlots != nullptr))
 	{
-		std::optional<std::uint16_t> slot = m_pragmatic.get_local_slot(m_generatingFor, symbol);
-		if (slot.has_value())
+		auto slotChoice = m_currentLocalSlots->find(symbol);
+		if (slotChoice != m_currentLocalSlots->end())
 		{
-			std::int32_t variableIndex = static_cast<std::int32_t>(*slot) - m_layout->get_argument_count();
+			std::int32_t variableIndex = static_cast<std::int32_t>(slotChoice->second) - m_layout->get_argument_count();
 			const gmt::vector<FrameSlotRecipe>& recipes = m_layout->get_variable_slots();
 
-			if (variableIndex >= 0 && variableIndex < static_cast<std::int32_t>(recipes.size()))
+			if ((variableIndex >= 0) && (variableIndex < static_cast<std::int32_t>(recipes.size())))
 				return recipes[static_cast<std::size_t>(variableIndex)].verdict;
 		}
 	}
@@ -300,16 +303,49 @@ void ByteCodeEmitter::begin_method(MethodSymbol* method)
 {
 	m_generatingFor = method;
 	m_layout = m_pragmatic.find_frame_layout(method);
+	m_currentLocalSlots = m_pragmatic.find_local_slots_map(method);
 	m_methodStart = mark_position();
 
 	m_loops.clear();
-	m_clauseEndBacktracks.clear();
 	m_deferScopes.clear();
+	m_discardedCall = nullptr;
 
 	m_evalDepth = 0;
 	m_maxEvalDepth = 0;
 	m_maxEvalPayload = 0;
 	m_evalPoisoned = false;
+}
+
+void ByteCodeEmitter::drain_pending_lambdas()
+{
+	if (m_drainingLambdas || m_pendingLambdaBodies.empty())
+		return;
+
+	struct DrainGuard
+	{
+		bool& active;
+		gmt::vector<std::pair<const LambdaExpressionSyntax*, MethodSymbol*>>& queue;
+
+		~DrainGuard()
+		{
+			queue.clear();
+			active = false;
+		}
+	};
+
+	m_drainingLambdas = true;
+	DrainGuard guard{ m_drainingLambdas, m_pendingLambdaBodies };
+
+	// nested method bodies (lambdas) are emitted after the outer method so
+	// its text range stays contiguous; draining may enqueue more
+	for (std::size_t i = 0; i < m_pendingLambdaBodies.size(); ++i)
+	{
+		const auto [node, method] = m_pendingLambdaBodies[i];
+
+		begin_method(method);
+		emit_body(node->get_body());
+		end_method();
+	}
 }
 
 void ByteCodeEmitter::end_method()
@@ -321,20 +357,11 @@ void ByteCodeEmitter::end_method()
 	if (m_layout != nullptr)
 		m_layout->publish_eval_layout(m_maxEvalDepth, m_maxEvalPayload, m_evalPoisoned);
 
-	// nested method bodies (lambdas) are emitted after the outer method so
-	// its text range stays contiguous; draining may enqueue more
-	while (!m_pendingLambdaBodies.empty())
-	{
-		auto [node, method] = m_pendingLambdaBodies.front();
-		m_pendingLambdaBodies.erase(m_pendingLambdaBodies.begin());
-
-		begin_method(method);
-		emit_body(node->get_body());
-		end_method();
-	}
-
 	m_generatingFor = nullptr;
 	m_layout = nullptr;
+	m_currentLocalSlots = nullptr;
+
+	drain_pending_lambdas();
 }
 
 void ByteCodeEmitter::emit_body(const BlockSyntax* body)
@@ -608,13 +635,13 @@ std::size_t ByteCodeEmitter::emit_interactive_statement(MethodSymbol* method, co
 
 	m_generatingFor = method;
 	m_layout = m_pragmatic.find_frame_layout(method);
+	m_currentLocalSlots = m_pragmatic.find_local_slots_map(method);
 	m_methodStart = mark_position();
 	const std::size_t lineStart = m_methodStart;
 
 	m_loops.clear();
-	m_clauseEndBacktracks.clear();
 	m_deferScopes.clear();
-	m_discardedCalls.clear();
+	m_discardedCall = nullptr;
 
 	m_evalDepth = 0;
 	m_maxEvalDepth = 0;
@@ -655,17 +682,10 @@ std::size_t ByteCodeEmitter::emit_interactive_statement(MethodSymbol* method, co
 
 	m_generatingFor = nullptr;
 	m_layout = nullptr;
+	m_currentLocalSlots = nullptr;
 
 	// nested bodies are placed after this line so its text range stays contiguous
-	while (!m_pendingLambdaBodies.empty())
-	{
-		auto [node, lambdaMethod] = m_pendingLambdaBodies.front();
-		m_pendingLambdaBodies.erase(m_pendingLambdaBodies.begin());
-
-		begin_method(lambdaMethod);
-		emit_body(node->get_body());
-		end_method();
-	}
+	drain_pending_lambdas();
 
 	emit_pending_instantiations();
 

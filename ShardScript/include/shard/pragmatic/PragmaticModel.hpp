@@ -34,6 +34,8 @@ namespace shard
 	/// </summary>
 	class SHARD_API PragmaticModel
 	{
+		friend class ByteCodeEmitter;
+
 		// ---- fields ------------------------------------------------------------
 
 		/// <summary>
@@ -92,6 +94,7 @@ namespace shard
 		// ---- methods -----------------------------------------------------------
 
 		FrameLayout* allocate_frame_layout();
+		const gmt::unordered_map<SyntaxSymbol*, std::uint16_t>* find_local_slots_map(MethodSymbol* method) const;
 
 		void fill_vtable(SemanticModel& model, TypeShape* shape);
 		void fill_vtable_for_interfaces(SemanticModel& model, StructSymbol* concrete, StructSymbol* source, gmt::vector<MethodSymbol*>& entries, gmt::small_vector<StructSymbol*, 8>& visited);

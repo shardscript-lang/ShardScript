@@ -1175,7 +1175,7 @@ void ByteCodeEmitter::emit_method_call(MethodSymbol* method, const ExpressionSyn
 	if (hasResult)
 	{
 		const TypeShape* resultShape = shape_of(resultType);
-		bool discarded = callSite != nullptr && m_discardedCalls.find(callSite) != m_discardedCalls.end();
+		const bool discarded = (callSite != nullptr) && (callSite == m_discardedCall);
 		PlacementVerdict verdict = discarded || (resultShape != nullptr && !resultShape->is_reference())
 			? PlacementVerdict::Stack
 			: PlacementVerdict::Heap;

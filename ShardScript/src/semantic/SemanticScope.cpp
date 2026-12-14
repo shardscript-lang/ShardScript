@@ -65,11 +65,6 @@ void SemanticScope::add_imported_namespace(NamespaceSymbol* namespaceSymbol)
 
 SyntaxSymbol* SemanticScope::find_local(gmt::StringReference name) const
 {
-	return find_local(gmt::resolve(name));
-}
-
-SyntaxSymbol* SemanticScope::find_local(std::wstring_view name) const
-{
 	const auto lookup = m_symbols.find(name);
 	if (lookup == m_symbols.end())
 		return nullptr;
@@ -77,32 +72,38 @@ SyntaxSymbol* SemanticScope::find_local(std::wstring_view name) const
 	return lookup->second;
 }
 
-SyntaxSymbol* SemanticScope::lookup(gmt::StringReference name) const
+SyntaxSymbol* SemanticScope::find_local(std::wstring_view name) const
 {
-	return lookup(gmt::resolve(name));
+	return find_local(gmt::intern(name));
 }
 
-SyntaxSymbol* SemanticScope::lookup(std::wstring_view name) const
+SyntaxSymbol* SemanticScope::lookup(gmt::StringReference name) const
 {
-	SyntaxSymbol* local = find_local(name);
-	if (local != nullptr)
-		return local;
-
-	if (m_parent != nullptr)
-		return m_parent->lookup(name);
+	for (const SemanticScope* scope = this; scope != nullptr; scope = scope->m_parent)
+	{
+		SyntaxSymbol* local = scope->find_local(name);
+		if (local != nullptr)
+			return local;
+	}
 
 	return nullptr;
 }
 
+SyntaxSymbol* SemanticScope::lookup(std::wstring_view name) const
+{
+	return lookup(gmt::intern(name));
+}
+
 std::span<SyntaxSymbol* const> SemanticScope::find_overloads(std::wstring_view name) const
 {
+	const gmt::StringReference key = gmt::intern(name);
 	for (const SemanticScope* scope = this; scope != nullptr; scope = scope->m_parent)
 	{
-		const auto symbol = scope->m_symbols.find(name);
+		const auto symbol = scope->m_symbols.find(key);
 		if (symbol == scope->m_symbols.end())
 			continue;
 
-		const auto overloads = scope->m_overloads.find(name);
+		const auto overloads = scope->m_overloads.find(key);
 		if (overloads == scope->m_overloads.end())
 			return {};
 
@@ -117,12 +118,12 @@ void SemanticScope::declare_symbol(SyntaxSymbol* symbol)
 	if (symbol == nullptr)
 		throw std::runtime_error("tried to declare null symbol");
 
-	const std::wstring_view name = symbol->get_name();
-	const auto find = m_symbols.find(name);
+	const gmt::StringReference nameRef = symbol->get_name_reference();
+	const auto find = m_symbols.find(nameRef);
 
 	if (find == m_symbols.end())
 	{
-		m_symbols.emplace(name, symbol);
+		m_symbols.emplace(nameRef, symbol);
 		return;
 	}
 
@@ -133,10 +134,11 @@ void SemanticScope::declare_symbol(SyntaxSymbol* symbol)
 	bool bothOverloadable = is_overloadable_kind(find->second->get_kind()) && is_overloadable_kind(symbol->get_kind());
 	if (bothOverloadable)
 	{
-		m_overloads[name].push_back(symbol);
+		m_overloads[nameRef].push_back(symbol);
 		return;
 	}
 
+	const std::wstring_view name = gmt::resolve(nameRef);
 	std::string nameStr(name.begin(), name.end());
 	std::string scopeDesc = "global";
 	if (m_owner != nullptr)

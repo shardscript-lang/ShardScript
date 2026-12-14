@@ -57,6 +57,9 @@
 
 #include <gmt/Containers.hpp>
 
+#include <algorithm>
+#include <utility>
+
 using namespace shard;
 
 namespace
@@ -106,21 +109,29 @@ NullableFlowAnalyzer::NullState NullableFlowAnalyzer::join(NullState left, NullS
 NullableFlowAnalyzer::State NullableFlowAnalyzer::merge(const State& left, const State& right)
 {
 	State result;
+	const std::size_t common = (std::min)(left.entries.size(), right.entries.size());
+	if (common == 0)
+		return result;
 
-	for (const auto& pair : left)
-	{
-		auto choice = right.find(pair.first);
-		NullState other = choice != right.end() ? choice->second : NullState::MAYBE_NULL;
-		result[pair.first] = join(pair.second, other);
-	}
-
-	for (const auto& pair : right)
-	{
-		if (left.find(pair.first) == left.end())
-			result[pair.first] = NullState::MAYBE_NULL;
-	}
+	result.entries.resize(common, NullState::MAYBE_NULL);
+	for (std::size_t i = 0; i < common; ++i)
+		result.entries[i] = join(left.entries[i], right.entries[i]);
 
 	return result;
+}
+
+void NullableFlowAnalyzer::add_assigned(gmt::small_vector<int, 8>& assigned, int path)
+{
+	if (path < 0)
+		return;
+
+	for (std::size_t i = 0; i < assigned.size(); ++i)
+	{
+		if (assigned[i] == path)
+			return;
+	}
+
+	assigned.push_back(path);
 }
 
 StructSymbol* NullableFlowAnalyzer::symbol_type(SyntaxSymbol* symbol) const
@@ -239,12 +250,10 @@ bool NullableFlowAnalyzer::is_member_path(int id) const
 
 void NullableFlowAnalyzer::invalidate_member_paths()
 {
-	for (auto it = m_state.begin(); it != m_state.end();)
+	for (std::size_t i = 0; i < m_state.entries.size(); ++i)
 	{
-		if (is_member_path(it->first))
-			it = m_state.erase(it);
-		else
-			++it;
+		if ((m_state.entries[i] != NullState::MAYBE_NULL) && is_member_path(static_cast<int>(i)))
+			m_state.entries[i] = NullState::MAYBE_NULL;
 	}
 }
 
@@ -275,8 +284,7 @@ NullableFlowAnalyzer::NullState NullableFlowAnalyzer::state_of_expression(const 
 			if (path < 0)
 				break;
 
-			auto choice = m_state.find(path);
-			return choice != m_state.end() ? choice->second : NullState::MAYBE_NULL;
+			return m_state.get(path);
 		}
 
 		case SyntaxKind::BinaryExpression:
@@ -363,15 +371,17 @@ void NullableFlowAnalyzer::apply_assignment(const BinaryExpressionSyntax* node)
 		return;
 
 	// writing a path invalidates every fact recorded below it
-	for (auto it = m_state.begin(); it != m_state.end();)
+	for (std::size_t i = 0; i < m_state.entries.size(); ++i)
 	{
-		if ((it->first != path) && path_within(it->first, path))
-			it = m_state.erase(it);
-		else
-			++it;
+		if (m_state.entries[i] == NullState::MAYBE_NULL)
+			continue;
+
+		const int candidate = static_cast<int>(i);
+		if ((candidate != path) && path_within(candidate, path))
+			m_state.entries[i] = NullState::MAYBE_NULL;
 	}
 
-	m_state[path] = state_of_expression(node->get_right());
+	m_state.set(path, state_of_expression(node->get_right()));
 }
 
 void NullableFlowAnalyzer::analyze_expression(const ExpressionSyntax* expression)
@@ -458,13 +468,13 @@ void NullableFlowAnalyzer::analyze_expression(const ExpressionSyntax* expression
 			const IfExpressionSyntax* conditional = gmt::as<IfExpressionSyntax>(expression);
 			ConditionalStates condition = analyze_condition(conditional->get_condition());
 
-			m_state = condition.whenTrue;
+			m_state = std::move(condition.whenTrue);
 			analyze_expression(conditional->get_then_expression());
-			State thenState = m_state;
+			State thenState = std::move(m_state);
 
-			m_state = condition.whenFalse;
+			m_state = std::move(condition.whenFalse);
 			analyze_expression(conditional->get_else_expression());
-			State elseState = m_state;
+			State elseState = std::move(m_state);
 
 			m_state = merge(thenState, elseState);
 			break;
@@ -571,14 +581,14 @@ NullableFlowAnalyzer::ConditionalStates NullableFlowAnalyzer::analyze_condition(
 
 				bool checkIsNull = op == TokenType::EqualsOperator;
 				State nullState = m_state;
-				nullState[path] = NullState::DEFINITELY_NULL;
+				nullState.set(path, NullState::DEFINITELY_NULL);
 
-				State valueState = m_state;
-				valueState[path] = NullState::NOT_NULL;
+				State valueState = std::move(m_state);
+				valueState.set(path, NullState::NOT_NULL);
 
-				m_state = incoming;
-				result.whenTrue = checkIsNull ? nullState : valueState;
-				result.whenFalse = checkIsNull ? valueState : nullState;
+				m_state = std::move(incoming);
+				result.whenTrue = checkIsNull ? std::move(nullState) : std::move(valueState);
+				result.whenFalse = checkIsNull ? std::move(valueState) : std::move(nullState);
 				return result;
 			}
 		}
@@ -589,7 +599,7 @@ NullableFlowAnalyzer::ConditionalStates NullableFlowAnalyzer::analyze_condition(
 
 			m_state = op == TokenType::AndOperator ? left.whenTrue : left.whenFalse;
 			ConditionalStates right = analyze_condition(binary->get_right());
-			m_state = incoming;
+			m_state = std::move(incoming);
 
 			result.whenTrue = merge(left.whenTrue, right.whenTrue);
 			result.whenFalse = merge(left.whenFalse, right.whenFalse);
@@ -603,8 +613,8 @@ NullableFlowAnalyzer::ConditionalStates NullableFlowAnalyzer::analyze_condition(
 		if (unary->get_operator_token().get_type() == TokenType::NotOperator)
 		{
 			ConditionalStates inner = analyze_condition(unary->get_operand());
-			result.whenTrue = inner.whenFalse;
-			result.whenFalse = inner.whenTrue;
+			result.whenTrue = std::move(inner.whenFalse);
+			result.whenFalse = std::move(inner.whenTrue);
 			return result;
 		}
 	}
@@ -622,30 +632,26 @@ bool NullableFlowAnalyzer::analyze_conditional_clause(const ConditionalClauseSyn
 
 	ConditionalStates condition = analyze_condition(clause->get_condition());
 	if (negate)
-	{
-		State swap = condition.whenTrue;
-		condition.whenTrue = condition.whenFalse;
-		condition.whenFalse = swap;
-	}
+		std::swap(condition.whenTrue, condition.whenFalse);
 
 	bool anyReachable = false;
 	State result;
 
-	m_state = condition.whenTrue;
+	m_state = std::move(condition.whenTrue);
 	if (analyze_block(clause->get_block()))
 	{
-		result = m_state;
+		result = std::move(m_state);
 		anyReachable = true;
 	}
 
-	m_state = condition.whenFalse;
+	m_state = std::move(condition.whenFalse);
 	if (analyze_clause(clause->get_next()))
 	{
-		result = anyReachable ? merge(result, m_state) : m_state;
+		result = anyReachable ? merge(result, m_state) : std::move(m_state);
 		anyReachable = true;
 	}
 
-	m_state = result;
+	m_state = std::move(result);
 	return anyReachable;
 }
 
@@ -685,9 +691,9 @@ bool NullableFlowAnalyzer::analyze_statement(const StatementSyntax* statement)
 			{
 				int path = root_path(symbol);
 				if (initializer == nullptr)
-					m_state[path] = NullState::DEFINITELY_NULL;
+					m_state.set(path, NullState::DEFINITELY_NULL);
 				else
-					m_state[path] = state_of_expression(initializer);
+					m_state.set(path, state_of_expression(initializer));
 			}
 
 			return true;
@@ -726,7 +732,7 @@ bool NullableFlowAnalyzer::analyze_statement(const StatementSyntax* statement)
 				negate = true;
 			}
 
-			gmt::unordered_set<int> assigned;
+			gmt::small_vector<int, 8> assigned;
 			collect_assigned(body, assigned);
 
 			State loopHead = m_state;
@@ -734,13 +740,9 @@ bool NullableFlowAnalyzer::analyze_statement(const StatementSyntax* statement)
 
 			ConditionalStates condition = analyze_condition(conditionExpression);
 			if (negate)
-			{
-				State swap = condition.whenTrue;
-				condition.whenTrue = condition.whenFalse;
-				condition.whenFalse = swap;
-			}
+				std::swap(condition.whenTrue, condition.whenFalse);
 
-			m_state = condition.whenTrue;
+			m_state = std::move(condition.whenTrue);
 			analyze_block(body);
 			widen_assigned(assigned);
 
@@ -754,7 +756,7 @@ bool NullableFlowAnalyzer::analyze_statement(const StatementSyntax* statement)
 			const ForInStatementSyntax* loop = gmt::as<ForInStatementSyntax>(statement);
 			analyze_expression(loop->get_range_expression());
 
-			gmt::unordered_set<int> assigned;
+			gmt::small_vector<int, 8> assigned;
 			collect_assigned(loop->get_block(), assigned);
 			widen_assigned(assigned);
 			analyze_block(loop->get_block());
@@ -781,12 +783,12 @@ bool NullableFlowAnalyzer::analyze_statement(const StatementSyntax* statement)
 		case SyntaxKind::TryStatement:
 		{
 			const TryStatementSyntax* tryStatement = gmt::as<TryStatementSyntax>(statement);
-			gmt::unordered_set<int> assigned;
+			gmt::small_vector<int, 8> assigned;
 			collect_assigned(tryStatement->get_try_block(), assigned);
 
 			State incoming = m_state;
 			bool anyReachable = analyze_block(tryStatement->get_try_block());
-			State result = m_state;
+			State result = std::move(m_state);
 
 			for (CatchClauseSyntax* const& clause : tryStatement->get_catch_clauses())
 			{
@@ -798,12 +800,12 @@ bool NullableFlowAnalyzer::analyze_statement(const StatementSyntax* statement)
 
 				if (analyze_block(clause->get_body()))
 				{
-					result = anyReachable ? merge(result, m_state) : m_state;
+					result = anyReachable ? merge(result, m_state) : std::move(m_state);
 					anyReachable = true;
 				}
 			}
 
-			m_state = result;
+			m_state = std::move(result);
 			return anyReachable;
 		}
 
@@ -895,7 +897,7 @@ bool NullableFlowAnalyzer::analyze_block(const BlockSyntax* block)
 	}
 }
 
-void NullableFlowAnalyzer::collect_assigned_expression(const ExpressionSyntax* expression, gmt::unordered_set<int>& assigned)
+void NullableFlowAnalyzer::collect_assigned_expression(const ExpressionSyntax* expression, gmt::small_vector<int, 8>& assigned)
 {
 	if (expression == nullptr)
 		return;
@@ -910,11 +912,7 @@ void NullableFlowAnalyzer::collect_assigned_expression(const ExpressionSyntax* e
 				const ExpressionSyntax* target = binary->get_left();
 				StructSymbol* targetType = target == nullptr ? nullptr : get_model().get_expression_type(target);
 				if ((targetType != nullptr) && is_nullable(targetType))
-				{
-					int path = tracked_path(target);
-					if (path >= 0)
-						assigned.insert(path);
-				}
+					add_assigned(assigned, tracked_path(target));
 			}
 
 			collect_assigned_expression(binary->get_left(), assigned);
@@ -998,7 +996,7 @@ void NullableFlowAnalyzer::collect_assigned_expression(const ExpressionSyntax* e
 	}
 }
 
-void NullableFlowAnalyzer::collect_assigned(const SyntaxNode* node, gmt::unordered_set<int>& assigned)
+void NullableFlowAnalyzer::collect_assigned(const SyntaxNode* node, gmt::small_vector<int, 8>& assigned)
 {
 	if (node == nullptr)
 		return;
@@ -1023,7 +1021,7 @@ void NullableFlowAnalyzer::collect_assigned(const SyntaxNode* node, gmt::unorder
 		{
 			SyntaxSymbol* symbol = get_symbol_table().lookup_symbol(node);
 			if ((symbol != nullptr) && is_nullable(symbol_type(symbol)))
-				assigned.insert(root_path(symbol));
+				add_assigned(assigned, root_path(symbol));
 
 			collect_assigned_expression(gmt::as<VariableStatementSyntax>(node)->get_expression(), assigned);
 			break;
@@ -1118,16 +1116,23 @@ void NullableFlowAnalyzer::collect_assigned(const SyntaxNode* node, gmt::unorder
 	}
 }
 
-void NullableFlowAnalyzer::widen_assigned(const gmt::unordered_set<int>& assigned)
+void NullableFlowAnalyzer::widen_assigned(const gmt::small_vector<int, 8>& assigned)
 {
-	for (auto& entry : m_state)
+	if (assigned.empty())
+		return;
+
+	for (std::size_t i = 0; i < m_state.entries.size(); ++i)
 	{
-		for (int id : assigned)
+		if (m_state.entries[i] == NullState::MAYBE_NULL)
+			continue;
+
+		const int candidate = static_cast<int>(i);
+		for (std::size_t j = 0; j < assigned.size(); ++j)
 		{
-			if (!path_within(entry.first, id))
+			if (!path_within(candidate, assigned[j]))
 				continue;
 
-			entry.second = NullState::MAYBE_NULL;
+			m_state.entries[i] = NullState::MAYBE_NULL;
 			break;
 		}
 	}
@@ -1140,8 +1145,8 @@ void NullableFlowAnalyzer::declare_parameters(MethodSymbol* method)
 
 	for (ParameterSymbol* const& parameter : method->get_parameters())
 	{
-		if (parameter != nullptr && is_nullable(parameter->get_type()))
-			m_state[root_path(parameter)] = NullState::MAYBE_NULL;
+		if ((parameter != nullptr) && is_nullable(parameter->get_type()))
+			m_state.set(root_path(parameter), NullState::MAYBE_NULL);
 	}
 }
 
@@ -1157,12 +1162,21 @@ void NullableFlowAnalyzer::analyze_member_body(MethodSymbol* method, const Block
 
 	m_state.clear();
 	m_deferScopes.clear();
+	++m_bodyDepth;
 
 	declare_parameters(method);
 	analyze_block(body);
 
+	--m_bodyDepth;
 	m_deferScopes = std::move(savedScopes);
 	m_state = std::move(savedState);
+
+	if (m_bodyDepth == 0)
+	{
+		m_paths.clear();
+		m_rootPaths.clear();
+		m_memberPaths.clear();
+	}
 }
 
 void NullableFlowAnalyzer::analyze_lambda(const LambdaExpressionSyntax* node)
@@ -1178,9 +1192,7 @@ void NullableFlowAnalyzer::analyze_lambda(const LambdaExpressionSyntax* node)
 			method = static_cast<MethodSymbol*>(bound);
 	}
 
-	State saved = m_state;
 	analyze_member_body(method, node->get_body());
-	m_state = saved;
 }
 
 void NullableFlowAnalyzer::visit_function_declaration(const FunctionDeclarationSyntax* node)

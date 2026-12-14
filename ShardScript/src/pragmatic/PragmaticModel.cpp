@@ -515,6 +515,15 @@ void PragmaticModel::set_local_slot(MethodSymbol* method, SyntaxSymbol* local, s
 	m_localSlots[method][local] = slot;
 }
 
+const gmt::unordered_map<SyntaxSymbol*, std::uint16_t>* PragmaticModel::find_local_slots_map(MethodSymbol* method) const
+{
+	auto methodChoice = m_localSlots.find(method);
+	if (methodChoice == m_localSlots.end())
+		return nullptr;
+
+	return &methodChoice->second;
+}
+
 std::optional<std::uint16_t> PragmaticModel::get_local_slot(MethodSymbol* method, SyntaxSymbol* local) const
 {
 	auto methodChoice = m_localSlots.find(method);

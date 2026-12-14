@@ -4,28 +4,66 @@
 #include <shard/semantic/SemanticVisitor.hpp>
 
 #include <gmt/Containers.hpp>
+#include <gmt/SmallVector.hpp>
+
+#include <cstdint>
 
 namespace shard
 {
 	class SHARD_API NullableFlowAnalyzer final : public SemanticVisitor
 	{
-		enum class NullState
+		enum class NullState : std::uint8_t
 		{
-			DEFINITELY_NULL,
-			MAYBE_NULL,
-			NOT_NULL
+			MAYBE_NULL = 0,
+			DEFINITELY_NULL = 1,
+			NOT_NULL = 2
 		};
 
-		// flow facts are keyed by a path id: a root local or parameter plus the
-		// member chain read from it, so `h.Item` carries a fact of its own
+		/// <summary>
+		/// Flow facts are keyed by a dense path id: a root local or parameter plus the
+		/// member chain read from it, so `h.Item` carries a fact of its own.
+		/// </summary>
 		struct PathNode
 		{
-			SyntaxSymbol* root = nullptr;   // set on root nodes only
-			int parent = -1;                // path this node extends, -1 for a root
-			SyntaxSymbol* member = nullptr; // field or property reached from the parent
+			SyntaxSymbol* root = nullptr;
+			int parent = -1;
+			SyntaxSymbol* member = nullptr;
 		};
 
-		using State = gmt::unordered_map<int, NullState>;
+		struct State
+		{
+			gmt::vector<NullState> entries;
+
+			NullState get(int id) const
+			{
+				if ((id < 0) || (static_cast<std::size_t>(id) >= entries.size()))
+					return NullState::MAYBE_NULL;
+
+				return entries[static_cast<std::size_t>(id)];
+			}
+
+			void set(int id, NullState value)
+			{
+				if (id < 0)
+					return;
+
+				const std::size_t index = static_cast<std::size_t>(id);
+				if (index >= entries.size())
+				{
+					if (value == NullState::MAYBE_NULL)
+						return;
+
+					entries.resize(index + 1, NullState::MAYBE_NULL);
+				}
+
+				entries[index] = value;
+			}
+
+			void clear()
+			{
+				entries.clear();
+			}
+		};
 
 		struct ConditionalStates
 		{
@@ -39,9 +77,11 @@ namespace shard
 		gmt::unordered_map<int, gmt::unordered_map<SyntaxSymbol*, int>> m_memberPaths;
 		gmt::vector<gmt::vector<const StatementSyntax*>> m_deferScopes;
 		gmt::unordered_set<const ExpressionSyntax*> m_reported;
+		std::uint32_t m_bodyDepth = 0;
 
 		static NullState join(NullState left, NullState right);
 		static State merge(const State& left, const State& right);
+		static void add_assigned(gmt::small_vector<int, 8>& assigned, int path);
 
 		NullState state_of_expression(const ExpressionSyntax* expression);
 		void analyze_expression(const ExpressionSyntax* expression);
@@ -60,9 +100,9 @@ namespace shard
 		void invalidate_member_paths();
 		StructSymbol* symbol_type(SyntaxSymbol* symbol) const;
 
-		void collect_assigned(const SyntaxNode* node, gmt::unordered_set<int>& assigned);
-		void collect_assigned_expression(const ExpressionSyntax* expression, gmt::unordered_set<int>& assigned);
-		void widen_assigned(const gmt::unordered_set<int>& assigned);
+		void collect_assigned(const SyntaxNode* node, gmt::small_vector<int, 8>& assigned);
+		void collect_assigned_expression(const ExpressionSyntax* expression, gmt::small_vector<int, 8>& assigned);
+		void widen_assigned(const gmt::small_vector<int, 8>& assigned);
 		void apply_assignment(const BinaryExpressionSyntax* node);
 		void analyze_deferred_body(const StatementSyntax* statement);
 

@@ -67,21 +67,22 @@ namespace shard
 
 		MethodSymbol* m_generatingFor = nullptr;
 		FrameLayout* m_layout = nullptr;
+		const gmt::unordered_map<SyntaxSymbol*, std::uint16_t>* m_currentLocalSlots = nullptr;
 		std::size_t m_methodStart = 0;
 
 		gmt::vector<loop_scope> m_loops;
-		gmt::vector<gmt::vector<std::size_t>> m_clauseEndBacktracks;
 		gmt::vector<std::size_t> m_deferScopes;
 
 		std::int32_t m_evalDepth = 0;
 		std::uint32_t m_maxEvalDepth = 0;
 		std::size_t m_maxEvalPayload = 0;
 		bool m_evalPoisoned = false;
-		gmt::unordered_set<const ExpressionSyntax*> m_discardedCalls;
+		const ExpressionSyntax* m_discardedCall = nullptr;
 
 		gmt::vector<MethodSymbol*> m_entryPointCandidates;
 
 		gmt::vector<std::pair<const LambdaExpressionSyntax*, MethodSymbol*>> m_pendingLambdaBodies;
+		bool m_drainingLambdas = false;
 
 		/// <summary>
 		/// Generic instantiations are monomorphized: each (open method, concrete type arguments)
@@ -120,6 +121,7 @@ namespace shard
 
 		void begin_method(MethodSymbol* method);
 		void end_method();
+		void drain_pending_lambdas();
 		void emit_body(const BlockSyntax* body);
 		void emit_accessor_body(AccessorSymbol* symbol);
 

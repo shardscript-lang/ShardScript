@@ -221,10 +221,12 @@ void ByteCodeEmitter::visit_expression_statement(const ExpressionStatementSyntax
 		return;
 
 	const ExpressionSyntax* expressionRef = node->get_expression();
-	if (expressionRef != nullptr && expressionRef->get_kind() == SyntaxKind::InvokationExpression)
-		m_discardedCalls.insert(expressionRef);
+	const ExpressionSyntax* previousDiscardedCall = m_discardedCall;
+	if ((expressionRef != nullptr) && (expressionRef->get_kind() == SyntaxKind::InvokationExpression))
+		m_discardedCall = expressionRef;
 
 	node->get_expression()->accept(*this);
+	m_discardedCall = previousDiscardedCall;
 	StructSymbol* type = expressionRef != nullptr
 		? get_model().get_expression_type(expressionRef)
 		: nullptr;

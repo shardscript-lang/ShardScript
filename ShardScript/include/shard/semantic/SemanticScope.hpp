@@ -18,8 +18,8 @@ namespace shard
 {
 	class SHARD_API SemanticScope
 	{
-		gmt::unordered_map<std::wstring_view, SyntaxSymbol*> m_symbols;
-		gmt::unordered_map<std::wstring_view, gmt::vector<SyntaxSymbol*>> m_overloads;
+		gmt::unordered_map<gmt::StringReference, SyntaxSymbol*> m_symbols;
+		gmt::unordered_map<gmt::StringReference, gmt::vector<SyntaxSymbol*>> m_overloads;
 
 		SemanticScope* m_parent;
 		SyntaxSymbol* m_owner = nullptr;
@@ -47,8 +47,10 @@ namespace shard
 		SyntaxSymbol* lookup(gmt::StringReference name) const;
 		SyntaxSymbol* lookup(std::wstring_view name) const;
 
-		// overloads declared in the same scope as the symbol that owns the
-		// name; empty when the name resolves to a single symbol
+		/// <summary>
+		/// Overloads declared in the same scope as the symbol that owns the name;
+		/// empty when the name resolves to a single symbol.
+		/// </summary>
 		std::span<SyntaxSymbol* const> find_overloads(std::wstring_view name) const;
 
 		void declare_symbol(SyntaxSymbol* symbol);
