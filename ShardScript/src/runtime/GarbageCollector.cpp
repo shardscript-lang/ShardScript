@@ -264,13 +264,14 @@ ObjectInstance GarbageCollector::allocate_block(const TypeShape* shape, std::siz
 		throw std::length_error("allocation payload exceeds the 4 GiB object limit");
 
 	// reconcile before the new object exists; a pass costs O(live), so run one once the
-	// work since the last equals the heap -- by object count or by bytes
-	if (m_stressMode
-		|| (m_schedule.allocationsSinceReconcile >= m_schedule.liveObjectsAtReconcile)
-		|| (m_schedule.bytesSinceReconcile >= m_schedule.liveBytesAtReconcile))
-	{
+	// work since the last equals the heap -- by object count or by bytes, above a small floor
+	const std::size_t objectBudget = (std::max)(m_schedule.liveObjectsAtReconcile, MIN_RECONCILE_OBJECTS);
+	const std::size_t byteBudget = (std::max)(m_schedule.liveBytesAtReconcile, MIN_RECONCILE_BYTES);
+	const bool budgetExceeded = (m_schedule.allocationsSinceReconcile >= objectBudget)
+		|| (m_schedule.bytesSinceReconcile >= byteBudget);
+
+	if (m_stressMode || budgetExceeded)
 		reconcile();
-	}
 
 	const std::size_t totalBytes = object_bytes(payloadBytes);
 	std::byte* block = m_slab.allocate(totalBytes);
@@ -383,12 +384,13 @@ ObjectInstance GarbageCollector::allocate_string(std::wstring_view value)
 	if (value.size() > static_cast<std::size_t>((std::numeric_limits<std::int64_t>::max)()))
 		throw std::length_error("string is too long");
 
-	const TypeShape* stringShape = m_pragmatic.find_or_create_type_shape(m_model, m_model.get_table().get_string_primitive());
+	if (m_stringShape == nullptr)
+		m_stringShape = m_pragmatic.find_or_create_type_shape(m_model, m_model.get_table().get_string_primitive());
 
 	const std::size_t characterCount = checked_add(value.size(), 1);
 	const std::size_t characterBytes = checked_multiply(characterCount, sizeof(wchar_t));
 	const std::size_t payloadBytes = checked_add(sizeof(std::int64_t), characterBytes);
-	ObjectInstance instance = allocate_block(stringShape, payloadBytes);
+	ObjectInstance instance = allocate_block(m_stringShape, payloadBytes);
 
 	instance.write_length(static_cast<std::int64_t>(value.size()));
 	std::memcpy(instance.get_memory() + sizeof(std::int64_t), value.data(), value.size() * sizeof(wchar_t));
@@ -403,6 +405,7 @@ ObjectInstance GarbageCollector::intern_string(std::wstring_view value)
 		return existing->second;
 
 	ObjectInstance instance = allocate_string(value);
+	retain(instance.get_memory());
 	m_internedStrings.emplace(gmt::wstring(value), instance);
 	return instance;
 }
@@ -544,7 +547,20 @@ void GarbageCollector::release(std::byte* payload)
 	if (header->is_listed_in_zct())
 		return;
 
-	if (m_reconciling || header->shape == nullptr)
+	const TypeShape* shape = header->shape;
+	if (m_reconciling || shape == nullptr)
+	{
+		header->control |= ObjectHeader::LISTED_IN_ZCT;
+		m_zeroCountTable.push_back(payload);
+		return;
+	}
+
+	const bool isLeaf = !shape->has_drop()
+		&& ((header->control & WEAKLY_OBSERVED_BIT) == 0)
+		&& !shape->is_array()
+		&& !shape->has_non_weak_slots();
+
+	if (isLeaf && !m_drainingEager)
 	{
 		header->control |= ObjectHeader::LISTED_IN_ZCT;
 		m_zeroCountTable.push_back(payload);
@@ -601,12 +617,6 @@ void GarbageCollector::collect_root_payloads(RootBuffer& roots) const
 		std::memcpy(&pointer, storage.storage, sizeof(std::byte*));
 		if (pointer != nullptr)
 			roots.push_back(pointer);
-	}
-
-	for (const auto& [key, instance] : m_internedStrings)
-	{
-		if (instance.get_memory() != nullptr)
-			roots.push_back(instance.get_memory());
 	}
 
 	for (const ObjectInstance& pinned : m_pinned)
@@ -678,6 +688,7 @@ void GarbageCollector::drain_eager()
 		return;
 
 	m_drainingEager = true;
+	mark_roots();
 
 	while (!m_eager.empty())
 	{
@@ -690,27 +701,30 @@ void GarbageCollector::drain_eager()
 
 		// a frame slot or a frame-resident field keeps it alive without a count, so the
 		// object is not garbage yet and nothing may run on it
-		if (is_reachable(payload))
+		if (header->is_marked())
 			continue;
 
 		const TypeShape* shape = header->shape;
 		MethodSymbol* dropMethod = shape != nullptr ? shape->get_drop_method() : nullptr;
 		if (dropMethod != nullptr && !header->is_finalized() && m_finalizerRunner != nullptr)
 		{
-			// the run has to see the object alive and may store it somewhere, so the
-			// checks are repeated afterwards; m_reconciling keeps an allocation made by
-			// the run from starting a pass over a half-freed set
+			// clear marks before running user drop code so any nested allocations or
+			// checks observe clean headers, then re-mark once afterwards
+			clear_marks();
+
 			const bool wasReconciling = m_reconciling;
 			m_reconciling = true;
 			m_finalizerRunner(m_finalizerContext, payload);
 			m_reconciling = wasReconciling;
+
+			mark_roots();
 
 			if (header->get_reference_count() != 0 || header->is_listed_in_zct())
 				continue;
 
 			// storing it from the run is resurrection, and an uncounted slot can hold it
 			// too: either way it is not ours to free
-			if (is_reachable(payload))
+			if (header->is_marked())
 				continue;
 		}
 
@@ -728,6 +742,7 @@ void GarbageCollector::drain_eager()
 		destroy_object(payload);
 	}
 
+	clear_marks();
 	m_drainingEager = false;
 }
 
@@ -741,6 +756,7 @@ void GarbageCollector::register_weak_slot(std::byte* address, std::byte* target)
 	if (target == nullptr)
 		return;
 
+	header_of(target)->control |= WEAKLY_OBSERVED_BIT;
 	m_weakSlots[target].push_back(reinterpret_cast<std::byte**>(address));
 	m_weakOwners.emplace(reinterpret_cast<std::byte**>(address), target);
 }
@@ -754,13 +770,17 @@ void GarbageCollector::forget_weak_slot(std::byte** address)
 	if (owner == m_weakOwners.end())
 		return;
 
-	auto slots = m_weakSlots.find(owner->second);
+	std::byte* target = owner->second;
+	auto slots = m_weakSlots.find(target);
 	if (slots != m_weakSlots.end())
 	{
 		gmt::vector<std::byte**>& registered = slots->second;
 		registered.erase(std::remove(registered.begin(), registered.end(), address), registered.end());
 		if (registered.empty())
+		{
+			header_of(target)->control &= ~WEAKLY_OBSERVED_BIT;
 			m_weakSlots.erase(slots);
+		}
 	}
 
 	m_weakOwners.erase(owner);
@@ -900,17 +920,20 @@ void GarbageCollector::destroy_object(std::byte* payload)
 
 	// every weak field that observes this object is cleared first: the storage is
 	// about to be reused, so a stale pointer would silently become a live one
-	auto observers = m_weakSlots.find(payload);
-	if (observers != m_weakSlots.end())
+	if ((header->control & WEAKLY_OBSERVED_BIT) != 0)
 	{
-		gmt::vector<std::byte**> addresses = std::move(observers->second);
-		m_weakSlots.erase(observers);
-
-		for (std::byte** address : addresses)
+		auto observers = m_weakSlots.find(payload);
+		if (observers != m_weakSlots.end())
 		{
-			m_weakOwners.erase(address);
-			std::byte* cleared = nullptr;
-			std::memcpy(address, &cleared, sizeof(std::byte*));
+			gmt::vector<std::byte**> addresses = std::move(observers->second);
+			m_weakSlots.erase(observers);
+
+			for (std::byte** address : addresses)
+			{
+				m_weakOwners.erase(address);
+				std::byte* cleared = nullptr;
+				std::memcpy(address, &cleared, sizeof(std::byte*));
+			}
 		}
 	}
 
@@ -990,7 +1013,7 @@ void GarbageCollector::reconcile()
 		ObjectHeader* header = header_of(payload);
 		header->clear_young();
 
-		if (header->is_listed_in_zct())
+		if (header->get_reference_count() > 0 || header->is_listed_in_zct())
 			continue;
 
 		header->control |= ObjectHeader::LISTED_IN_ZCT;
@@ -1009,14 +1032,16 @@ void GarbageCollector::reconcile()
 	// set, which turns such a collection request into a no-op instead of a nested pass
 	if (!m_finalizers.empty())
 	{
-		gmt::vector<std::byte*> pending = std::move(m_finalizers);
+		m_pendingFinalizers.swap(m_finalizers);
 		m_finalizers.clear();
 
 		if (m_finalizerRunner != nullptr)
 		{
-			for (std::byte* payload : pending)
+			for (std::byte* payload : m_pendingFinalizers)
 				m_finalizerRunner(m_finalizerContext, payload);
 		}
+
+		m_pendingFinalizers.clear();
 	}
 
 	m_reconciling = false;
@@ -1028,7 +1053,10 @@ void GarbageCollector::terminate()
 	m_youngTable.clear();
 	m_markedHeap.clear();
 	m_markedStack.clear();
+	m_finalizers.clear();
+	m_pendingFinalizers.clear();
 	m_eager.clear();
+	m_stringShape = nullptr;
 
 	m_slab.release_all();
 

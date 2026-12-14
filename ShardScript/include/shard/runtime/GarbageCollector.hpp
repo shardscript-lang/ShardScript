@@ -162,8 +162,13 @@ namespace shard
 
 		// ---- dependencies and the pool -----------------------------------------
 
+		static constexpr std::uint32_t WEAKLY_OBSERVED_BIT = 1u << 30;
+		static constexpr std::size_t MIN_RECONCILE_OBJECTS = 256;
+		static constexpr std::size_t MIN_RECONCILE_BYTES = 64 * 1024;
+
 		SemanticModel& m_model;
 		PragmaticModel& m_pragmatic;
+		const TypeShape* m_stringShape = nullptr;
 		SlabAllocator m_slab;
 
 		// ---- bookkeeping -------------------------------------------------------
@@ -196,6 +201,7 @@ namespace shard
 		bool m_drainingEager = false;
 
 		gmt::vector<std::byte*> m_finalizers;
+		gmt::vector<std::byte*> m_pendingFinalizers;
 
 		/// <summary>
 		/// The drop runner and the context it receives. The collector cannot run script code
