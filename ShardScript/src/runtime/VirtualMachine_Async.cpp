@@ -1,6 +1,7 @@
 #include <shard/runtime/VirtualMachine.hpp>
 
 #include <shard/libframework/AsyncFuncCallState.hpp>
+#include <shard/libframework/ScopedPin.hpp>
 #include <shard/runtime/CallStackFrame.hpp>
 #include <shard/runtime/GarbageCollector.hpp>
 #include <shard/runtime/ObjectInstance.hpp>
@@ -396,6 +397,7 @@ ObjectInstance VirtualMachine::invoke_native_async(MethodSymbol* method, std::sp
 	ObjectInstance taskState = m_collector.allocate_instance(resolve_shape(stateType));
 	m_collector.add_root(taskState);
 	ObjectInstance wrapper = m_async->create_wrapper(taskState);
+	ScopedPin wrapperPin(m_collector, wrapper);
 
 	// the arguments only need pinning until the frame's own slots hold them
 	for (const ObjectInstance& argument : arguments)
@@ -539,6 +541,7 @@ ObjectInstance VirtualMachine::invoke_async_method(MethodSymbol* method, std::sp
 	ObjectInstance state = m_collector.allocate_instance(resolve_shape(stateType));
 	m_collector.add_root(state);
 	ObjectInstance wrapper = m_async->create_wrapper(state);
+	ScopedPin wrapperPin(m_collector, wrapper);
 
 	if (layout == nullptr)
 		layout = m_pragmatic.find_frame_layout(method);
@@ -614,6 +617,7 @@ void VirtualMachine::finish_async_frame(CallStackFrame* frame)
 	ObjectInstance ownState = (record != m_async->tasks.end()) ? record->second.state : ObjectInstance::null();
 	CallStackFrame* parent = (record != m_async->tasks.end()) ? record->second.parent : nullptr;
 
+	const bool hadAsyncChildren = frame->has_async_children();
 	const bool raised = frame->get_interruption() == InterruptionReason::ExceptionRaised;
 	ObjectInstance exception = raised ? frame->get_current_exception() : ObjectInstance::null();
 	ObjectInstance value = ObjectInstance::null();
@@ -655,7 +659,8 @@ void VirtualMachine::finish_async_frame(CallStackFrame* frame)
 			enqueue_runnable(parent);
 	}
 
-	prune_tasks_for_frame(frame);
+	if (hadAsyncChildren)
+		prune_tasks_for_frame(frame);
 }
 
 void VirtualMachine::resume_frame(CallStackFrame* frame)
@@ -936,7 +941,7 @@ ObjectInstance VirtualMachine::take_unobserved_fault(CallStackFrame* frame)
 
 void VirtualMachine::prune_tasks_for_frame(CallStackFrame* frame)
 {
-	if ((m_async == nullptr) || (frame == nullptr) || !frame->has_async_children() || m_async->tasks.empty())
+	if ((m_async == nullptr) || (frame == nullptr) || m_async->tasks.empty())
 		return;
 
 	for (auto choice = m_async->tasks.begin(); choice != m_async->tasks.end();)
