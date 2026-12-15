@@ -15,8 +15,8 @@ option(ENABLE_ASAN "Enable AddressSanitizer" OFF)
 option(SHARD_ENABLE_AVX2 "Compile x86-64 Release builds for AVX2" ON)
 option(SHARD_ENABLE_LTO "Use link-time optimization in Release builds" ON)
 option(SHARD_EXPORT_DEBUG_SYMBOLS "Extract debug symbols into separate .debug files on ELF platforms" OFF)
-option(SHARD_PGO_GENERATE "Instrument GCC Release builds to generate PGO profile data" OFF)
-set(SHARD_PGO_DIR "${CMAKE_SOURCE_DIR}/out/perf/gcc-pgo" CACHE PATH "Directory for GCC PGO profile data (.gcda)")
+option(SHARD_PGO_GENERATE "Instrument Release builds to generate PGO profile data" OFF)
+set(SHARD_PGO_DIR "${CMAKE_SOURCE_DIR}/out/perf/pgo-raw" CACHE PATH "Directory for PGO profile data (.profraw for Clang, .gcda for GCC)")
 set(SHARD_PGO_PROFILE "" CACHE PATH "Profile data (.profdata for Clang, .gcda directory for GCC) used to optimize Release builds")
 
 # --- Sanitizers -------------------------------------------------------------
@@ -114,44 +114,76 @@ if(SHARD_ENABLE_LTO)
     endif()
 endif()
 
-if(SHARD_PGO_GENERATE AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+if(SHARD_PGO_GENERATE)
     if(NOT IS_ABSOLUTE "${SHARD_PGO_DIR}")
         set(SHARD_PGO_DIR "${CMAKE_SOURCE_DIR}/${SHARD_PGO_DIR}")
     endif()
     file(MAKE_DIRECTORY "${SHARD_PGO_DIR}")
-    add_compile_options(
-        "$<$<CONFIG:Release>:-fprofile-generate=${SHARD_PGO_DIR}>"
-        "$<$<CONFIG:Release>:-fprofile-prefix-path=${CMAKE_BINARY_DIR}>"
-        "$<$<CONFIG:Release>:-fprofile-update=atomic>"
-        "$<$<CONFIG:RelWithDebInfo>:-fprofile-generate=${SHARD_PGO_DIR}>"
-        "$<$<CONFIG:RelWithDebInfo>:-fprofile-prefix-path=${CMAKE_BINARY_DIR}>"
-        "$<$<CONFIG:RelWithDebInfo>:-fprofile-update=atomic>")
-    add_link_options(
-        "$<$<CONFIG:Release>:-fprofile-generate=${SHARD_PGO_DIR}>"
-        "$<$<CONFIG:Release>:-fprofile-prefix-path=${CMAKE_BINARY_DIR}>"
-        "$<$<CONFIG:RelWithDebInfo>:-fprofile-generate=${SHARD_PGO_DIR}>"
-        "$<$<CONFIG:RelWithDebInfo>:-fprofile-prefix-path=${CMAKE_BINARY_DIR}>")
+
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        add_compile_options(
+            "$<$<CONFIG:Release>:-fprofile-generate=${SHARD_PGO_DIR}>"
+            "$<$<CONFIG:Release>:-fprofile-prefix-path=${CMAKE_BINARY_DIR}>"
+            "$<$<CONFIG:Release>:-fprofile-update=atomic>"
+            "$<$<CONFIG:RelWithDebInfo>:-fprofile-generate=${SHARD_PGO_DIR}>"
+            "$<$<CONFIG:RelWithDebInfo>:-fprofile-prefix-path=${CMAKE_BINARY_DIR}>"
+            "$<$<CONFIG:RelWithDebInfo>:-fprofile-update=atomic>")
+        add_link_options(
+            "$<$<CONFIG:Release>:-fprofile-generate=${SHARD_PGO_DIR}>"
+            "$<$<CONFIG:Release>:-fprofile-prefix-path=${CMAKE_BINARY_DIR}>"
+            "$<$<CONFIG:RelWithDebInfo>:-fprofile-generate=${SHARD_PGO_DIR}>"
+            "$<$<CONFIG:RelWithDebInfo>:-fprofile-prefix-path=${CMAKE_BINARY_DIR}>")
+    elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        add_compile_options(
+            "$<$<CONFIG:Release>:-fprofile-generate=${SHARD_PGO_DIR}>"
+            "$<$<CONFIG:RelWithDebInfo>:-fprofile-generate=${SHARD_PGO_DIR}>")
+        if(MSVC)
+            # CMake drives lld-link directly, so add the LLVM profile runtime explicitly.
+            execute_process(
+                COMMAND "${CMAKE_CXX_COMPILER}" -print-resource-dir
+                OUTPUT_VARIABLE SHARD_PGO_RESOURCE_DIR
+                OUTPUT_STRIP_TRAILING_WHITESPACE)
+            link_directories("${SHARD_PGO_RESOURCE_DIR}/lib/windows")
+            add_link_options(
+                "$<$<CONFIG:Release>:clang_rt.profile-x86_64.lib>"
+                "$<$<CONFIG:RelWithDebInfo>:clang_rt.profile-x86_64.lib>")
+        else()
+            add_link_options(
+                "$<$<CONFIG:Release>:-fprofile-generate=${SHARD_PGO_DIR}>"
+                "$<$<CONFIG:RelWithDebInfo>:-fprofile-generate=${SHARD_PGO_DIR}>")
+        endif()
+    endif()
 endif()
 
-if(SHARD_PGO_PROFILE AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    add_compile_options(
-        "$<$<CONFIG:Release>:-fprofile-use=${SHARD_PGO_PROFILE}>"
-        "$<$<CONFIG:Release>:-fprofile-prefix-path=${CMAKE_BINARY_DIR}>"
-        "$<$<CONFIG:Release>:-fprofile-correction>"
-        "$<$<CONFIG:Release>:-Wno-missing-profile>"
-        "$<$<CONFIG:RelWithDebInfo>:-fprofile-use=${SHARD_PGO_PROFILE}>"
-        "$<$<CONFIG:RelWithDebInfo>:-fprofile-prefix-path=${CMAKE_BINARY_DIR}>"
-        "$<$<CONFIG:RelWithDebInfo>:-fprofile-correction>"
-        "$<$<CONFIG:RelWithDebInfo>:-Wno-missing-profile>")
-    add_link_options(
-        "$<$<CONFIG:Release>:-fprofile-use=${SHARD_PGO_PROFILE}>"
-        "$<$<CONFIG:Release>:-fprofile-prefix-path=${CMAKE_BINARY_DIR}>"
-        "$<$<CONFIG:Release>:-fprofile-correction>"
-        "$<$<CONFIG:Release>:-Wno-missing-profile>"
-        "$<$<CONFIG:RelWithDebInfo>:-fprofile-use=${SHARD_PGO_PROFILE}>"
-        "$<$<CONFIG:RelWithDebInfo>:-fprofile-prefix-path=${CMAKE_BINARY_DIR}>"
-        "$<$<CONFIG:RelWithDebInfo>:-fprofile-correction>"
-        "$<$<CONFIG:RelWithDebInfo>:-Wno-missing-profile>")
+if(SHARD_PGO_PROFILE)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        add_compile_options(
+            "$<$<CONFIG:Release>:-fprofile-use=${SHARD_PGO_PROFILE}>"
+            "$<$<CONFIG:Release>:-fprofile-prefix-path=${CMAKE_BINARY_DIR}>"
+            "$<$<CONFIG:Release>:-fprofile-correction>"
+            "$<$<CONFIG:Release>:-Wno-missing-profile>"
+            "$<$<CONFIG:RelWithDebInfo>:-fprofile-use=${SHARD_PGO_PROFILE}>"
+            "$<$<CONFIG:RelWithDebInfo>:-fprofile-prefix-path=${CMAKE_BINARY_DIR}>"
+            "$<$<CONFIG:RelWithDebInfo>:-fprofile-correction>"
+            "$<$<CONFIG:RelWithDebInfo>:-Wno-missing-profile>")
+        add_link_options(
+            "$<$<CONFIG:Release>:-fprofile-use=${SHARD_PGO_PROFILE}>"
+            "$<$<CONFIG:Release>:-fprofile-prefix-path=${CMAKE_BINARY_DIR}>"
+            "$<$<CONFIG:Release>:-fprofile-correction>"
+            "$<$<CONFIG:Release>:-Wno-missing-profile>"
+            "$<$<CONFIG:RelWithDebInfo>:-fprofile-use=${SHARD_PGO_PROFILE}>"
+            "$<$<CONFIG:RelWithDebInfo>:-fprofile-prefix-path=${CMAKE_BINARY_DIR}>"
+            "$<$<CONFIG:RelWithDebInfo>:-fprofile-correction>"
+            "$<$<CONFIG:RelWithDebInfo>:-Wno-missing-profile>")
+    elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        add_compile_options(
+            "$<$<CONFIG:Release>:-fprofile-use=${SHARD_PGO_PROFILE}>"
+            "$<$<CONFIG:Release>:-Wno-profile-instr-unprofiled>"
+            "$<$<CONFIG:Release>:-Wno-profile-instr-out-of-date>"
+            "$<$<CONFIG:RelWithDebInfo>:-fprofile-use=${SHARD_PGO_PROFILE}>"
+            "$<$<CONFIG:RelWithDebInfo>:-Wno-profile-instr-unprofiled>"
+            "$<$<CONFIG:RelWithDebInfo>:-Wno-profile-instr-out-of-date>")
+    endif()
 endif()
 
 # --- Targets ----------------------------------------------------------------

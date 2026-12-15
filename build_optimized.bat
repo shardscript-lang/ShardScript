@@ -14,6 +14,7 @@ if /i "%PRESET%"=="x64-clang-release" set PRESET=windows-x64-clang-release
 if /i "%PRESET%"=="x64-clang-debug" set PRESET=windows-x64-clang-debug
 if /i "%PRESET%"=="x64-clang-asan" set PRESET=windows-x64-clang-asan
 if /i "%PRESET%"=="x64-clang-pgo" set PRESET=windows-x64-clang-pgo
+if /i "%PRESET%"=="x64-clang-pgo-instr" set PRESET=windows-x64-clang-pgo-instr
 
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
 if not exist "%VSWHERE%" (

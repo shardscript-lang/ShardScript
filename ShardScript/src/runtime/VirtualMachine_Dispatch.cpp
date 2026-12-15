@@ -135,7 +135,7 @@ namespace
 
 struct VirtualMachine::Dispatch
 {
-	struct alignas(64) Context
+	struct Context
 	{
 		const std::byte* codeData;
 		std::size_t baseOffset;
