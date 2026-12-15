@@ -143,20 +143,20 @@ namespace shard
 
 		// ---- hot cache line 0 (64 bytes) ---------------------------------------
 
+		std::byte* m_evalTop = nullptr;
+		std::byte* m_evalEnd = nullptr;
 		std::byte* m_evalRegion = nullptr;
 		std::size_t m_evalStride = 0;
 		LocalSlot* m_localSlots = nullptr;
 		GarbageCollector* m_collector = nullptr;
 		MethodSymbol* m_method = nullptr;
-		CallStackFrame* m_previous = nullptr;
-		std::uint32_t m_evalDepth = 0;
-		std::uint32_t m_evalCapacity = 0;
 		std::uint16_t m_localCount = 0;
 		std::uint16_t m_argumentCount = 0;
 		InterruptionReason m_interruption = InterruptionReason::None;
 
 		// ---- warm lifecycle and frame links ------------------------------------
 
+		CallStackFrame* m_previous = nullptr;
 		CallStackFrame* m_activePrevious = nullptr;
 		CallStackFrame* m_activeNext = nullptr;
 		std::byte* m_localsRegion = nullptr;
@@ -214,18 +214,20 @@ namespace shard
 
 		SHARD_FORCE_INLINE void discard_entry()
 		{
-			if (m_evalDepth == 0) [[unlikely]]
+			std::byte* const top = m_evalTop;
+			if (top <= m_evalRegion) [[unlikely]]
 				throw_eval_underflow();
 
-			--m_evalDepth;
+			m_evalTop = top - m_evalStride;
 		}
 
 		SHARD_FORCE_INLINE void pop_to_local(std::uint16_t slot)
 		{
-			if ((m_evalDepth > 0) && (slot < m_localCount)) [[likely]]
+			std::byte* const top = m_evalTop;
+			if ((top > m_evalRegion) && (slot < m_localCount)) [[likely]]
 			{
 				LocalSlot& local = m_localSlots[slot];
-				std::byte* const topEntry = entry_at(m_evalDepth - 1);
+				std::byte* const topEntry = top - m_evalStride;
 				const auto* const topHeader = reinterpret_cast<const ObjectHeader*>(topEntry);
 
 				const bool inlineNonOpen = (local.flags & (LocalSlot::FlagInlineValue | LocalSlot::FlagOpen)) == LocalSlot::FlagInlineValue;
@@ -233,7 +235,7 @@ namespace shard
 					&& (topHeader->control == ObjectHeader::STACK_PINNED)
 					&& (topHeader->shape == local.shape)) [[likely]]
 				{
-					--m_evalDepth;
+					m_evalTop = topEntry;
 					local.value = local.dataAddress;
 					copy_scalar_payload(local.dataAddress, topEntry + EntryHeaderSize, local.valueSize);
 					return;
@@ -338,14 +340,15 @@ namespace shard
 
 		SHARD_FORCE_INLINE void push_entry(const TypeShape* shape, bool isReferenceStorage, const void* payload, std::size_t payloadBytes)
 		{
-			if (m_evalDepth >= m_evalCapacity) [[unlikely]]
+			std::byte* const entry = m_evalTop;
+			if (entry >= m_evalEnd) [[unlikely]]
 				throw_eval_overflow();
 
-			std::byte* entry = entry_at(m_evalDepth);
+			const std::size_t stride = m_evalStride;
 
 			// the entry header doubles as the header of the value it holds; the region is frame
 			// storage, so nothing here is ever reference counted
-			auto* objectHeader = reinterpret_cast<ObjectHeader*>(entry);
+			auto* const objectHeader = reinterpret_cast<ObjectHeader*>(entry);
 			objectHeader->shape = shape;
 			objectHeader->control = ObjectHeader::STACK_PINNED
 				| (isReferenceStorage ? ObjectHeader::ENTRY_TAG : 0u);
@@ -353,16 +356,18 @@ namespace shard
 
 			copy_scalar_payload(entry + EntryHeaderSize, payload, payloadBytes);
 
-			++m_evalDepth;
+			m_evalTop = entry + stride;
 		}
 
 		SHARD_FORCE_INLINE ObjectInstance pop_entry()
 		{
-			if (m_evalDepth == 0) [[unlikely]]
+			std::byte* const top = m_evalTop;
+			if (top <= m_evalRegion) [[unlikely]]
 				throw_eval_underflow();
 
-			--m_evalDepth;
-			FrameEntryView view = entry_view(entry_at(m_evalDepth));
+			std::byte* const entry = top - m_evalStride;
+			m_evalTop = entry;
+			FrameEntryView view = entry_view(entry);
 			if (view.isReferenceStorage)
 			{
 				std::byte* pointer;
@@ -375,10 +380,11 @@ namespace shard
 
 		SHARD_FORCE_INLINE ObjectInstance peek_entry() const
 		{
-			if (m_evalDepth == 0) [[unlikely]]
+			std::byte* const top = m_evalTop;
+			if (top <= m_evalRegion) [[unlikely]]
 				throw_eval_underflow();
 
-			FrameEntryView view = entry_view(entry_at(static_cast<std::size_t>(m_evalDepth) - 1));
+			FrameEntryView view = entry_view(top - m_evalStride);
 			if (view.isReferenceStorage)
 			{
 				std::byte* pointer;
@@ -391,10 +397,12 @@ namespace shard
 
 		SHARD_FORCE_INLINE ObjectInstance peek_entry_at(std::size_t depthFromTop) const
 		{
-			if (depthFromTop >= m_evalDepth) [[unlikely]]
+			const std::size_t usedBytes = static_cast<std::size_t>(m_evalTop - m_evalRegion);
+			const std::size_t offsetBytes = (depthFromTop + 1) * m_evalStride;
+			if ((m_evalStride == 0) || (offsetBytes > usedBytes)) [[unlikely]]
 				throw_eval_underflow();
 
-			FrameEntryView view = entry_view(entry_at(static_cast<std::size_t>(m_evalDepth) - 1 - depthFromTop));
+			FrameEntryView view = entry_view(m_evalTop - offsetBytes);
 			if (view.isReferenceStorage)
 			{
 				std::byte* pointer;
@@ -407,12 +415,12 @@ namespace shard
 
 		SHARD_FORCE_INLINE std::size_t get_eval_depth() const
 		{
-			return m_evalDepth;
+			return m_evalStride > 0 ? static_cast<std::size_t>(m_evalTop - m_evalRegion) / m_evalStride : 0;
 		}
 
 		SHARD_FORCE_INLINE void reset_eval_depth(std::size_t depth)
 		{
-			m_evalDepth = static_cast<std::uint32_t>(depth);
+			m_evalTop = m_evalRegion + m_evalStride * depth;
 		}
 
 		// ---- locals ------------------------------------------------------------
@@ -555,9 +563,9 @@ namespace shard
 		template<typename F>
 		void for_each_live_entry(F&& visitor)
 		{
-			for (std::uint32_t i = 0; i < m_evalDepth; ++i)
+			for (std::byte* entry = m_evalRegion; entry < m_evalTop; entry += m_evalStride)
 			{
-				FrameEntryView view = entry_view(entry_at(i));
+				FrameEntryView view = entry_view(entry);
 				if (view.shape != nullptr)
 					visitor(view);
 			}

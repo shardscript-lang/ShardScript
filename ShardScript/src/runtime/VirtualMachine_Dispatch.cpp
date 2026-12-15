@@ -177,18 +177,18 @@ struct VirtualMachine::Dispatch
 		return value;
 	}
 
-	static SHARD_FORCE_INLINE bool pop_inline_bool(CallStackFrame* frame, const TypeShape* boolShape)
+	static SHARD_FORCE_INLINE bool pop_inline_bool(CallStackFrame* frame, const TypeShape* boolShape, std::size_t evalStride)
 	{
-		const std::uint32_t depth = frame->m_evalDepth;
-		if (depth > 0) [[likely]]
+		std::byte* const top = frame->m_evalTop;
+		if (top > frame->m_evalRegion) [[likely]]
 		{
-			std::byte* const topEntry = frame->entry_at(depth - 1);
+			std::byte* const topEntry = top - evalStride;
 			const auto* const topHeader = reinterpret_cast<const ObjectHeader*>(topEntry);
 			if ((topHeader->shape == boolShape) & (topHeader->control == ObjectHeader::STACK_PINNED)) [[likely]]
 			{
 				bool condition;
 				std::memcpy(&condition, topEntry + CallStackFrame::EntryHeaderSize, sizeof(bool));
-				frame->m_evalDepth = depth - 1;
+				frame->m_evalTop = topEntry;
 				return condition;
 			}
 		}
@@ -381,7 +381,7 @@ struct VirtualMachine::Dispatch
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
 		const std::size_t target = read_operand<std::size_t>(ip, codeEnd);
-		const bool condition = pop_inline_bool(frame, boolShape);
+		const bool condition = pop_inline_bool(frame, boolShape, evalStride);
 
 		if (condition == JumpOnTrue)
 		{
@@ -478,11 +478,11 @@ struct VirtualMachine::Dispatch
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
-		const std::uint32_t depth = frame->m_evalDepth;
-		if (depth >= 2) [[likely]]
+		std::byte* const top = frame->m_evalTop;
+		if (static_cast<std::size_t>(top - frame->m_evalRegion) >= evalStride * 2) [[likely]]
 		{
-			std::byte* const leftEntry = frame->entry_at(depth - 2);
-			std::byte* const rightEntry = leftEntry + evalStride;
+			std::byte* const rightEntry = top - evalStride;
+			std::byte* const leftEntry = rightEntry - evalStride;
 			const auto* const leftHeader = reinterpret_cast<const ObjectHeader*>(leftEntry);
 			const auto* const rightHeader = reinterpret_cast<const ObjectHeader*>(rightEntry);
 
@@ -499,11 +499,11 @@ struct VirtualMachine::Dispatch
 				if (status == IntMathStatus::Ok) [[likely]]
 				{
 					std::memcpy(leftEntry + CallStackFrame::EntryHeaderSize, &computed, sizeof(std::int64_t));
-					frame->m_evalDepth = depth - 1;
+					frame->m_evalTop = rightEntry;
 					[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 				}
 
-				frame->m_evalDepth = depth - 2;
+				frame->m_evalTop = leftEntry;
 				vm->raise_runtime_exception(status == IntMathStatus::DivideByZero ? L"DivideByZeroException" : L"OverflowException");
 				[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 			}
@@ -525,10 +525,10 @@ struct VirtualMachine::Dispatch
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
-		const std::uint32_t depth = frame->m_evalDepth;
-		if (depth >= 1) [[likely]]
+		std::byte* const top = frame->m_evalTop;
+		if (top > frame->m_evalRegion) [[likely]]
 		{
-			std::byte* const topEntry = frame->entry_at(depth - 1);
+			std::byte* const topEntry = top - evalStride;
 			const auto* const topHeader = reinterpret_cast<const ObjectHeader*>(topEntry);
 			if ((topHeader->shape == intShape) & (topHeader->control == ObjectHeader::STACK_PINNED)) [[likely]]
 			{
@@ -536,7 +536,7 @@ struct VirtualMachine::Dispatch
 				std::memcpy(&val, topEntry + CallStackFrame::EntryHeaderSize, sizeof(std::int64_t));
 				if (val == (std::numeric_limits<std::int64_t>::min)()) [[unlikely]]
 				{
-					frame->m_evalDepth = depth - 1;
+					frame->m_evalTop = topEntry;
 					vm->raise_runtime_exception(L"OverflowException");
 					[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 				}
@@ -556,11 +556,11 @@ struct VirtualMachine::Dispatch
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
-		const std::uint32_t depth = frame->m_evalDepth;
-		if (depth >= 2) [[likely]]
+		std::byte* const top = frame->m_evalTop;
+		if (static_cast<std::size_t>(top - frame->m_evalRegion) >= evalStride * 2) [[likely]]
 		{
-			std::byte* const leftEntry = frame->entry_at(depth - 2);
-			std::byte* const rightEntry = leftEntry + evalStride;
+			std::byte* const rightEntry = top - evalStride;
+			std::byte* const leftEntry = rightEntry - evalStride;
 			auto* const leftHeader = reinterpret_cast<ObjectHeader*>(leftEntry);
 			const auto* const rightHeader = reinterpret_cast<const ObjectHeader*>(rightEntry);
 
@@ -576,7 +576,7 @@ struct VirtualMachine::Dispatch
 				leftHeader->shape = boolShape;
 				leftHeader->payloadBytes = sizeof(bool);
 				std::memcpy(leftEntry + CallStackFrame::EntryHeaderSize, &outcome, sizeof(bool));
-				frame->m_evalDepth = depth - 1;
+				frame->m_evalTop = rightEntry;
 				[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 			}
 		}
@@ -589,10 +589,10 @@ struct VirtualMachine::Dispatch
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
-		const std::uint32_t depth = frame->m_evalDepth;
-		if (depth >= 1) [[likely]]
+		std::byte* const top = frame->m_evalTop;
+		if (top > frame->m_evalRegion) [[likely]]
 		{
-			std::byte* const topEntry = frame->entry_at(depth - 1);
+			std::byte* const topEntry = top - evalStride;
 			const auto* const topHeader = reinterpret_cast<const ObjectHeader*>(topEntry);
 			if ((topHeader->shape == boolShape) & (topHeader->control == ObjectHeader::STACK_PINNED)) [[likely]]
 			{
@@ -614,11 +614,11 @@ struct VirtualMachine::Dispatch
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
-		const std::uint32_t depth = frame->m_evalDepth;
-		if (depth >= 2) [[likely]]
+		std::byte* const top = frame->m_evalTop;
+		if (static_cast<std::size_t>(top - frame->m_evalRegion) >= evalStride * 2) [[likely]]
 		{
-			std::byte* const leftEntry = frame->entry_at(depth - 2);
-			std::byte* const rightEntry = leftEntry + evalStride;
+			std::byte* const rightEntry = top - evalStride;
+			std::byte* const leftEntry = rightEntry - evalStride;
 			const auto* const leftHeader = reinterpret_cast<const ObjectHeader*>(leftEntry);
 			const auto* const rightHeader = reinterpret_cast<const ObjectHeader*>(rightEntry);
 
@@ -631,7 +631,7 @@ struct VirtualMachine::Dispatch
 				std::memcpy(&rightVal, rightEntry + CallStackFrame::EntryHeaderSize, sizeof(bool));
 				const bool outcome = IsOr ? (leftVal || rightVal) : (leftVal && rightVal);
 				std::memcpy(leftEntry + CallStackFrame::EntryHeaderSize, &outcome, sizeof(bool));
-				frame->m_evalDepth = depth - 1;
+				frame->m_evalTop = rightEntry;
 				[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 			}
 		}

@@ -270,8 +270,9 @@ CallStackFrame* CallStackFrame::create(MethodSymbol* method, const FrameLayout* 
 	frame->m_localSlots = reinterpret_cast<LocalSlot*>(block + objectBytes);
 	frame->m_localsRegion = reinterpret_cast<std::byte*>(frame->m_localSlots) + metadataBytes;
 	frame->m_evalRegion = frame->m_localsRegion + localsBytes;
+	frame->m_evalTop = frame->m_evalRegion;
+	frame->m_evalEnd = frame->m_evalRegion + evalStride * evalCapacity;
 	frame->m_evalStride = evalStride;
-	frame->m_evalCapacity = static_cast<std::uint32_t>(evalCapacity);
 
 	if (localsBytes > 0)
 		std::memset(frame->m_localsRegion, 0, localsBytes);
