@@ -651,7 +651,7 @@ void DeclarationCollector::visit_operator_declaration(const OperatorDeclarationS
 			{
 				get_diagnostics().report_error(node->get_location(), L"Operators cannot be declared inside an interface");
 			}
-			else if (ownerType->get_linking() == LINK_STATIC && node->get_operator_token().get_type() != TokenType::Delimeter)
+			else if (ownerType != nullptr && ownerType->get_linking() == LINK_STATIC && node->get_operator_token().get_type() != TokenType::Delimeter)
 			{
 				get_diagnostics().report_error(node->get_location(), L"Cannot declare an operator overload in a static Type");
 			}

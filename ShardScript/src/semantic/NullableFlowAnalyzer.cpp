@@ -587,8 +587,16 @@ NullableFlowAnalyzer::ConditionalStates NullableFlowAnalyzer::analyze_condition(
 				valueState.set(path, NullState::NOT_NULL);
 
 				m_state = std::move(incoming);
-				result.whenTrue = checkIsNull ? std::move(nullState) : std::move(valueState);
-				result.whenFalse = checkIsNull ? std::move(valueState) : std::move(nullState);
+				if (checkIsNull)
+				{
+					result.whenTrue = std::move(nullState);
+					result.whenFalse = std::move(valueState);
+				}
+				else
+				{
+					result.whenTrue = std::move(valueState);
+					result.whenFalse = std::move(nullState);
+				}
 				return result;
 			}
 		}

@@ -103,7 +103,7 @@ DelegateRef::~DelegateRef()
 
 DelegateRef::DelegateRef(DelegateRef&& other) noexcept
 	: m_vm(other.m_vm)
-	, m_delegate(std::move(other.m_delegate))
+	, m_delegate(other.m_delegate)
 {
 	other.m_vm = nullptr;
 }
@@ -114,7 +114,7 @@ DelegateRef& DelegateRef::operator=(DelegateRef&& other) noexcept
 		return *this;
 
 	m_vm = other.m_vm;
-	m_delegate = std::move(other.m_delegate);
+	m_delegate = other.m_delegate;
 	other.m_vm = nullptr;
 	return *this;
 }

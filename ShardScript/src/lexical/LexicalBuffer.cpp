@@ -34,7 +34,7 @@ LexicalBuffer LexicalBuffer::from(SourceTextProvider& reader)
 LexicalBuffer LexicalBuffer::from(gmt::vector<SyntaxToken> fromvector)
 {
 	LexicalBuffer buffer;
-	buffer.set_sequence(fromvector);
+	buffer.set_sequence(std::move(fromvector));
 	return buffer;
 }
 
@@ -76,7 +76,7 @@ bool LexicalBuffer::is_empty()
 void LexicalBuffer::set_sequence(gmt::vector<SyntaxToken> setvector)
 {
 	clear();
-	m_sequence = setvector;
+	m_sequence = std::move(setvector);
 }
 
 void LexicalBuffer::set_index(std::size_t newIndex)

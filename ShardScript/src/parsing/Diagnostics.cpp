@@ -260,13 +260,13 @@ void DiagnosticsContext::write_diagnostic_pretty(std::wostream& out, const Diagn
 	const wchar_t* color = severity_color(severity);
 
 	out << color << severity_text(severity) << ST_RESET
-		<< L": " << diagnostic.get_description() << std::endl;
+		<< L": " << diagnostic.get_description() << L'\n';
 
 	out << FG_LIGHT_GRAY << L" --> " << ST_RESET
 		<< FG_CYAN << location.get_filename() << ST_RESET
-		<< FG_LIGHT_GRAY << L":" << location.get_line() << L":" << location.get_offset() << ST_RESET << std::endl;
+		<< FG_LIGHT_GRAY << L":" << location.get_line() << L":" << location.get_offset() << ST_RESET << L'\n';
 
-	out << FG_LIGHT_GRAY << L"    |" << ST_RESET << std::endl;
+	out << FG_LIGHT_GRAY << L"    |" << ST_RESET << L'\n';
 
 	gmt::wstring sourceLine = read_source_line(sourceFiles, location.get_filename(), location.get_line());
 	if (sourceLine.empty())
@@ -319,7 +319,7 @@ void DiagnosticsContext::write_diagnostic_pretty(std::wostream& out, const Diagn
 	if (trimmedSuffix)
 		out << L"...";
 
-	out << std::endl;
+	out << L'\n';
 
 	int caretStart = start - lineOffset;
 	if (trimmedPrefix)
@@ -327,7 +327,7 @@ void DiagnosticsContext::write_diagnostic_pretty(std::wostream& out, const Diagn
 
 	out << FG_LIGHT_GRAY << L"    | " << ST_RESET
 		<< gmt::wstring(caretStart, L' ')
-		<< color << gmt::wstring(length, L'^') << ST_RESET << std::endl;
+		<< color << gmt::wstring(length, L'^') << ST_RESET << L'\n';
 }
 
 const wchar_t* shard::severity_to_wstring(const DiagnosticSeverity severity)

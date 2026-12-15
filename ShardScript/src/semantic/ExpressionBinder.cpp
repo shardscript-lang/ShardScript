@@ -762,7 +762,9 @@ void ExpressionBinder::ensure_method_return_type(MethodSymbol* method)
 		return;
 
 	std::stack<SemanticScope> savedScopes = std::move(get_scope_stack());
+	get_scope_stack() = std::stack<SemanticScope>{};
 	gmt::unordered_set<std::wstring_view> savedAmbiguous = std::move(m_ambiguousNames);
+	m_ambiguousNames.clear();
 
 	enter_translation_unit_scope(unitNode, false);
 
