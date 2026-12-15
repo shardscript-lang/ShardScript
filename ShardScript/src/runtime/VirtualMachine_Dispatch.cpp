@@ -196,7 +196,7 @@ struct VirtualMachine::Dispatch
 		return frame->pop_entry().as_boolean();
 	}
 
-	[[clang::preserve_none]] static void op_done(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_done(
 		VirtualMachine*, CallStackFrame*, const std::byte*, const std::byte*,
 		const TypeShape*, const TypeShape*, std::size_t, const Context*)
 	{
@@ -222,7 +222,7 @@ struct VirtualMachine::Dispatch
 		return Table[rawOp];
 	}
 
-	[[clang::preserve_none]] static SHARD_NOINLINE void handle_interruption(
+	[[clang::preserve_none, clang::no_stack_protector]] static SHARD_NOINLINE void handle_interruption(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -248,28 +248,28 @@ struct VirtualMachine::Dispatch
 
 	// ---- basic & constants -------------------------------------------------
 
-	[[clang::preserve_none]] static void op_invalid(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_invalid(
 		VirtualMachine* vm, CallStackFrame*, const std::byte*, const std::byte*,
 		const TypeShape*, const TypeShape*, std::size_t, const Context*)
 	{
 		vm->handle_invalid_opcode(0);
 	}
 
-	[[clang::preserve_none]] static void op_nop(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_nop(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
 		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
 
-	[[clang::preserve_none]] static void op_halt(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_halt(
 		VirtualMachine*, CallStackFrame* frame, const std::byte*, const std::byte*,
 		const TypeShape*, const TypeShape*, std::size_t, const Context*)
 	{
 		frame->set_interruption(InterruptionReason::ValueReturned);
 	}
 
-	[[clang::preserve_none]] static void op_pop(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_pop(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -277,7 +277,7 @@ struct VirtualMachine::Dispatch
 		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
 
-	[[clang::preserve_none]] static void op_dup(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_dup(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -285,7 +285,7 @@ struct VirtualMachine::Dispatch
 		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
 
-	[[clang::preserve_none]] static void op_load_null(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_load_null(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -294,7 +294,7 @@ struct VirtualMachine::Dispatch
 		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
 
-	[[clang::preserve_none]] static void op_load_int8(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_load_int8(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -305,7 +305,7 @@ struct VirtualMachine::Dispatch
 	}
 
 	template <typename T, const TypeShape* PrimitiveShapes::* ShapeMember>
-	[[clang::preserve_none]] static void op_load_const(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_load_const(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -314,7 +314,7 @@ struct VirtualMachine::Dispatch
 		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
 
-	[[clang::preserve_none]] static void op_load_string(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_load_string(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -333,7 +333,7 @@ struct VirtualMachine::Dispatch
 	// ---- locals & arguments ------------------------------------------------
 
 	template <bool IsArg>
-	[[clang::preserve_none]] static void op_store_slot(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_store_slot(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -343,7 +343,7 @@ struct VirtualMachine::Dispatch
 	}
 
 	template <bool IsArg>
-	[[clang::preserve_none]] static void op_load_slot(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_load_slot(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -352,7 +352,7 @@ struct VirtualMachine::Dispatch
 		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
 
-	[[clang::preserve_none]] static void op_load_slot_addr(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_load_slot_addr(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -363,7 +363,7 @@ struct VirtualMachine::Dispatch
 
 	// ---- control flow ------------------------------------------------------
 
-	[[clang::preserve_none]] static void op_jump(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_jump(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -376,7 +376,7 @@ struct VirtualMachine::Dispatch
 	}
 
 	template <bool JumpOnTrue>
-	[[clang::preserve_none]] static void op_jump_cond(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_jump_cond(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -394,7 +394,7 @@ struct VirtualMachine::Dispatch
 		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
 
-	[[clang::preserve_none]] static void op_jump_null(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_jump_null(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -410,7 +410,7 @@ struct VirtualMachine::Dispatch
 		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
 
-	[[clang::preserve_none]] static void op_jump_table(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_jump_table(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -437,7 +437,7 @@ struct VirtualMachine::Dispatch
 	}
 
 	template <bool Placed>
-	[[clang::preserve_none]] static void op_return(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_return(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -463,7 +463,7 @@ struct VirtualMachine::Dispatch
 		frame->set_interruption(InterruptionReason::ValueReturned);
 	}
 
-	[[clang::preserve_none]] static void op_rethrow(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_rethrow(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -474,7 +474,7 @@ struct VirtualMachine::Dispatch
 	// ---- arithmetic, comparisons & logic -----------------------------------
 
 	template <OpCode Op, typename ComputeFn>
-	[[clang::preserve_none]] static void op_int_binary(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_int_binary(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -513,7 +513,7 @@ struct VirtualMachine::Dispatch
 		[[clang::musttail]] return fetch_after_check(vm, frame, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
 
-	[[clang::preserve_none]] static void op_math_power(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_math_power(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -521,7 +521,7 @@ struct VirtualMachine::Dispatch
 		[[clang::musttail]] return fetch_after_check(vm, frame, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
 
-	[[clang::preserve_none]] static void op_math_negative(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_math_negative(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -552,7 +552,7 @@ struct VirtualMachine::Dispatch
 	}
 
 	template <OpCode Op, typename CompareFn>
-	[[clang::preserve_none]] static void op_int_compare(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_int_compare(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -585,7 +585,7 @@ struct VirtualMachine::Dispatch
 		[[clang::musttail]] return fetch_after_check(vm, frame, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
 
-	[[clang::preserve_none]] static void op_logical_not(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_logical_not(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -610,7 +610,7 @@ struct VirtualMachine::Dispatch
 	}
 
 	template <bool IsOr>
-	[[clang::preserve_none]] static void op_logical_binary(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_logical_binary(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -645,7 +645,7 @@ struct VirtualMachine::Dispatch
 
 	// ---- objects, fields & arrays ------------------------------------------
 
-	[[clang::preserve_none]] static void op_alloc_heap(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_alloc_heap(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -655,7 +655,7 @@ struct VirtualMachine::Dispatch
 		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
 
-	[[clang::preserve_none]] static void op_is_not_null(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_is_not_null(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -664,7 +664,7 @@ struct VirtualMachine::Dispatch
 		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
 
-	[[clang::preserve_none]] static void op_assert_nonnull(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_assert_nonnull(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -679,7 +679,7 @@ struct VirtualMachine::Dispatch
 		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
 
-	[[clang::preserve_none]] static void op_load_field(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_load_field(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -696,7 +696,7 @@ struct VirtualMachine::Dispatch
 	}
 
 	template <OpCode Op>
-	[[clang::preserve_none]] static void op_store_field(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_store_field(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -735,7 +735,7 @@ struct VirtualMachine::Dispatch
 		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
 
-	[[clang::preserve_none]] static void op_load_array_element(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_load_array_element(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -764,7 +764,7 @@ struct VirtualMachine::Dispatch
 		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
 
-	[[clang::preserve_none]] static void op_store_array_element(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_store_array_element(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -794,7 +794,7 @@ struct VirtualMachine::Dispatch
 		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
 
-	[[clang::preserve_none]] static void op_array_length(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_array_length(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -812,7 +812,7 @@ struct VirtualMachine::Dispatch
 
 	// ---- calls -------------------------------------------------------------
 
-	[[clang::preserve_none]] static void op_call_method(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_call_method(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -832,7 +832,7 @@ struct VirtualMachine::Dispatch
 		[[clang::musttail]] return fetch_after_check(vm, frame, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
 
-	[[clang::preserve_none]] static void op_call_method_into(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_call_method_into(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -850,7 +850,7 @@ struct VirtualMachine::Dispatch
 		[[clang::musttail]] return fetch_after_check(vm, frame, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
 
-	[[clang::preserve_none]] static void op_call_delegate(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_call_delegate(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
@@ -862,7 +862,7 @@ struct VirtualMachine::Dispatch
 	// ---- cold opcodes delegated to process_code ----------------------------
 
 	template <OpCode Op>
-	[[clang::preserve_none]] static void op_cold(
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_cold(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
