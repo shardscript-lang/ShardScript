@@ -209,7 +209,7 @@ std::uint16_t FrameLayout::add_variable(StructSymbol* type, PlacementVerdict ver
 	FrameSlotRecipe recipe = make_recipe(type);
 	recipe.verdict = verdict;
 
-	m_variableSlots.push_back(std::move(recipe));
+	m_variableSlots.push_back(recipe);
 	invalidate_slot_plans();
 	return m_variableCount++;
 }

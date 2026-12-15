@@ -592,7 +592,7 @@ void ByteCodeEmitter::visit_for_in_statement(const ForInStatementSyntax* node)
 	{
 		// the range's own type answers GetEnumerator when it is concrete; an interface
 		// range keeps the interface member and resolves through the vtable
-		if (rangeType->get_kind() != SyntaxKind::InterfaceDeclaration)
+		if ((rangeType != nullptr) && (rangeType->get_kind() != SyntaxKind::InterfaceDeclaration))
 		{
 			MethodSymbol* implementation = model.find_interface_implementation(rangeType, getEnumerator, enumerableConstruction);
 			if (implementation != nullptr)

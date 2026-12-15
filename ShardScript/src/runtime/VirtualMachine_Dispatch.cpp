@@ -875,7 +875,7 @@ struct VirtualMachine::Dispatch
 
 	// ---- dispatch table ----------------------------------------------------
 
-	static consteval std::array<OpHandler, OpCodeCount> make_table()
+	static consteval std::array<OpHandler, OpCodeCount> make_table() noexcept
 	{
 		std::array<OpHandler, OpCodeCount> table{};
 		table.fill(&op_invalid);
@@ -979,7 +979,7 @@ struct VirtualMachine::Dispatch
 	}
 };
 
-alignas(64) const std::array<VirtualMachine::Dispatch::OpHandler, VirtualMachine::Dispatch::OpCodeCount> VirtualMachine::Dispatch::Table = VirtualMachine::Dispatch::make_table();
+alignas(64) constinit const std::array<VirtualMachine::Dispatch::OpHandler, VirtualMachine::Dispatch::OpCodeCount> VirtualMachine::Dispatch::Table = VirtualMachine::Dispatch::make_table();
 
 #endif
 

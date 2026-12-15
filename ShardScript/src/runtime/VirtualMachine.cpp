@@ -1081,7 +1081,7 @@ namespace
 	// frame slots and static storage hold their objects without a count
 	void write_pointer_slot(GarbageCollector& collector, const TypeShape* shape, std::byte* address, ObjectInstance value, bool counted)
 	{
-		if (shape->is_reference() || value == nullptr)
+		if ((shape == nullptr) || shape->is_reference() || (value == nullptr))
 		{
 			std::byte* pointer = value.get_memory();
 			collector.store_pointer(address, pointer, counted);

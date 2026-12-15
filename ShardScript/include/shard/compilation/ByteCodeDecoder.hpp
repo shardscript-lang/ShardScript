@@ -105,7 +105,7 @@ namespace shard
 
 		// ---- operands ----------------------------------------------------------
 
-		SHARD_FORCE_INLINE OpCode absorb_opcode() { return absorb_value<OpCode>(); }
+		SHARD_FORCE_INLINE OpCode absorb_opcode() { return static_cast<OpCode>(absorb_value<std::uint16_t>()); }
 
 		SHARD_FORCE_INLINE shard_bool_t absorb_boolean() { return absorb_value<shard_bool_t>(); }
 		SHARD_FORCE_INLINE shard_byte_t absorb_byte() { return absorb_value<shard_byte_t>(); }
