@@ -100,6 +100,7 @@ VirtualMachine::VirtualMachine(VirtualProgramImage& program, SemanticModel& mode
 	, m_collector(model, pragmatic)
 {
 	SymbolTable& table = m_model.get_table();
+	m_voidPrimitive = table.get_void_primitive();
 	m_collector.set_finalizer_runner(&run_finalizer, this);
 	m_primitiveShapes.boolean = resolve_shape(table.get_boolean_primitive());
 	m_primitiveShapes.integer = resolve_shape(table.get_integer_primitive());
@@ -205,6 +206,7 @@ CallStackFrame* VirtualMachine::push_frame(MethodSymbol* method, const FrameLayo
 		layout = m_pragmatic.find_frame_layout(method);
 
 	CallStackFrame* frame = CallStackFrame::create(method, layout, m_model, m_pragmatic, m_currentFrame, &m_collector, externalReturnEntry, externalReturnPayload, &m_framePool);
+	frame->m_isVoid = (method == nullptr) || is_void_method(method, layout);
 	m_collector.register_frame(frame);
 	m_currentFrame = frame;
 	return frame;
@@ -221,14 +223,6 @@ void VirtualMachine::pop_frame()
 	}
 	m_collector.unregister_frame(frame);
 	CallStackFrame::destroy(frame, &m_framePool);
-}
-
-bool VirtualMachine::is_void_method(MethodSymbol* method) const
-{
-	if ((method->get_return_type() == nullptr))
-		return true;
-
-	return method->get_return_type() == m_model.get_table().get_void_primitive();
 }
 
 bool VirtualMachine::is_instance_of(const TypeShape* objectShape, StructSymbol* targetType) const
@@ -714,19 +708,23 @@ ObjectInstance VirtualMachine::try_invoke(MethodSymbol* method, std::span<const 
 
 ObjectInstance VirtualMachine::invoke_managed(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes, const FrameLayout* layout)
 {
-	StructSymbol* declaredReturn = is_void_method(method) ? nullptr : method->get_return_type();
+	const bool isVoid = is_void_method(method, layout);
 	const TypeShape* returnShape = nullptr;
-	if (declaredReturn != nullptr && !m_model.contains_type_parameter(declaredReturn))
+	if (!isVoid)
 	{
-		if (layout != nullptr && layout->has_return_shape())
+		if ((layout != nullptr) && layout->has_return_shape()) [[likely]]
 		{
 			returnShape = layout->get_return_shape();
 		}
 		else
 		{
-			returnShape = resolve_shape(declaredReturn);
-			if (layout != nullptr)
-				layout->set_return_shape(returnShape);
+			StructSymbol* declaredReturn = method->get_return_type();
+			if ((declaredReturn != nullptr) && !m_model.contains_type_parameter(declaredReturn))
+			{
+				returnShape = resolve_shape(declaredReturn);
+				if (layout != nullptr)
+					layout->set_return_shape(returnShape);
+			}
 		}
 	}
 
@@ -758,7 +756,7 @@ ObjectInstance VirtualMachine::invoke_managed(MethodSymbol* method, std::span<co
 
 	bool raised = frame->get_interruption() == InterruptionReason::ExceptionRaised;
 	ObjectInstance exception = frame->get_current_exception();
-	ObjectInstance result = raised || is_void_method(method) ? ObjectInstance::null() : frame->get_return_slot();
+	ObjectInstance result = raised || isVoid ? ObjectInstance::null() : frame->get_return_slot();
 
 	pop_frame();
 	if (ownsEntry) [[unlikely]]
@@ -1275,7 +1273,7 @@ void VirtualMachine::handle_call_method(CallStackFrame* frame, MethodSymbol* met
 		layout = m_pragmatic.find_frame_layout(target);
 	}
 
-	const bool hasResult = method->get_is_async() || !is_void_method(method);
+	const bool hasResult = method->get_is_async() || !is_void_method(method, layout);
 	const bool isManagedTarget = target->get_calling_convention() == CallingConvention::Managed;
 	const bool calleeNeedsBuffer = isManagedTarget && ((layout == nullptr) || layout->has_return_slot());
 	ObjectInstance destination = hasResult
@@ -1584,7 +1582,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 					break;
 			}
 
-			if (!is_void_method(frame->get_method()))
+			if (!frame->m_isVoid)
 			{
 				ObjectInstance value = frame->pop_entry();
 				frame->complete_return(value);

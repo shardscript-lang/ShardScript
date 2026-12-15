@@ -453,7 +453,7 @@ struct VirtualMachine::Dispatch
 
 		if constexpr (!Placed)
 		{
-			if (!vm->is_void_method(frame->get_method()))
+			if (!frame->m_isVoid)
 			{
 				ObjectInstance value = frame->pop_entry();
 				frame->complete_return(value);

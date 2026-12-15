@@ -105,6 +105,7 @@ namespace shard
 		mutable bool m_slotPlansReady = false;
 		mutable bool m_slotPlansComplete = true;
 		mutable bool m_hasReturnSlot = false;
+		mutable std::uint8_t m_voidState = 0;
 
 		// ---- methods -----------------------------------------------------------
 

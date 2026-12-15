@@ -153,6 +153,7 @@ namespace shard
 		std::uint16_t m_localCount = 0;
 		std::uint16_t m_argumentCount = 0;
 		InterruptionReason m_interruption = InterruptionReason::None;
+		bool m_isVoid = false;
 
 		// ---- warm lifecycle and frame links ------------------------------------
 

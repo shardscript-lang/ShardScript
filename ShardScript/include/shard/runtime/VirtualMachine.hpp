@@ -53,6 +53,7 @@ namespace shard
 		SemanticModel& m_model;
 		PragmaticModel& m_pragmatic;
 		CallStackFrame* m_currentFrame = nullptr;
+		StructSymbol* m_voidPrimitive = nullptr;
 		PrimitiveShapes m_primitiveShapes;
 		gmt::vector<ObjectInstance> m_stringLiteralCache;
 
@@ -156,7 +157,27 @@ namespace shard
 			frame->push_entry(shape, false, instance.get_memory(), shape->get_size());
 		}
 
-		bool is_void_method(MethodSymbol* method) const;
+		SHARD_FORCE_INLINE bool is_void_method(const MethodSymbol* method) const
+		{
+			StructSymbol* const returnType = method->get_return_type();
+			return (returnType == nullptr) || (returnType == m_voidPrimitive);
+		}
+
+		SHARD_FORCE_INLINE bool is_void_method(const MethodSymbol* method, const FrameLayout* layout) const
+		{
+			if (layout != nullptr) [[likely]]
+			{
+				const std::uint8_t state = layout->m_voidState;
+				if (state != 0) [[likely]]
+					return state == 2;
+
+				const bool isVoid = is_void_method(method);
+				layout->m_voidState = isVoid ? 2u : 1u;
+				return isVoid;
+			}
+
+			return is_void_method(method);
+		}
 		bool is_instance_of(const TypeShape* objectShape, StructSymbol* targetType) const;
 
 		// ---- exceptions --------------------------------------------------------
