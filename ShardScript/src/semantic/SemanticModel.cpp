@@ -835,11 +835,7 @@ bool SemanticModel::is_task_or_task_like(StructSymbol* type)
 	StructSymbol* underlaying = static_cast<GenericTypeSymbol*>(type)->get_underlaying_type();
 
 	SyntaxSymbol* genericTask = m_table.get_standard_type(StandardTypes::Task_T);
-	if (underlaying == genericTask)
-		return true;
-
-	SyntaxSymbol* valueTask = m_table.get_standard_type(StandardTypes::ValueTask);
-	return underlaying == valueTask;
+	return underlaying == genericTask;
 }
 
 StructSymbol* SemanticModel::get_async_call_type(StructSymbol* resultType)
@@ -880,9 +876,7 @@ StructSymbol* SemanticModel::get_await_result_type(StructSymbol* type)
 		return nullptr;
 
 	SyntaxSymbol* genericTask = m_table.get_standard_type(StandardTypes::Task_T);
-	SyntaxSymbol* valueTask = m_table.get_standard_type(StandardTypes::ValueTask);
-	bool isAwaitable = underlaying == genericTask || underlaying == valueTask;
-	if (!isAwaitable || underlaying->type_parameters.empty())
+	if ((underlaying != genericTask) || underlaying->type_parameters.empty())
 		return nullptr;
 
 	return generic->substitute_type_parameter(underlaying->type_parameters.front());
