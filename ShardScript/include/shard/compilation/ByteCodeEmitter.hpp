@@ -62,6 +62,7 @@ namespace shard
 		const ExpressionSyntax* m_discardedCall = nullptr;
 
 		gmt::vector<MethodSymbol*> m_entryPointCandidates;
+		gmt::vector<std::pair<FieldSymbol*, const ExpressionSyntax*>> m_staticInitializers;
 
 		gmt::vector<std::pair<const LambdaExpressionSyntax*, MethodSymbol*>> m_pendingLambdaBodies;
 		bool m_drainingLambdas = false;
@@ -165,6 +166,7 @@ namespace shard
 		void emit_range_cursor(const ExpressionSyntax* rangeExpression, std::uint16_t slot);
 		bool emit_arithmetic_op(TokenType type);
 		void emit_field_initializers(StructSymbol* ownerType);
+		void emit_static_initializers();
 
 		void pick_entry_points();
 		bool is_entry_point_candidate(MethodSymbol* method);
@@ -190,6 +192,8 @@ namespace shard
 		void visit_operator_declaration(const OperatorDeclarationSyntax* node) override;
 		void visit_constructor_declaration(const ConstructorDeclarationSyntax* node) override;
 		void visit_accessor_declaration(const AccessorDeclarationSyntax* node) override;
+		void visit_field_declaration(const FieldDeclarationSyntax* node) override;
+		void visit_property_declaration(const PropertyDeclarationSyntax* node) override;
 		void visit_struct_declaration(const StructDeclarationSyntax* node) override;
 		void visit_lambda_expression(const LambdaExpressionSyntax* node) override;
 

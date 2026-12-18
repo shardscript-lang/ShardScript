@@ -534,9 +534,19 @@ void ExpressionBinder::visit_property_declaration(const PropertyDeclarationSynta
 
 	if (initializer != nullptr && returnType != nullptr)
 	{
+		SemanticModel& model = get_model();
 		StructSymbol* initializerType = get_expression_type(initializer);
-		if (initializerType != nullptr && get_model().is_assignable_to(returnType, initializerType))
-			record_conversion(initializer, returnType, initializerType);
+		if (initializerType != nullptr)
+		{
+			if (model.is_assignable_to(returnType, initializerType))
+			{
+				record_conversion(initializer, returnType, initializerType);
+			}
+			else if (!model.is_error_type(returnType) && !model.is_error_type(initializerType))
+			{
+				get_diagnostics().report_error(initializer->get_location(), gmt::wconcat(L"Cannot initialize property '", symbol->get_name(), L"' of type '", model.get_type_display_name(returnType), L"' with a value of type '", model.get_type_display_name(initializerType), L"'"));
+			}
+		}
 	}
 
 	push_scope(symbol);
@@ -548,6 +558,9 @@ void ExpressionBinder::visit_property_declaration(const PropertyDeclarationSynta
 		visit_accessor_declaration(node->get_setter());
 
 	pop_scope();
+
+	if (initializer != nullptr && symbol->get_backing_field() == nullptr && symbol->get_parent() != nullptr && symbol->get_parent()->get_kind() != SyntaxKind::InterfaceDeclaration)
+		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Property '", symbol->get_name(), L"' cannot have an initializer because it has no backing field"));
 }
 
 void ExpressionBinder::visit_indexator_declaration(const IndexatorDeclarationSyntax* node)

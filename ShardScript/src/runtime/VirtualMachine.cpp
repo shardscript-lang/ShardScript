@@ -668,6 +668,18 @@ void VirtualMachine::finalize_instance(ObjectInstance instance)
 
 ObjectInstance VirtualMachine::invoke(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes, const FrameLayout* layout, std::uint32_t interfaceSlot)
 {
+	if (!m_staticInitialized) [[unlikely]]
+	{
+		m_staticInitialized = true;
+		MethodSymbol* staticInit = m_program.get_static_initializer();
+		if (staticInit != nullptr)
+		{
+			invoke(staticInit, {});
+			if (m_hasUnhandledException)
+				return ObjectInstance::null();
+		}
+	}
+
 	if (method->get_is_virtual())
 		return invoke_virtual(method, arguments, interfaceSlot, destination, destinationBytes);
 

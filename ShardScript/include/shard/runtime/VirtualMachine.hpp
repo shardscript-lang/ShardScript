@@ -73,6 +73,7 @@ namespace shard
 		ObjectInstance* m_exceptionCapture = nullptr;
 		ObjectInstance m_unhandledException;
 		bool m_hasUnhandledException = false;
+		bool m_staticInitialized = false;
 
 		/// <summary>
 		/// The line the prompt is running, and its locals carried from one line to the next.

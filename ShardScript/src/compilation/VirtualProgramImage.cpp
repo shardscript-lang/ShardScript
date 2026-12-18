@@ -76,3 +76,13 @@ MethodSymbol* VirtualProgramImage::get_entry_point() const
 {
 	return m_entryPoint;
 }
+
+void VirtualProgramImage::set_static_initializer(MethodSymbol* method)
+{
+	m_staticInitializer = method;
+}
+
+MethodSymbol* VirtualProgramImage::get_static_initializer() const
+{
+	return m_staticInitializer;
+}

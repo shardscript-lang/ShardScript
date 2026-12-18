@@ -37,6 +37,7 @@ namespace shard
 		DataSection m_dataSection;
 		BytecodeSection m_textSection;
 		MethodSymbol* m_entryPoint = nullptr;
+		MethodSymbol* m_staticInitializer = nullptr;
 		gmt::vector<StringLiteral> m_stringLiterals;
 		gmt::unordered_map<gmt::StringReference, std::uint32_t> m_stringLiteralIndex;
 
@@ -61,5 +62,8 @@ namespace shard
 
 		void set_entry_point(MethodSymbol* method);
 		MethodSymbol* get_entry_point() const;
+
+		void set_static_initializer(MethodSymbol* method);
+		MethodSymbol* get_static_initializer() const;
 	};
 }

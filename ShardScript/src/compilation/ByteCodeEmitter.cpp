@@ -636,7 +636,9 @@ void ByteCodeEmitter::unsupported(const SyntaxNode* blame, const wchar_t* featur
 
 void ByteCodeEmitter::emit(SyntaxTree& tree)
 {
+	m_staticInitializers.clear();
 	visit_syntax_tree(tree);
+	emit_static_initializers();
 	emit_pending_instantiations();
 	pick_entry_points();
 }
@@ -860,6 +862,51 @@ void ByteCodeEmitter::visit_accessor_declaration(const AccessorDeclarationSyntax
 	end_method();
 }
 
+void ByteCodeEmitter::visit_field_declaration(const FieldDeclarationSyntax* node)
+{
+	if (node == nullptr || node->get_expression() == nullptr)
+		return;
+
+	FieldSymbol* symbol = lookup_symbol<FieldSymbol>(node);
+	if (symbol == nullptr || symbol->get_linking() != LINK_STATIC)
+		return;
+
+	const SyntaxSymbol* parent = symbol->get_parent();
+	if (parent != nullptr && parent->is_type())
+	{
+		StructSymbol* ownerType = gmt::as<StructSymbol>(parent);
+		if (!ownerType->type_parameters.empty())
+			return;
+	}
+
+	m_staticInitializers.emplace_back(symbol, node->get_expression());
+}
+
+void ByteCodeEmitter::visit_property_declaration(const PropertyDeclarationSyntax* node)
+{
+	if (node == nullptr)
+		return;
+
+	PropertySymbol* symbol = lookup_symbol<PropertySymbol>(node);
+	if (symbol != nullptr && symbol->get_linking() == LINK_STATIC && node->get_expression() != nullptr)
+	{
+		FieldSymbol* backing = symbol->get_backing_field();
+		const SyntaxSymbol* parent = symbol->get_parent();
+		bool isGenericOwner = false;
+		if (parent != nullptr && parent->is_type())
+			isGenericOwner = !gmt::as<StructSymbol>(parent)->type_parameters.empty();
+
+		if (backing != nullptr && !isGenericOwner)
+			m_staticInitializers.emplace_back(backing, node->get_expression());
+	}
+
+	if (!(node->get_getter() == nullptr))
+		node->get_getter()->accept(*this);
+
+	if (!(node->get_setter() == nullptr))
+		node->get_setter()->accept(*this);
+}
+
 void ByteCodeEmitter::emit_accessor_body(AccessorSymbol* symbol)
 {
 	// semicolon-only accessors are synthesized over the backing field
@@ -935,4 +982,56 @@ void ByteCodeEmitter::emit_field_initializers(StructSymbol* ownerType)
 			classify_field_store(field, fieldNode->get_expression(), true));
 		eval_pop(2);
 	}
+
+	for (PropertySymbol* property : ownerType->properties)
+	{
+		if (property == nullptr || property->get_linking() == LINK_STATIC)
+			continue;
+
+		FieldSymbol* backing = property->get_backing_field();
+		if (backing == nullptr)
+			continue;
+
+		const SyntaxNode* declaration = get_symbol_table().lookup_node(property);
+		if (declaration == nullptr || declaration->get_kind() != SyntaxKind::PropertyDeclaration)
+			continue;
+
+		const PropertyDeclarationSyntax* propertyNode = gmt::as<PropertyDeclarationSyntax>(declaration);
+		if (propertyNode->get_expression() == nullptr)
+			continue;
+
+		m_encoder.emit_load_arg(0);
+		eval_push(sizeof(void*));
+
+		emit_converted(propertyNode->get_expression());
+
+		m_encoder.emit_store_field(field_slot_index(backing),
+			classify_field_store(backing, propertyNode->get_expression(), true));
+		eval_pop(2);
+	}
+}
+
+void ByteCodeEmitter::emit_static_initializers()
+{
+	if (m_staticInitializers.empty())
+		return;
+
+	MethodSymbol* initMethod = get_symbol_table().emplace<MethodSymbol>(L"<static_init>", nullptr);
+	initMethod->set_linking(LINK_STATIC);
+	initMethod->set_accesibility(ACS_PRIVATE);
+	initMethod->set_return_type(get_symbol_table().get_void_primitive());
+
+	m_pragmatic.get_or_create_frame_layout(get_model(), initMethod);
+	begin_method(initMethod);
+
+	for (const auto& [field, expression] : m_staticInitializers)
+	{
+		emit_converted(expression);
+		m_encoder.emit_store_static_field(field);
+		eval_pop();
+	}
+
+	end_method();
+	m_image.set_static_initializer(initMethod);
+	m_staticInitializers.clear();
 }
