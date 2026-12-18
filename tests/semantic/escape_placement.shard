@@ -2,8 +2,8 @@ using stdio;
 
 struct PlacementPair
 {
-    First: int;
-    Second: int;
+    public First: int;
+    public Second: int;
 }
 
 func PlacementMake() -> PlacementPair

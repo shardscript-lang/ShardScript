@@ -180,6 +180,9 @@ bool SemanticVisitor::is_symbol_accessible(SyntaxSymbol* symbol, const SyntaxNod
 	}
 
 	const SyntaxSymbol* parent = symbol->get_parent();
+	if (symbol->get_kind() == SyntaxKind::AccessorDeclaration && parent != nullptr)
+		parent = parent->get_parent();
+
 	if (parent == nullptr)
 	{
 		// unit-level symbols are only reachable from within the same unit

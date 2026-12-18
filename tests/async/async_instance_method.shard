@@ -2,7 +2,7 @@ using stdio;
 
 struct Counter
 {
-    number: int;
+    public number: int;
 
     public async func Get() -> int
     {

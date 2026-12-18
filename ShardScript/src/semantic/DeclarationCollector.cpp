@@ -371,11 +371,17 @@ void DeclarationCollector::visit_interface_declaration(const InterfaceDeclaratio
 
 			AccessorSymbol* getter = property->get_getter();
 			if (getter != nullptr)
+			{
 				getter->set_is_virtual(true);
+				getter->set_accesibility(ACS_PUBLIC);
+			}
 
 			AccessorSymbol* setter = property->get_setter();
 			if (setter != nullptr)
+			{
 				setter->set_is_virtual(true);
+				setter->set_accesibility(ACS_PUBLIC);
+			}
 		}
 	}
 

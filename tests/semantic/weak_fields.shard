@@ -4,14 +4,14 @@ using stdio;
 // a cycle through one is collectable, while a strong cycle is not.
 struct Parent
 {
-    Value: int;
+    public Value: int;
     public weak Target: Child?;
 }
 
 struct Child
 {
-    Value: int;
-    Owner: Parent?;
+    public Value: int;
+    public Owner: Parent?;
 }
 
 struct Registry
@@ -22,7 +22,7 @@ struct Registry
 // a strong link, for comparison: whatever is reachable from the root stays alive
 struct StrongParent
 {
-    Value: int;
+    public Value: int;
     public Target: Child?;
 }
 

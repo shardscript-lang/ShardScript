@@ -292,6 +292,7 @@ AccessorSymbol* SymbolFactory::create_accessor(const AccessorDeclarationSyntax* 
 	accessorName.append(keyword);
 
 	AccessorSymbol* symbol = m_table->emplace<AccessorSymbol>(accessorName, property);
+	symbol->set_accesibility(property->get_accesibility());
 	apply_modifiers(node->get_modifiers(), *symbol);
 	symbol->set_linking(property->get_linking());
 

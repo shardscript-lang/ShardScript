@@ -242,6 +242,12 @@ StructSymbol* ExpressionBinder::resolve_symbol_type(SyntaxSymbol* symbol, Syntax
 		case SyntaxKind::FieldDeclaration:
 		{
 			FieldSymbol* field = static_cast<FieldSymbol*>(symbol);
+			if (!is_symbol_accessible(field, table.lookup_node(field), node))
+			{
+				diagnostics.report_error(location, gmt::wconcat(L"Field '", memberName, L"' is inaccessible due to its protection level"));
+				return table.get_error_type();
+			}
+
 			StructSymbol* fieldType = field->get_return_type();
 
 			if (fieldType == nullptr)
@@ -280,6 +286,12 @@ StructSymbol* ExpressionBinder::resolve_symbol_type(SyntaxSymbol* symbol, Syntax
 		case SyntaxKind::FunctionDeclaration:
 		{
 			MethodSymbol* method = static_cast<MethodSymbol*>(symbol);
+			if (!is_symbol_accessible(method, table.lookup_node(method), node))
+			{
+				diagnostics.report_error(location, gmt::wconcat(L"Method '", memberName, L"' is inaccessible due to its protection level"));
+				return table.get_error_type();
+			}
+
 			ensure_method_return_type(method);
 			DelegateTypeSymbol* delegateType = m_factory.create_delegate(method, method);
 
@@ -616,6 +628,12 @@ StructSymbol* ExpressionBinder::analyze_property_access_expression(SyntaxToken i
 		return get_symbol_table().get_error_type();
 	}
 
+	if (!is_symbol_accessible(property, get_symbol_table().lookup_node(property), callSite))
+	{
+		diagnostics.report_error(location, gmt::wconcat(L"Property '", memberName, L"' is inaccessible due to its protection level"));
+		return get_symbol_table().get_error_type();
+	}
+
 	bool requiresSetter = assignmentContext;
 	AccessorSymbol* accessor = requiresSetter ? property->get_setter() : property->get_getter();
 
@@ -629,6 +647,30 @@ StructSymbol* ExpressionBinder::analyze_property_access_expression(SyntaxToken i
 	{
 		diagnostics.report_error(location, gmt::wconcat(L"Property '", memberName, L"' accessor is inaccessible due to its protection level"));
 		return get_symbol_table().get_error_type();
+	}
+
+	if (requiresSetter && callSite != nullptr)
+	{
+		const SyntaxNode* parent = callSite->get_parent();
+		if (parent != nullptr && parent->get_kind() == SyntaxKind::BinaryExpression)
+		{
+			const BinaryExpressionSyntax* binary = gmt::as<BinaryExpressionSyntax>(parent);
+			if (binary->get_operator_token().get_type() != TokenType::AssignOperator && binary->get_left() == callSite)
+			{
+				AccessorSymbol* getter = property->get_getter();
+				if (getter == nullptr)
+				{
+					diagnostics.report_error(location, gmt::wconcat(L"Property '", memberName, L"' does not have a get accessor"));
+					return get_symbol_table().get_error_type();
+				}
+
+				if (!is_symbol_accessible(getter, get_symbol_table().lookup_node(getter), callSite))
+				{
+					diagnostics.report_error(location, gmt::wconcat(L"Property '", memberName, L"' accessor is inaccessible due to its protection level"));
+					return get_symbol_table().get_error_type();
+				}
+			}
+		}
 	}
 
 	if (previous == nullptr)

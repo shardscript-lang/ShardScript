@@ -6,7 +6,7 @@ using stdio;
 
 struct Node
 {
-    Value: int;
+    public Value: int;
 }
 
 struct Holder

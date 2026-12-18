@@ -2,12 +2,12 @@ using stdio;
 
 struct Outer
 {
-    Part: Inner;
+    public Part: Inner;
 }
 
 struct Inner
 {
-    Value: int;
+    public Value: int;
 }
 
 func Bump(part: Inner) -> void

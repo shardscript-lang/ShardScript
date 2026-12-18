@@ -2,7 +2,7 @@ using stdio;
 
 struct Holder
 {
-    task: Task<int>;
+    public task: Task<int>;
 }
 
 async func Produce() -> int
