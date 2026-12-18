@@ -343,6 +343,9 @@ void TypeBinder::bind_where_clauses(const WhereClausesListSyntax* clauses, const
 		for (TypeSyntax* const& constraintType : clause->get_constraint_types())
 		{
 			StructSymbol* constraint = resolve_type(constraintType);
+			if (get_model().is_error_type(constraint))
+				continue;
+
 			if (constraint == nullptr)
 			{
 				get_diagnostics().report_error(clause->get_location(), L"Could not resolve constraint type for type parameter '" + gmt::wstring(parameterName) + L"'");
@@ -362,7 +365,7 @@ void TypeBinder::bind_base_types(StructSymbol* symbol, const BaseTypesListSyntax
 	for (TypeSyntax* const& baseType : baseTypes->get_types())
 	{
 		StructSymbol* baseSymbol = resolve_type(baseType);
-		if (baseSymbol == nullptr)
+		if (baseSymbol == nullptr || get_model().is_error_type(baseSymbol))
 			continue;
 
 		if (baseSymbol->get_kind() == SyntaxKind::InterfaceDeclaration)
@@ -960,12 +963,14 @@ void TypeBinder::visit_predefined_type(const PredefinedTypeSyntax* node)
 		case TokenType::VarKeyword:
 		{
 			get_diagnostics().report_error(node->get_location(), L"'var' can only be used for local variables with an initializer");
+			table.bind_symbol<StructSymbol>(node, table.get_error_type());
 			return;
 		}
 
 		default:
 		{
 			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Unknown primitive type '", node->get_type_token().get_lexeme(), L"'"));
+			table.bind_symbol<StructSymbol>(node, table.get_error_type());
 			return;
 		}
 	}
@@ -973,6 +978,7 @@ void TypeBinder::visit_predefined_type(const PredefinedTypeSyntax* node)
 	if (symbol == nullptr)
 	{
 		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Built-in type '", node->get_type_token().get_lexeme(), L"' could not be resolved"));
+		table.bind_symbol<StructSymbol>(node, table.get_error_type());
 		return;
 	}
 
@@ -992,6 +998,7 @@ void TypeBinder::visit_identifier_name_type(const IdentifierNameTypeSyntax* node
 		if ((ownerType == nullptr) || ownerType->get_kind() != SyntaxKind::StructDeclaration)
 		{
 			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"'", gmt::wstring(name), L"' can only be used inside a struct declaration"));
+			get_symbol_table().bind_symbol<StructSymbol>(node, get_symbol_table().get_error_type());
 			return;
 		}
 
@@ -1031,10 +1038,12 @@ void TypeBinder::visit_identifier_name_type(const IdentifierNameTypeSyntax* node
 		if (is_ambiguous_name(name))
 		{
 			get_diagnostics().report_error(node->get_location(), L"Ambiguous reference: '" + gmt::wstring(name) + L"' is defined in multiple imported namespaces");
+			get_symbol_table().bind_symbol<StructSymbol>(node, get_symbol_table().get_error_type());
 			return;
 		}
 
 		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Type '", name, L"' could not be found in the current scope"));
+		get_symbol_table().bind_symbol<StructSymbol>(node, get_symbol_table().get_error_type());
 		return;
 	}
 
@@ -1052,6 +1061,7 @@ void TypeBinder::visit_identifier_name_type(const IdentifierNameTypeSyntax* node
 	if (!symbol->is_type())
 	{
 		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"'", name, L"' is not a type"));
+		get_symbol_table().bind_symbol<StructSymbol>(node, get_symbol_table().get_error_type());
 		return;
 	}
 
@@ -1095,6 +1105,7 @@ void TypeBinder::visit_qualified_name_type(const QualifiedNameTypeSyntax* node)
 	if (namespaceSymbol == nullptr)
 	{
 		get_diagnostics().report_error(node->get_location(), L"Left side of qualified type name must be a namespace");
+		get_symbol_table().bind_symbol<StructSymbol>(node, get_symbol_table().get_error_type());
 		return;
 	}
 
@@ -1121,6 +1132,7 @@ void TypeBinder::visit_qualified_name_type(const QualifiedNameTypeSyntax* node)
 			if (ownerType == get_owner_type())
 			{
 				get_diagnostics().report_error(node->get_location(), L"Type members cannot invoke their own access operator ('.')");
+				get_symbol_table().bind_symbol<StructSymbol>(node, get_symbol_table().get_error_type());
 				return;
 			}
 
@@ -1131,6 +1143,7 @@ void TypeBinder::visit_qualified_name_type(const QualifiedNameTypeSyntax* node)
 	}
 
 	get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Type '", node->get_identifier().get_lexeme(), L"' not found in namespace '", namespaceSymbol->get_name(), L"'"));
+	get_symbol_table().bind_symbol<StructSymbol>(node, get_symbol_table().get_error_type());
 }
 
 void TypeBinder::visit_array_type(const ArrayTypeSyntax* node)
@@ -1141,6 +1154,12 @@ void TypeBinder::visit_array_type(const ArrayTypeSyntax* node)
 	StructSymbol* underlaying = resolve_type(node->get_underlaying_type());
 	if (underlaying == nullptr)
 		return;
+
+	if (get_model().is_error_type(underlaying))
+	{
+		get_symbol_table().bind_symbol<StructSymbol>(node, underlaying);
+		return;
+	}
 
 	// the registry makes every reoccurring 'int[]' share one symbol
 	m_factory.create_array_type(node, underlaying);
@@ -1155,11 +1174,21 @@ void TypeBinder::visit_nullable_type(const NullableTypeSyntax* node)
 	if (underlaying == nullptr)
 		return;
 
+	if (get_model().is_error_type(underlaying))
+	{
+		get_symbol_table().bind_symbol<StructSymbol>(node, underlaying);
+		return;
+	}
+
 	if (underlaying->get_kind() == SyntaxKind::NullableType)
 		get_diagnostics().report_error(node->get_question_token().get_location(), L"Nullability cannot be nested");
 
 	if (underlaying == get_symbol_table().get_void_primitive())
+	{
 		get_diagnostics().report_error(node->get_question_token().get_location(), L"Nullable of 'void' is not a valid type");
+		get_symbol_table().bind_symbol<StructSymbol>(node, get_symbol_table().get_error_type());
+		return;
+	}
 
 	m_factory.create_nullable_type(node, underlaying);
 }
@@ -1178,13 +1207,27 @@ void TypeBinder::visit_generic_type(const GenericTypeSyntax* node)
 	if (node == nullptr)
 		return;
 
+	StructSymbol* errorType = get_symbol_table().get_error_type();
 	StructSymbol* underlaying = resolve_type(node->get_underlaying_type());
 	if (underlaying == nullptr)
 		return;
 
+	if (get_model().is_error_type(underlaying))
+	{
+		if (node->get_type_arguments() != nullptr)
+		{
+			for (TypeSyntax* const& argNode : node->get_type_arguments()->get_types())
+				resolve_type(argNode);
+		}
+
+		get_symbol_table().bind_symbol<StructSymbol>(node, errorType);
+		return;
+	}
+
 	if ((node->get_type_arguments() == nullptr) || node->get_type_arguments()->get_types().empty())
 	{
 		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Generic type '", underlaying->get_name(), L"' requires type arguments"));
+		get_symbol_table().bind_symbol<StructSymbol>(node, errorType);
 		return;
 	}
 
@@ -1209,22 +1252,39 @@ void TypeBinder::visit_generic_type(const GenericTypeSyntax* node)
 	if (argumentCount != parameterCount)
 	{
 		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Type '", underlaying->get_name(), L"' requires ", std::to_wstring(parameterCount), parameterCount == 1 ? L" type argument, but got " : L" type arguments, but got ", std::to_wstring(argumentCount)));
+		get_symbol_table().bind_symbol<StructSymbol>(node, errorType);
 		return;
 	}
 
 	gmt::inline_vector<StructSymbol*, 4> arguments;
 	arguments.get_vector().resize(argumentCount, nullptr);
+	bool hasErrorArgument = false;
 	for (std::size_t i = 0; i < argumentCount; ++i)
-		arguments.get_vector()[i] = resolve_type(argumentNodes[i]);
+	{
+		StructSymbol* resolvedArg = resolve_type(argumentNodes[i]);
+		arguments.get_vector()[i] = resolvedArg;
+		if (resolvedArg == nullptr || get_model().is_error_type(resolvedArg))
+			hasErrorArgument = true;
+	}
 
-	// Resolve fully before creation so the registry never sees partially substituted symbols.
-	// Refs are shared, so mutating one would corrupt every occurrence of the same shape.
-	GenericTypeSymbol* symbol = get_symbol_table().find_or_create_generic_type(underlaying, arguments.get_vector());
-	get_symbol_table().bind_symbol<StructSymbol>(node, symbol);
+	if (hasErrorArgument)
+	{
+		get_symbol_table().bind_symbol<StructSymbol>(node, errorType);
+	}
+	else
+	{
+		// Resolve fully before creation so the registry never sees partially substituted symbols.
+		// Refs are shared, so mutating one would corrupt every occurrence of the same shape.
+		GenericTypeSymbol* symbol = get_symbol_table().find_or_create_generic_type(underlaying, arguments.get_vector());
+		get_symbol_table().bind_symbol<StructSymbol>(node, symbol);
+	}
 
 	for (std::size_t i = 0; i < argumentCount; ++i)
 	{
 		StructSymbol* argument = arguments.get_vector()[i];
+		if (get_model().is_error_type(argument))
+			continue;
+
 		if (argument == nullptr)
 		{
 			get_diagnostics().report_error(node->get_location(), gmt::wstring(L"Type argument " + std::to_wstring(i + 1) + L" could not be resolved"));

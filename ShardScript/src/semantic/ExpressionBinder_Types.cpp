@@ -249,14 +249,14 @@ void ExpressionBinder::visit_cast_expression(const CastExpressionSyntax* node)
 	visit_expression(node->get_expression());
 
 	StructSymbol* targetType = resolve_type_expression(node->get_target_type());
-	if (targetType == nullptr)
+	if (targetType == nullptr || get_model().is_error_type(targetType))
 	{
-		set_expression_type(node, nullptr);
+		set_expression_type(node, targetType);
 		return;
 	}
 
 	StructSymbol* sourceType = get_expression_type(node->get_expression());
-	if ((sourceType == nullptr) || SemanticModel::are_types_equal(sourceType, targetType))
+	if ((sourceType == nullptr) || get_model().is_error_type(sourceType) || SemanticModel::are_types_equal(sourceType, targetType))
 	{
 		set_expression_type(node, targetType);
 		return;

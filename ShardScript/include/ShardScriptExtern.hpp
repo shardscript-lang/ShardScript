@@ -2145,6 +2145,7 @@ extern "C"
 	SHARD_API shard_SyntaxTree_t shard_SemanticModel_get_tree(shard_SemanticModel_t self);
 	SHARD_API shard_status_t shard_SemanticModel_get_type_display_name(shard_SemanticModel_t self, shard_StructSymbol_t type, wchar_t* buffer, size_t buffer_len, size_t* out_len);
 	SHARD_API int shard_SemanticModel_is_assignable_to(shard_SemanticModel_t self, shard_StructSymbol_t target, shard_StructSymbol_t source);
+	SHARD_API int shard_SemanticModel_is_error_type(shard_SemanticModel_t self, shard_StructSymbol_t type);
 	SHARD_API int shard_SemanticModel_is_null_type(shard_SemanticModel_t self, shard_StructSymbol_t type);
 	SHARD_API int shard_SemanticModel_is_primitive_type(shard_SemanticModel_t self, shard_StructSymbol_t type);
 	SHARD_API int shard_SemanticModel_is_reference_shaped(shard_SemanticModel_t self, shard_StructSymbol_t type);
@@ -2402,6 +2403,7 @@ extern "C"
 	SHARD_API shard_StructSymbol_t shard_SymbolTable_get_boolean_primitive(shard_SymbolTable_t self);
 	SHARD_API shard_StructSymbol_t shard_SymbolTable_get_byte_primitive(shard_SymbolTable_t self);
 	SHARD_API shard_StructSymbol_t shard_SymbolTable_get_char_primitive(shard_SymbolTable_t self);
+	SHARD_API shard_StructSymbol_t shard_SymbolTable_get_error_type(shard_SymbolTable_t self);
 	SHARD_API shard_StructSymbol_t shard_SymbolTable_get_float_primitive(shard_SymbolTable_t self);
 	SHARD_API shard_StructSymbol_t shard_SymbolTable_get_integer_primitive(shard_SymbolTable_t self);
 	SHARD_API shard_StructSymbol_t shard_SymbolTable_get_nint_primitive(shard_SymbolTable_t self);

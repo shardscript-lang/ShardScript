@@ -463,6 +463,9 @@ void ExpressionBinder::visit_field_declaration(const FieldDeclarationSyntax* nod
 		return;
 
 	StructSymbol* returnType = symbol->get_return_type();
+	if (get_model().is_error_type(returnType))
+		return;
+
 	if (returnType == nullptr)
 	{
 		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Type of field '", symbol->get_name(), L"' could not be resolved"));
@@ -475,6 +478,9 @@ void ExpressionBinder::visit_field_declaration(const FieldDeclarationSyntax* nod
 	pop_scope();
 
 	StructSymbol* initializerType = get_expression_type(initializer);
+	if (get_model().is_error_type(initializerType))
+		return;
+
 	if (initializerType == nullptr)
 	{
 		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Initializer type for field '", symbol->get_name(), L"' could not be determined"));
@@ -630,6 +636,17 @@ void ExpressionBinder::visit_variable_statement(const VariableStatementSyntax* n
 
 	StructSymbol* expressionType = get_expression_type(expression);
 	if (expressionType == nullptr)
+		return;
+
+	if (model.is_error_type(expressionType))
+	{
+		if (symbolType == nullptr)
+			symbol->set_type(expressionType);
+
+		return;
+	}
+
+	if (model.is_error_type(symbolType))
 		return;
 
 	if (model.is_null_type(expressionType))
@@ -884,6 +901,12 @@ void ExpressionBinder::visit_return_statement(const ReturnStatementSyntax* node)
 
 			visit_expression(expression);
 			StructSymbol* expressionType = get_expression_type(expression);
+			if (model.is_error_type(expressionType))
+			{
+				apply_inferred_return_type(returnOwner, expressionType);
+				return;
+			}
+
 			if (expressionType == nullptr)
 			{
 				get_diagnostics().report_error(location, L"Return expression type could not be determined");
@@ -936,6 +959,9 @@ void ExpressionBinder::visit_return_statement(const ReturnStatementSyntax* node)
 	pop_scope();
 
 	StructSymbol* expressionType = get_expression_type(expression);
+	if (model.is_error_type(returnType) || model.is_error_type(expressionType))
+		return;
+
 	if (expressionType == nullptr)
 	{
 		get_diagnostics().report_error(location, L"Return expression type could not be determined");
@@ -965,7 +991,7 @@ void ExpressionBinder::visit_if_statement(const IfStatementSyntax* node)
 
 		if (conditionType == nullptr)
 			get_diagnostics().report_error(node->get_location(), L"Condition of 'if' could not be determined");
-		else if (conditionType != get_symbol_table().get_boolean_primitive())
+		else if (!get_model().is_error_type(conditionType) && conditionType != get_symbol_table().get_boolean_primitive())
 			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Condition of 'if' must be of type 'bool', but got '", get_model().get_type_display_name(conditionType), L"'"));
 	}
 
@@ -987,7 +1013,7 @@ void ExpressionBinder::visit_unless_statement(const UnlessStatementSyntax* node)
 
 		if (conditionType == nullptr)
 			get_diagnostics().report_error(node->get_location(), L"Condition of 'unless' could not be determined");
-		else if (conditionType != get_symbol_table().get_boolean_primitive())
+		else if (!get_model().is_error_type(conditionType) && conditionType != get_symbol_table().get_boolean_primitive())
 			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Condition of 'unless' must be of type 'bool', but got '", get_model().get_type_display_name(conditionType), L"'"));
 	}
 
@@ -1018,7 +1044,7 @@ void ExpressionBinder::visit_while_statement(const WhileStatementSyntax* node)
 
 		if (conditionType == nullptr)
 			get_diagnostics().report_error(node->get_location(), L"Condition of 'while' loop could not be determined");
-		else if (conditionType != get_symbol_table().get_boolean_primitive())
+		else if (!get_model().is_error_type(conditionType) && conditionType != get_symbol_table().get_boolean_primitive())
 			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Condition of 'while' loop must be of type 'bool', but got '", get_model().get_type_display_name(conditionType), L"'"));
 	}
 
@@ -1037,7 +1063,7 @@ void ExpressionBinder::visit_until_statement(const UntilStatementSyntax* node)
 
 		if (conditionType == nullptr)
 			get_diagnostics().report_error(node->get_location(), L"Condition of 'until' loop could not be determined");
-		else if (conditionType != get_symbol_table().get_boolean_primitive())
+		else if (!get_model().is_error_type(conditionType) && conditionType != get_symbol_table().get_boolean_primitive())
 			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Condition of 'until' loop must be of type 'bool', but got '", get_model().get_type_display_name(conditionType), L"'"));
 	}
 
@@ -1059,7 +1085,12 @@ void ExpressionBinder::visit_for_in_statement(const ForInStatementSyntax* node)
 		StructSymbol* rangeType = get_expression_type(rangeExpression);
 		StructSymbol* elementType = nullptr;
 
-		if (rangeType != nullptr)
+		if (get_model().is_error_type(rangeType))
+		{
+			if (variable != nullptr && (variable->get_type() == nullptr))
+				variable->set_type(rangeType);
+		}
+		else if (rangeType != nullptr)
 		{
 			SymbolTable& table = get_symbol_table();
 
@@ -1102,7 +1133,7 @@ void ExpressionBinder::visit_for_in_statement(const ForInStatementSyntax* node)
 			if (variable != nullptr && (variable->get_type() == nullptr))
 				variable->set_type(elementType);
 		}
-		else
+		else if (!get_model().is_error_type(rangeType))
 		{
 			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Cannot iterate over value of type '", get_model().get_type_display_name(rangeType), L"'; expected an array, range, 'IEnumerable', or indexable collection"));
 		}
@@ -1239,14 +1270,17 @@ void ExpressionBinder::visit_arrow_clause(const ArrowClauseSyntax* node)
 	if (returnType == get_symbol_table().get_void_primitive())
 		return;
 
+	SemanticModel& model = get_model();
 	StructSymbol* expressionType = get_expression_type(expression);
+	if (model.is_error_type(returnType) || model.is_error_type(expressionType))
+		return;
+
 	if (expressionType == nullptr)
 	{
 		get_diagnostics().report_error(node->get_location(), L"Expression body return type could not be determined");
 		return;
 	}
 
-	SemanticModel& model = get_model();
 	if (!model.is_assignable_to(returnType, expressionType))
 		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Cannot return value of type '", model.get_type_display_name(expressionType), L"' from a function returning '", model.get_type_display_name(returnType), L"'"));
 	else
@@ -1263,30 +1297,41 @@ void ExpressionBinder::visit_if_expression(const IfExpressionSyntax* node)
 	if (node == nullptr)
 		return;
 
+	SemanticModel& model = get_model();
 	StructSymbol* thenType = get_expression_type(node->get_then_expression());
 	StructSymbol* elseType = get_expression_type(node->get_else_expression());
 
+	bool thenError = model.is_error_type(thenType);
+	bool elseError = model.is_error_type(elseType);
+
 	StructSymbol* type = thenType;
-	if (type == nullptr)
+	if (type == nullptr || (thenError && !elseError && elseType != nullptr))
 	{
 		type = elseType;
 	}
+	else if (elseError)
+	{
+		type = thenType;
+	}
 	else if (elseType != nullptr && !SemanticModel::are_types_equal(thenType, elseType))
 	{
-		if (get_model().is_assignable_to(thenType, elseType))
+		if (model.is_assignable_to(thenType, elseType))
 			type = elseType;
-		else if (!get_model().is_assignable_to(elseType, thenType))
-			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Branches of conditional expression have incompatible types '", get_model().get_type_display_name(thenType), L"' and '", get_model().get_type_display_name(elseType), L"'"));
+		else if (!model.is_assignable_to(elseType, thenType))
+		{
+			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Branches of conditional expression have incompatible types '", model.get_type_display_name(thenType), L"' and '", model.get_type_display_name(elseType), L"'"));
+			type = get_symbol_table().get_error_type();
+		}
 	}
 
 	set_expression_type(node, type);
 
-	if (type == nullptr)
+	if (type == nullptr || model.is_error_type(type))
 		return;
 
-	if (thenType != nullptr && get_model().is_assignable_to(type, thenType))
+	if (thenType != nullptr && !thenError && model.is_assignable_to(type, thenType))
 		record_conversion(node->get_then_expression(), type, thenType);
 
-	if (elseType != nullptr && get_model().is_assignable_to(type, elseType))
+	if (elseType != nullptr && !elseError && model.is_assignable_to(type, elseType))
 		record_conversion(node->get_else_expression(), type, elseType);
 }

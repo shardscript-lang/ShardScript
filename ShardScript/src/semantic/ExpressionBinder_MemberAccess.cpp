@@ -126,8 +126,8 @@ StructSymbol* ExpressionBinder::analyze_member_access_expression(const MemberAcc
 	if (previous == nullptr)
 		return analyze_identifier_expression(identifier, node);
 
-	if (currentType == nullptr)
-		return nullptr;
+	if (currentType == nullptr || get_model().is_error_type(currentType))
+		return table.get_error_type();
 
 	StructSymbol* receiverType = currentType;
 	currentType = unwrap_nullable(currentType);
@@ -141,7 +141,7 @@ StructSymbol* ExpressionBinder::analyze_member_access_expression(const MemberAcc
 	if (!currentType->is_type())
 	{
 		diagnostics.report_error(location, gmt::wconcat(L"Cannot access member on non-type '", get_model().get_type_display_name(currentType), L"'"));
-		return nullptr;
+		return table.get_error_type();
 	}
 
 	if (currentType->get_kind() == SyntaxKind::TypeParameter)
@@ -185,7 +185,7 @@ StructSymbol* ExpressionBinder::analyze_member_access_expression(const MemberAcc
 				if (currentType == get_owner_type())
 				{
 					diagnostics.report_error(location, L"Type members cannot invoke their own access operator ('.')");
-					return nullptr;
+					return table.get_error_type();
 				}
 
 				if (node != nullptr)
@@ -195,7 +195,7 @@ StructSymbol* ExpressionBinder::analyze_member_access_expression(const MemberAcc
 			}
 
 			diagnostics.report_error(location, gmt::wconcat(L"Member '", memberName, L"' not found in type '", get_model().get_type_display_name(currentType), L"'"));
-			return nullptr;
+			return table.get_error_type();
 		}
 	}
 
@@ -247,7 +247,7 @@ StructSymbol* ExpressionBinder::resolve_symbol_type(SyntaxSymbol* symbol, Syntax
 			if (fieldType == nullptr)
 			{
 				diagnostics.report_error(location, gmt::wconcat(L"Field '", memberName, L"' type not resolved"));
-				return nullptr;
+				return table.get_error_type();
 			}
 
 			if (currentType != nullptr && currentType->get_kind() == SyntaxKind::GenericType)
@@ -261,7 +261,7 @@ StructSymbol* ExpressionBinder::resolve_symbol_type(SyntaxSymbol* symbol, Syntax
 				if (field->get_linking() == LINK_INSTANCE && !has_implicit_this())
 				{
 					diagnostics.report_error(location, gmt::wconcat(L"Cannot access instance field '", field->get_full_name(), L"' from a static context"));
-					return nullptr;
+					return table.get_error_type();
 				}
 			}
 			else
@@ -301,7 +301,7 @@ StructSymbol* ExpressionBinder::resolve_symbol_type(SyntaxSymbol* symbol, Syntax
 		default:
 		{
 			diagnostics.report_error(location, gmt::wconcat(L"Symbol '", memberName, L"' is not a variable, parameter or field"));
-			return nullptr;
+			return table.get_error_type();
 		}
 	}
 }
@@ -375,7 +375,7 @@ StructSymbol* ExpressionBinder::analyze_identifier_expression(SyntaxToken identi
 		if (is_ambiguous_name(memberName))
 		{
 			diagnostics.report_error(location, gmt::wconcat(L"Ambiguous reference: '", memberName, L"' is defined in multiple imported namespaces"));
-			return nullptr;
+			return table.get_error_type();
 		}
 
 		StructSymbol* expectedType = unwrap_nullable(resolve_left_denotation());
@@ -400,12 +400,15 @@ StructSymbol* ExpressionBinder::analyze_identifier_expression(SyntaxToken identi
 		if (symbol == nullptr)
 		{
 			diagnostics.report_error(location, gmt::wconcat(L"Symbol '", memberName, L"' not found in current scope"));
-			return nullptr;
+			return table.get_error_type();
 		}
 	}
 
 	if (!is_symbol_accessible(symbol, table.lookup_node(symbol), node))
-		return nullptr;
+	{
+		diagnostics.report_error(location, gmt::wconcat(L"Symbol '", memberName, L"' is inaccessible due to its protection level"));
+		return table.get_error_type();
+	}
 
 	if (symbol->is_type())
 	{
@@ -493,6 +496,7 @@ void ExpressionBinder::visit_qualified_name_type(const QualifiedNameTypeSyntax* 
 		}
 
 		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Symbol '", memberName, L"' not found in namespace '", namespaceSymbol->get_full_name(), L"'"));
+		set_expression_type(node, table.get_error_type());
 		return;
 	}
 
@@ -528,20 +532,24 @@ void ExpressionBinder::visit_qualified_name_type(const QualifiedNameTypeSyntax* 
 			if (leftSymbol != nullptr && leftSymbol->is_type())
 			{
 				get_diagnostics().report_error(nextQual->get_qualifier_token(), gmt::wconcat(L"Cannot use '::' to access member '", nextQual->get_identifier().get_lexeme(), L"' on type '", leftName, L"'; use '.' instead"));
+				set_expression_type(node, table.get_error_type());
 				return;
 			}
 
 			if (leftSymbol != nullptr)
 			{
 				get_diagnostics().report_error(nextQual->get_qualifier_token(), gmt::wconcat(L"Cannot use '::' on '", leftName, L"'; '::' is only for namespace qualification, use '.' for member access"));
+				set_expression_type(node, table.get_error_type());
 				return;
 			}
 
 			get_diagnostics().report_error(current->get_location(), gmt::wconcat(L"Namespace '", leftName, L"' not found"));
+			set_expression_type(node, table.get_error_type());
 			return;
 		}
 
 		get_diagnostics().report_error(node->get_qualifier_token(), L"Left side of '::' must be a namespace; use '.' for member access");
+		set_expression_type(node, table.get_error_type());
 		return;
 	}
 
@@ -565,18 +573,22 @@ void ExpressionBinder::visit_qualified_name_type(const QualifiedNameTypeSyntax* 
 			if (member->is_type())
 			{
 				get_diagnostics().report_error(nextQual->get_qualifier_token(), gmt::wconcat(L"Cannot use '::' to access member '", nextQual->get_identifier().get_lexeme(), L"' on type '", segmentName, L"'; use '.' instead"));
+				set_expression_type(node, table.get_error_type());
 				return;
 			}
 
 			get_diagnostics().report_error(nextQual->get_qualifier_token(), gmt::wconcat(L"Cannot use '::' on '", segmentName, L"'; '::' is only for namespace qualification, use '.' for member access"));
+			set_expression_type(node, table.get_error_type());
 			return;
 		}
 
 		get_diagnostics().report_error(segment->get_identifier().get_location(), gmt::wconcat(L"Namespace '", segmentName, L"' not found in '", currentNamespace->get_full_name(), L"'"));
+		set_expression_type(node, table.get_error_type());
 		return;
 	}
 
 	get_diagnostics().report_error(node->get_qualifier_token(), L"Left side of '::' must be a namespace; use '.' for member access");
+	set_expression_type(node, table.get_error_type());
 }
 
 void ExpressionBinder::visit_generic_type(const GenericTypeSyntax* node)
@@ -601,7 +613,7 @@ StructSymbol* ExpressionBinder::analyze_property_access_expression(SyntaxToken i
 	if ((property->get_return_type() == nullptr))
 	{
 		diagnostics.report_error(location, gmt::wconcat(L"Property '", memberName, L"' type not resolved"));
-		return nullptr;
+		return get_symbol_table().get_error_type();
 	}
 
 	bool requiresSetter = assignmentContext;
@@ -610,18 +622,21 @@ StructSymbol* ExpressionBinder::analyze_property_access_expression(SyntaxToken i
 	if (accessor == nullptr)
 	{
 		diagnostics.report_error(location, gmt::wconcat(L"Property '", memberName, L"' does not have a ", requiresSetter ? L"set" : L"get", L" accessor"));
-		return nullptr;
+		return get_symbol_table().get_error_type();
 	}
 
 	if (!is_symbol_accessible(accessor, get_symbol_table().lookup_node(accessor), callSite))
-		return nullptr;
+	{
+		diagnostics.report_error(location, gmt::wconcat(L"Property '", memberName, L"' accessor is inaccessible due to its protection level"));
+		return get_symbol_table().get_error_type();
+	}
 
 	if (previous == nullptr)
 	{
 		if (accessor->get_linking() == LINK_INSTANCE && !has_implicit_this())
 		{
 			diagnostics.report_error(location, gmt::wconcat(L"Cannot access instance property '", memberName, L"' from a static context"));
-			return nullptr;
+			return get_symbol_table().get_error_type();
 		}
 	}
 	else
@@ -630,13 +645,13 @@ StructSymbol* ExpressionBinder::analyze_property_access_expression(SyntaxToken i
 		if (staticContext && accessor->get_linking() == LINK_INSTANCE)
 		{
 			diagnostics.report_error(location, gmt::wconcat(L"Cannot access instance property '", memberName, L"' from a static context"));
-			return nullptr;
+			return get_symbol_table().get_error_type();
 		}
 
 		if (!staticContext && accessor->get_linking() == LINK_STATIC)
 		{
 			diagnostics.report_error(location, gmt::wconcat(L"Cannot access static property '", memberName, L"' on an instance"));
-			return nullptr;
+			return get_symbol_table().get_error_type();
 		}
 	}
 
@@ -703,6 +718,17 @@ StructSymbol* ExpressionBinder::analyze_indexator_expression(const IndexatorExpr
 	if ((currentType == nullptr) || (previous == nullptr))
 		return nullptr;
 
+	if (get_model().is_error_type(currentType))
+	{
+		if (arguments != nullptr)
+		{
+			for (ArgumentSyntax* const& argument : arguments->get_arguments())
+				visit_expression(argument->get_expression());
+		}
+
+		return currentType;
+	}
+
 	StructSymbol* receiverType = currentType;
 	currentType = unwrap_nullable(currentType);
 
@@ -723,7 +749,7 @@ StructSymbol* ExpressionBinder::analyze_indexator_expression(const IndexatorExpr
 			{
 				visit_expression(argument->get_expression());
 				StructSymbol* argumentType = get_expression_type(argument->get_expression());
-				if (argumentType != nullptr && argumentType != get_symbol_table().get_integer_primitive())
+				if (argumentType != nullptr && !get_model().is_error_type(argumentType) && argumentType != get_symbol_table().get_integer_primitive())
 					get_diagnostics().report_error(argument->get_location(), gmt::wconcat(L"Array index must be of type 'int', but got '", get_model().get_type_display_name(argumentType), L"'"));
 			}
 		}
@@ -733,7 +759,7 @@ StructSymbol* ExpressionBinder::analyze_indexator_expression(const IndexatorExpr
 
 	IndexatorSymbol* indexator = resolve_indexator(node, currentType);
 	if (indexator == nullptr)
-		return nullptr;
+		return get_symbol_table().get_error_type();
 
 	StructSymbol* resultType = analyze_property_access_expression(
 		node->get_delimeter_token(),
@@ -768,18 +794,25 @@ IndexatorSymbol* ExpressionBinder::resolve_indexator(const IndexatorExpressionSy
 	DiagnosticsContext& diagnostics = get_diagnostics();
 
 	gmt::inline_vector<StructSymbol*, 4> argumentTypes;
+	bool hasErrorArgument = false;
 	if (node->get_arguments() != nullptr)
 	{
 		for (ArgumentSyntax* const& argument : node->get_arguments()->get_arguments())
 		{
 			visit_expression(argument->get_expression());
 			StructSymbol* argumentType = get_expression_type(argument->get_expression());
-			if (argumentType == nullptr)
-				return nullptr;
+			if (argumentType == nullptr || get_model().is_error_type(argumentType))
+			{
+				hasErrorArgument = true;
+				continue;
+			}
 
 			argumentTypes.push_back(argumentType);
 		}
 	}
+
+	if (hasErrorArgument)
+		return nullptr;
 
 	StructSymbol* searchType = search_type_of(get_symbol_table(), currentType);
 	IndexatorSymbol* selected = nullptr;

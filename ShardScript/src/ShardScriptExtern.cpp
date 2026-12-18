@@ -43796,6 +43796,23 @@ extern "C"
 	}
 	}
 
+	SHARD_API int shard_SemanticModel_is_error_type(shard_SemanticModel_t self, shard_StructSymbol_t type)
+	{
+	if (!self)
+	{
+		return 0;
+	}
+	try
+	{
+		auto result = self->is_error_type(type);
+		return (result ? 1 : 0);
+	}
+	catch (...)
+	{
+		return 0;
+	}
+	}
+
 	SHARD_API int shard_SemanticModel_is_null_type(shard_SemanticModel_t self, shard_StructSymbol_t type)
 	{
 	if (!self)
@@ -50273,6 +50290,23 @@ extern "C"
 	try
 	{
 		auto result = self->get_nint_primitive();
+		return result;
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_StructSymbol_t shard_SymbolTable_get_error_type(shard_SymbolTable_t self)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		auto result = self->get_error_type();
 		return result;
 	}
 	catch (...)

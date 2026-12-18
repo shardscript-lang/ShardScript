@@ -224,7 +224,7 @@ void ControlFlowAnalyzer::analyze_member_body(MethodSymbol* method, const BlockS
 		return;
 
 	StructSymbol* returnType = method->get_return_type();
-	if (returnType == nullptr)
+	if (returnType == nullptr || get_model().is_error_type(returnType))
 		return;
 
 	bool returnsVoid = returnType == get_symbol_table().get_void_primitive();
@@ -1053,7 +1053,7 @@ bool ControlFlowAnalyzer::is_try_wrapped(const ExpressionSyntax* expression) con
 
 void ControlFlowAnalyzer::add_thrown_type(gmt::unordered_set<StructSymbol*>& thrownTypes, StructSymbol* type)
 {
-	if (type == nullptr)
+	if (type == nullptr || get_model().is_error_type(type))
 		return;
 
 	for (StructSymbol* existing : thrownTypes)

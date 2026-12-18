@@ -331,12 +331,12 @@ bool ExpressionBinder::match_method_arguments(SyntaxToken blameToken, std::span<
 		}
 
 		StructSymbol* argumentType = get_expression_type(argument->get_expression());
-		if (argumentType == nullptr)
-			return false;
+		if (argumentType == nullptr || get_model().is_error_type(argumentType))
+			continue;
 
 		StructSymbol* parameterType = substitute_type_parameters(parameter->get_type(), genericType);
-		if (parameterType == nullptr)
-			return false;
+		if (parameterType == nullptr || get_model().is_error_type(parameterType))
+			continue;
 
 		if (conversion_score(parameterType, argumentType) < 0)
 		{
@@ -360,6 +360,9 @@ void ExpressionBinder::record_conversion(const ExpressionSyntax* expression, Str
 		return;
 
 	SemanticModel& model = get_model();
+	if (model.is_error_type(targetType) || model.is_error_type(sourceType))
+		return;
+
 	NullableConversion conversion;
 
 	bool targetIsNullable = targetType->get_kind() == SyntaxKind::NullableType;
@@ -1036,6 +1039,29 @@ MethodSymbol* ExpressionBinder::resolve_method(const InvokationExpressionSyntax*
 	if (!collect_argument_types(node, argTypes.get_vector(), expectedTypes.get_vector()))
 		return nullptr;
 
+	bool hasErrorArgument = false;
+	for (StructSymbol* argType : argTypes.get_vector())
+	{
+		if (argType == nullptr || get_model().is_error_type(argType))
+		{
+			hasErrorArgument = true;
+			break;
+		}
+	}
+
+	if (hasErrorArgument)
+	{
+		if (candidates.get_vector().empty() && !hasExplicitTypeArgs)
+		{
+			SyntaxSymbol* lookup = get_current_scope()->lookup(methodName);
+			GenericTypeSymbol* delegateInstantiation = nullptr;
+			if (try_resolve_delegate_invocation(node, lookup, delegateInstantiation) == nullptr)
+				report_no_matching_method(methodName, node->get_identifier());
+		}
+
+		return nullptr;
+	}
+
 	// extension shape carries the receiver type as the first argument
 	gmt::inline_vector<StructSymbol*, 8> extensionArgs;
 	if (previous != nullptr && currentType != nullptr && !staticContext)
@@ -1173,6 +1199,17 @@ ConstructorSymbol* ExpressionBinder::resolve_constructor(const ObjectExpressionS
 	if (createdType == nullptr)
 		return nullptr;
 
+	if (get_model().is_error_type(createdType))
+	{
+		if (node->get_arguments() != nullptr)
+		{
+			for (ArgumentSyntax* const& argument : node->get_arguments()->get_arguments())
+				visit_expression(argument->get_expression());
+		}
+
+		return nullptr;
+	}
+
 	StructSymbol* searchType = createdType;
 	if (searchType->get_kind() == SyntaxKind::GenericType)
 		searchType = static_cast<GenericTypeSymbol*>(searchType)->get_underlaying_type();
@@ -1252,10 +1289,13 @@ ConstructorSymbol* ExpressionBinder::resolve_constructor(const ObjectExpressionS
 		}
 
 		StructSymbol* argumentType = get_expression_type(argument->get_expression());
-		if (argumentType == nullptr)
-			return nullptr;
-
 		argTypes.push_back(argumentType);
+	}
+
+	for (StructSymbol* argType : argTypes.get_vector())
+	{
+		if (argType == nullptr || get_model().is_error_type(argType))
+			return nullptr;
 	}
 
 	// a type without declared constructors value-initializes when no
@@ -1335,6 +1375,17 @@ StructSymbol* ExpressionBinder::analyze_object_expression(const ObjectExpression
 	if (createdType == nullptr)
 		return nullptr;
 
+	if (get_model().is_error_type(createdType))
+	{
+		if (node->get_arguments() != nullptr)
+		{
+			for (ArgumentSyntax* const& argument : node->get_arguments()->get_arguments())
+				visit_expression(argument->get_expression());
+		}
+
+		return createdType;
+	}
+
 	ConstructorSymbol* constructor = resolve_constructor(node);
 	if (constructor == nullptr)
 		return createdType;
@@ -1370,14 +1421,23 @@ void ExpressionBinder::visit_object_creation_expression(const ObjectExpressionSy
 		if (!(node->get_array_size() == nullptr))
 		{
 			StructSymbol* sizeType = get_expression_type(node->get_array_size());
-			bool sizeIsInteger = sizeType != nullptr && sizeType == get_symbol_table().get_integer_primitive();
-			if (!sizeIsInteger)
+			if (!get_model().is_error_type(sizeType))
 			{
-				if (sizeType != nullptr)
-					get_diagnostics().report_error(node->get_array_size()->get_location(), gmt::wconcat(L"Array size must be of type 'int', but got '", get_model().get_type_display_name(sizeType), L"'"));
-				else
-					get_diagnostics().report_error(node->get_new_token(), L"Array size must be of type 'int'");
+				bool sizeIsInteger = sizeType != nullptr && sizeType == get_symbol_table().get_integer_primitive();
+				if (!sizeIsInteger)
+				{
+					if (sizeType != nullptr)
+						get_diagnostics().report_error(node->get_array_size()->get_location(), gmt::wconcat(L"Array size must be of type 'int', but got '", get_model().get_type_display_name(sizeType), L"'"));
+					else
+						get_diagnostics().report_error(node->get_new_token(), L"Array size must be of type 'int'");
+				}
 			}
+		}
+
+		if (get_model().is_error_type(elementType))
+		{
+			set_expression_type(node, elementType);
+			return;
 		}
 
 		ArrayTypeSymbol* arrayType = m_factory.create_array_type(elementType);
@@ -1517,7 +1577,13 @@ StructSymbol* ExpressionBinder::analyze_qualified_invokation_expression(const In
 
 	gmt::inline_vector<StructSymbol*, 8> argTypes;
 	if (!collect_argument_types(node, argTypes.get_vector(), expectedTypes.get_vector()))
-		return nullptr;
+		return get_symbol_table().get_error_type();
+
+	for (StructSymbol* argType : argTypes.get_vector())
+	{
+		if (argType == nullptr || get_model().is_error_type(argType))
+			return get_symbol_table().get_error_type();
+	}
 
 	MethodSymbol* best = nullptr;
 	std::pmr::vector<StructSymbol*> bestTypeArgs;
@@ -1555,29 +1621,29 @@ StructSymbol* ExpressionBinder::analyze_qualified_invokation_expression(const In
 			if (member != nullptr && member->get_name() == methodName && member->is_type())
 			{
 				get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Use 'new ", methodName, L"()' instead of '", methodName, L"()' to construct a type"));
-				return nullptr;
+				return get_symbol_table().get_error_type();
 			}
 		}
 
 		if (!(namespaceSymbol->lookup(methodName) == nullptr))
 		{
 			get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Cannot call namespace '", methodName, L"'; use '", methodName, L".Member()' to access its members"));
-			return nullptr;
+			return get_symbol_table().get_error_type();
 		}
 
 		report_no_matching_method(methodName, node->get_identifier());
-		return nullptr;
+		return get_symbol_table().get_error_type();
 	}
 
 	const SyntaxNode* declaringNode = get_symbol_table().lookup_node(best);
 	if (!is_symbol_accessible(best, declaringNode, node))
 	{
 		get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Method '", methodName, L"' is not accessible"));
-		return nullptr;
+		return get_symbol_table().get_error_type();
 	}
 
 	if (!bestTypeArgs.empty() && !check_method_type_constraints(best, bestTypeArgs, node->get_identifier()))
-		return nullptr;
+		return get_symbol_table().get_error_type();
 
 	get_symbol_table().bind_symbol<MethodSymbol>(node, best);
 	bind_invocation_type_arguments(node, best, nullptr, bestTypeArgs);
@@ -1588,7 +1654,7 @@ StructSymbol* ExpressionBinder::analyze_qualified_invokation_expression(const In
 	if ((best->get_return_type() == nullptr))
 	{
 		get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Method '", methodName, L"' return type not resolved"));
-		return nullptr;
+		return get_symbol_table().get_error_type();
 	}
 
 	StructSymbol* type = substitute_type_parameters(best->get_return_type(), nullptr, best, bestTypeArgs);
@@ -1618,7 +1684,7 @@ StructSymbol* ExpressionBinder::analyze_invokation_expression(const InvokationEx
 		GenericTypeSymbol* delegateInstantiation = nullptr;
 		DelegateTypeSymbol* delegate = try_resolve_delegate_invocation(node, lookup, delegateInstantiation);
 		if (delegate == nullptr)
-			return nullptr;
+			return get_symbol_table().get_error_type();
 
 		if (!(node->get_arguments() == nullptr))
 		{
@@ -1644,7 +1710,7 @@ StructSymbol* ExpressionBinder::analyze_invokation_expression(const InvokationEx
 	if (!is_symbol_accessible(method, declaringNode, node))
 	{
 		get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Method '", methodName, L"' is not accessible"));
-		return nullptr;
+		return get_symbol_table().get_error_type();
 	}
 
 	get_symbol_table().bind_symbol<MethodSymbol>(node, method);
@@ -1654,7 +1720,7 @@ StructSymbol* ExpressionBinder::analyze_invokation_expression(const InvokationEx
 	if ((method->get_return_type() == nullptr))
 	{
 		get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Method '", methodName, L"' return type not resolved"));
-		return nullptr;
+		return get_symbol_table().get_error_type();
 	}
 
 	bool extensionCandidate = node->get_previous() != nullptr;
@@ -1697,6 +1763,18 @@ void ExpressionBinder::visit_invokation_expression(const InvokationExpressionSyn
 	{
 		visit_expression(previous);
 		StructSymbol* calleeType = get_expression_type(previous);
+		if (calleeType == nullptr || get_model().is_error_type(calleeType))
+		{
+			if (node->get_arguments() != nullptr)
+			{
+				for (ArgumentSyntax* const& argument : node->get_arguments()->get_arguments())
+					visit_expression(argument->get_expression());
+			}
+
+			set_expression_type(node, get_symbol_table().get_error_type());
+			return;
+		}
+
 		StructSymbol* delegateType = calleeType;
 
 		if (delegateType != nullptr && delegateType->get_kind() == SyntaxKind::NullableType)
@@ -1710,10 +1788,9 @@ void ExpressionBinder::visit_invokation_expression(const InvokationExpressionSyn
 
 		if (delegate == nullptr)
 		{
-			gmt::wstring calleeName = (calleeType == nullptr) ? L"<error>" : get_model().get_type_display_name(calleeType);
-			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Cannot invoke expression of type '", calleeName, L"'"));
+			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Cannot invoke expression of type '", get_model().get_type_display_name(calleeType), L"'"));
 
-			set_expression_type(node, nullptr);
+			set_expression_type(node, get_symbol_table().get_error_type());
 			return;
 		}
 
@@ -1753,12 +1830,27 @@ void ExpressionBinder::visit_invokation_expression(const InvokationExpressionSyn
 	}
 
 	if (previous != nullptr)
+	{
 		visit_expression(previous);
+		StructSymbol* receiverType = get_expression_type(previous);
+		if (receiverType == nullptr || get_model().is_error_type(receiverType))
+		{
+			if (node->get_arguments() != nullptr)
+			{
+				for (ArgumentSyntax* const& argument : node->get_arguments()->get_arguments())
+					visit_expression(argument->get_expression());
+			}
 
-	StructSymbol* currentType = (previous == nullptr)
-		? get_owner_type()
-		: get_expression_type(previous);
+			set_expression_type(node, get_symbol_table().get_error_type());
+			return;
+		}
 
+		StructSymbol* type = analyze_invokation_expression(node, receiverType);
+		set_expression_type(node, type);
+		return;
+	}
+
+	StructSymbol* currentType = get_owner_type();
 	StructSymbol* type = analyze_invokation_expression(node, currentType);
 	set_expression_type(node, type);
 }

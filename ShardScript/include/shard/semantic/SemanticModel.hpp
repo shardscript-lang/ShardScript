@@ -67,6 +67,7 @@ namespace shard
 		static bool are_types_equal(const StructSymbol* left, const StructSymbol* right);
 		bool is_assignable_to(const StructSymbol* target, const StructSymbol* source) const;
 		bool is_null_type(const StructSymbol* type) const;
+		bool is_error_type(const StructSymbol* type) const;
 		bool is_reference_shaped(const StructSymbol* type) const;
 		bool type_implements_interface(StructSymbol* type, InterfaceSymbol* interface) const;
 

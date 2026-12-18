@@ -163,6 +163,7 @@ namespace shard
 		StructSymbol* get_nint_primitive() const;
 		StructSymbol* get_byte_primitive() const;
 		StructSymbol* get_null_primitive() const;
+		StructSymbol* get_error_type() const;
 
 		// ---- standard types ----------------------------------------------------
 

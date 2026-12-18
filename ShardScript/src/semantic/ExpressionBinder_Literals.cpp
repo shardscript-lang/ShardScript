@@ -342,13 +342,16 @@ StructSymbol* ExpressionBinder::analyze_default_expression(const DefaultExpressi
 	if (type == nullptr)
 	{
 		get_diagnostics().report_error(node->get_location(), L"Cannot deduce the type of 'default'; add an explicit type");
-		return nullptr;
+		return get_symbol_table().get_error_type();
 	}
+
+	if (get_model().is_error_type(type))
+		return type;
 
 	if (!is_default_constructible_type(get_symbol_table(), type))
 	{
 		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"'default' cannot produce type '", get_model().get_type_display_name(type), L"'"));
-		return type;
+		return get_symbol_table().get_error_type();
 	}
 
 	return type;
@@ -398,7 +401,7 @@ StructSymbol* ExpressionBinder::analyze_float_literal(const LiteralExpressionSyn
 
 	double value = 0.0;
 	NumericParseResult result = parse_float_literal(node->get_literal().get_lexeme(), value);
-	
+
 	if (!result.success)
 		get_diagnostics().report_error(node->get_location(), result.error);
 	else
@@ -458,7 +461,7 @@ StructSymbol* ExpressionBinder::analyze_collection_expression(const CollectionEx
 		for (ExpressionSyntax* const& value : values)
 		{
 			StructSymbol* valueType = get_expression_type(value);
-			if (valueType == nullptr)
+			if (valueType == nullptr || get_model().is_error_type(valueType))
 				continue;
 
 			bool found = false;
@@ -487,12 +490,12 @@ StructSymbol* ExpressionBinder::analyze_collection_expression(const CollectionEx
 		}
 	}
 
-	if (elementType != nullptr)
+	if (elementType != nullptr && !get_model().is_error_type(elementType))
 	{
 		for (ExpressionSyntax* const& value : values)
 		{
 			StructSymbol* valueType = get_expression_type(value);
-			if (valueType != nullptr && !SemanticModel::are_types_equal(valueType, elementType))
+			if (valueType != nullptr && !get_model().is_error_type(valueType) && !SemanticModel::are_types_equal(valueType, elementType))
 			{
 				if (get_model().is_assignable_to(elementType, valueType))
 					record_conversion(value, elementType, valueType);
@@ -502,12 +505,26 @@ StructSymbol* ExpressionBinder::analyze_collection_expression(const CollectionEx
 		}
 	}
 
-	if (elementType == nullptr)
+	if (elementType == nullptr || get_model().is_error_type(elementType))
 	{
-		if (node != nullptr)
-			set_expression_type(node, nullptr);
+		bool hadErrorElement = get_model().is_error_type(elementType);
+		if (!hadErrorElement)
+		{
+			for (ExpressionSyntax* const& value : values)
+			{
+				if (get_model().is_error_type(get_expression_type(value)))
+				{
+					hadErrorElement = true;
+					break;
+				}
+			}
+		}
 
-		return nullptr;
+		StructSymbol* fallback = hadErrorElement ? get_symbol_table().get_error_type() : nullptr;
+		if (node != nullptr)
+			set_expression_type(node, fallback);
+
+		return fallback;
 	}
 
 	ArrayTypeSymbol* arrayType = m_factory.create_array_type(elementType, values.size());
@@ -535,14 +552,19 @@ void ExpressionBinder::visit_range_expression(const RangeExpressionSyntax* node)
 	StructSymbol* leftType = get_expression_type(node->get_left());
 	StructSymbol* rightType = get_expression_type(node->get_right());
 
+	bool leftError = get_model().is_error_type(leftType);
+	bool rightError = get_model().is_error_type(rightType);
 	bool leftIsInteger = leftType == table.get_integer_primitive();
 	bool rightIsInteger = rightType == table.get_integer_primitive();
-	if (!leftIsInteger || !rightIsInteger)
+
+	if ((!leftIsInteger && !leftError) || (!rightIsInteger && !rightError))
 	{
-		if (!leftIsInteger && leftType != nullptr)
+		if (!leftIsInteger && !leftError && leftType != nullptr)
 			get_diagnostics().report_error(node->get_left()->get_location(), gmt::wconcat(L"Range bound must be of type 'int', but got '", get_model().get_type_display_name(leftType), L"'"));
-		if (!rightIsInteger && rightType != nullptr)
+
+		if (!rightIsInteger && !rightError && rightType != nullptr)
 			get_diagnostics().report_error(node->get_right()->get_location(), gmt::wconcat(L"Range bound must be of type 'int', but got '", get_model().get_type_display_name(rightType), L"'"));
+
 		if ((leftType == nullptr) && (rightType == nullptr))
 			get_diagnostics().report_error(node->get_location(), L"Range bounds must be of type 'int'");
 	}

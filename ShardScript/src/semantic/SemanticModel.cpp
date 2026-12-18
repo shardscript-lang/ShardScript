@@ -36,6 +36,10 @@ namespace
 		if (type == nullptr)
 			return nullptr;
 
+		StructSymbol* errorType = table.get_error_type();
+		if (type == errorType)
+			return errorType;
+
 		switch (type->get_kind())
 		{
 			case SyntaxKind::TypeParameter:
@@ -49,6 +53,9 @@ namespace
 				ArrayTypeSymbol* arrayType = static_cast<ArrayTypeSymbol*>(type);
 				StructSymbol* underlaying = arrayType->get_underlaying_type();
 				StructSymbol* resolvedUnderlaying = substitute_type_fast(table, underlaying, resolveParameter);
+				if (resolvedUnderlaying == errorType)
+					return errorType;
+
 				if (resolvedUnderlaying == nullptr || resolvedUnderlaying == underlaying)
 					return type;
 
@@ -67,6 +74,9 @@ namespace
 				{
 					StructSymbol* argument = generic->substitute_type_parameter(parameter);
 					StructSymbol* resolvedArgument = substitute_type_fast(table, argument, resolveParameter);
+					if (resolvedArgument == errorType)
+						return errorType;
+
 					StructSymbol* finalArg = resolvedArgument != nullptr ? resolvedArgument : argument;
 					if (finalArg != argument)
 						changed = true;
@@ -85,6 +95,9 @@ namespace
 				NullableTypeSymbol* nullable = static_cast<NullableTypeSymbol*>(type);
 				StructSymbol* underlaying = nullable->get_underlaying_type();
 				StructSymbol* resolvedUnderlaying = substitute_type_fast(table, underlaying, resolveParameter);
+				if (resolvedUnderlaying == errorType)
+					return errorType;
+
 				if (resolvedUnderlaying == nullptr || resolvedUnderlaying == underlaying)
 					return type;
 
@@ -404,6 +417,11 @@ bool SemanticModel::is_null_type(const StructSymbol* type) const
 	return type != nullptr && type == m_table.get_null_primitive();
 }
 
+bool SemanticModel::is_error_type(const StructSymbol* type) const
+{
+	return type != nullptr && type == m_table.get_error_type();
+}
+
 bool SemanticModel::is_reference_shaped(const StructSymbol* type) const
 {
 	if (type == nullptr)
@@ -432,7 +450,7 @@ bool SemanticModel::is_reference_shaped(const StructSymbol* type) const
 			if (type == m_table.get_byte_primitive() || type == m_table.get_nint_primitive())
 				return false;
 
-			if (type == m_table.get_void_primitive() || type == m_table.get_null_primitive())
+			if (type == m_table.get_void_primitive() || type == m_table.get_null_primitive() || type == m_table.get_error_type())
 				return false;
 
 			return true;
@@ -447,6 +465,9 @@ bool SemanticModel::is_assignable_to(const StructSymbol* target, const StructSym
 {
 	if ((target == nullptr) || (source == nullptr))
 		return false;
+
+	if (is_error_type(target) || is_error_type(source))
+		return true;
 
 	const bool targetIsNull = is_null_type(target);
 	const bool sourceIsNull = is_null_type(source);
@@ -799,6 +820,9 @@ bool SemanticModel::type_satisfies_constraint(StructSymbol* typeArgument, Struct
 	if ((typeArgument == nullptr) || (constraint == nullptr))
 		return false;
 
+	if (is_error_type(typeArgument) || is_error_type(constraint))
+		return true;
+
 	if (constraint->get_kind() == SyntaxKind::InterfaceDeclaration)
 		return type_implements_interface(typeArgument, static_cast<InterfaceSymbol*>(constraint));
 
@@ -840,8 +864,8 @@ bool SemanticModel::is_task_or_task_like(StructSymbol* type)
 
 StructSymbol* SemanticModel::get_async_call_type(StructSymbol* resultType)
 {
-	if (resultType == nullptr)
-		return nullptr;
+	if (resultType == nullptr || is_error_type(resultType))
+		return resultType;
 
 	SyntaxSymbol* task = m_table.get_standard_type(StandardTypes::Task);
 	if ((task == nullptr) || !task->is_type())
@@ -862,6 +886,9 @@ StructSymbol* SemanticModel::get_await_result_type(StructSymbol* type)
 {
 	if (type == nullptr)
 		return nullptr;
+
+	if (is_error_type(type))
+		return type;
 
 	SyntaxSymbol* task = m_table.get_standard_type(StandardTypes::Task);
 	if (task != nullptr && type == task)

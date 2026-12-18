@@ -202,9 +202,9 @@ void ExpressionBinder::visit_await_expression(const AwaitExpressionSyntax* node)
 		return;
 
 	StructSymbol* awaitedType = get_expression_type(node->get_expression());
-	if (awaitedType == nullptr)
+	if (awaitedType == nullptr || get_model().is_error_type(awaitedType))
 	{
-		set_expression_type(node, nullptr);
+		set_expression_type(node, awaitedType);
 		return;
 	}
 
@@ -212,7 +212,7 @@ void ExpressionBinder::visit_await_expression(const AwaitExpressionSyntax* node)
 	if (resultType == nullptr)
 	{
 		get_diagnostics().report_error(node->get_await_keyword(), L"Expression is not awaitable: expected Task or Task<T>");
-		set_expression_type(node, nullptr);
+		set_expression_type(node, get_symbol_table().get_error_type());
 		return;
 	}
 
