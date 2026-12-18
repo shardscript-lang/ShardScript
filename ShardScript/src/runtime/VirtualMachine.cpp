@@ -1354,17 +1354,37 @@ void VirtualMachine::handle_call_delegate(CallStackFrame* frame, DelegateTypeSym
 	}
 
 	StructSymbol* boxType = boxShape->get_base_type();
-	if ((boxType == nullptr) || boxType->methods.empty()) [[unlikely]]
+	if (boxType == nullptr) [[unlikely]]
 	{
 		raise_runtime_exception(L"delegate target is not callable");
 		return;
 	}
 
-	MethodSymbol* target = boxType->methods.front();
-	const std::size_t parameterCount = delegateType->get_parameters().size();
-
+	MethodSymbol* target = nullptr;
 	gmt::small_vector<ObjectInstance, 8> arguments;
-	arguments.push_back(delegate);
+
+	if (boxType->get_kind() == SyntaxKind::DelegateType)
+	{
+		std::memcpy(&target, delegate.get_memory(), sizeof(void*));
+		if (target == nullptr) [[unlikely]]
+		{
+			raise_runtime_exception(L"delegate target is not callable");
+			return;
+		}
+	}
+	else
+	{
+		if (boxType->methods.empty()) [[unlikely]]
+		{
+			raise_runtime_exception(L"delegate target is not callable");
+			return;
+		}
+
+		target = boxType->methods.front();
+		arguments.push_back(delegate);
+	}
+
+	const std::size_t parameterCount = delegateType->get_parameters().size();
 	for (std::size_t i = 0; i < parameterCount; ++i)
 		arguments.push_back(frame->pop_entry());
 

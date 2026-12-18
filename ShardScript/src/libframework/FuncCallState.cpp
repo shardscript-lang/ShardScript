@@ -64,11 +64,24 @@ namespace
 			throw std::runtime_error("delegate target is not callable");
 
 		StructSymbol* boxType = boxShape->get_base_type();
-		if ((boxType == nullptr) || boxType->methods.empty())
+		if (boxType == nullptr)
 			throw std::runtime_error("delegate target is not callable");
 
-		target = boxType->methods.front();
-		arguments.push_back(box);
+		if (boxType->get_kind() == SyntaxKind::DelegateType)
+		{
+			std::memcpy(&target, box.get_memory(), sizeof(void*));
+			if (target == nullptr)
+				throw std::runtime_error("delegate target is not callable");
+		}
+		else
+		{
+			if (boxType->methods.empty())
+				throw std::runtime_error("delegate target is not callable");
+
+			target = boxType->methods.front();
+			arguments.push_back(box);
+		}
+
 		for (const ObjectInstance& arg : args)
 			arguments.push_back(arg);
 	}

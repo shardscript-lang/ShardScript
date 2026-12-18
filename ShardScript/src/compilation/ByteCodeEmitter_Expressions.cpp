@@ -840,7 +840,13 @@ void ByteCodeEmitter::visit_qualified_name_type(const QualifiedNameTypeSyntax* n
 	// only a binder-bound access operator makes this a dynamic access
 	SyntaxSymbol* bound = get_symbol_table().lookup_symbol(node);
 	if (bound != nullptr && bound->get_kind() == SyntaxKind::OperatorDeclaration)
+	{
 		emit_dynamic_access(node, node->get_left(), node->get_identifier());
+		return;
+	}
+
+	if (bound != nullptr && bound->get_kind() == SyntaxKind::DelegateType)
+		emit_identifier_load(node, nullptr);
 }
 
 void ByteCodeEmitter::visit_identifier_name_type(const IdentifierNameTypeSyntax* node)
@@ -869,6 +875,25 @@ void ByteCodeEmitter::emit_identifier_load(const SyntaxNode* node, const Express
 			return;
 
 		return;
+	}
+
+	if (bound->get_kind() == SyntaxKind::DelegateType)
+	{
+		DelegateTypeSymbol* delegateType = static_cast<DelegateTypeSymbol*>(bound);
+		const SyntaxSymbol* parent = delegateType->get_parent();
+		if (parent != nullptr && parent->get_kind() == SyntaxKind::FunctionDeclaration)
+		{
+			MethodSymbol* target = static_cast<MethodSymbol*>(const_cast<SyntaxSymbol*>(parent));
+			if (target->get_linking() != LINK_STATIC)
+			{
+				unsupported(node, L"instance method delegates");
+				return;
+			}
+
+			m_encoder.emit_new_delegate(delegateType, target);
+			eval_push(sizeof(void*));
+			return;
+		}
 	}
 
 	if (bound->is_type())

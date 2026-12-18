@@ -999,7 +999,17 @@ void VirtualMachine::run_pending_continuation()
 			boxShape = GarbageCollector::get_header(delegate.get_memory())->shape;
 
 		StructSymbol* boxType = boxShape->get_base_type();
-		if ((boxType != nullptr) && !boxType->methods.empty())
+		if ((boxType != nullptr) && boxType->get_kind() == SyntaxKind::DelegateType)
+		{
+			MethodSymbol* target = nullptr;
+			std::memcpy(&target, delegate.get_memory(), sizeof(void*));
+			if (target != nullptr)
+			{
+				ObjectInstance result = try_invoke(target, std::span<const ObjectInstance>{}, thrown);
+				(void)result;
+			}
+		}
+		else if ((boxType != nullptr) && !boxType->methods.empty())
 		{
 			MethodSymbol* target = boxType->methods.front();
 			ObjectInstance arguments[1] = { delegate };
