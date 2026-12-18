@@ -67,37 +67,37 @@ namespace
 			case OpCode::NOP:                       opcode = L"nop"; break;
 			case OpCode::HALT:                      opcode = L"halt"; break;
 			case OpCode::POP:                       opcode = L"pop"; break;
-			case OpCode::LOADCONST_NULL:            opcode = L"ldnull"; break;
+			case OpCode::LOADCONST_NULL:            opcode = L"load_const_null"; break;
 			case OpCode::DUP:                       opcode = L"dup"; break;
-			case OpCode::RETURN:                    opcode = L"ret"; break;
+			case OpCode::RETURN:                    opcode = L"return"; break;
 			case OpCode::THROW:                     opcode = L"throw"; break;
 
-			case OpCode::MATH_ADDITION:             opcode = L"add"; break;
-			case OpCode::MATH_SUBTRACT:             opcode = L"sub"; break;
-			case OpCode::MATH_MULTIPLY:             opcode = L"mul"; break;
-			case OpCode::MATH_DIVISION:             opcode = L"div"; break;
-			case OpCode::MATH_MODULO:               opcode = L"mod"; break;
-			case OpCode::MATH_POWER:                opcode = L"pow"; break;
-			case OpCode::MATH_NEGATIVE:             opcode = L"neg"; break;
-			case OpCode::MATH_SHL:                  opcode = L"shl"; break;
-			case OpCode::MATH_SHR:                  opcode = L"shr"; break;
-			case OpCode::MATH_OR:                   opcode = L"bor"; break;
-			case OpCode::MATH_AND:                  opcode = L"band"; break;
+			case OpCode::MATH_ADDITION:             opcode = L"math_add"; break;
+			case OpCode::MATH_SUBTRACT:             opcode = L"math_sub"; break;
+			case OpCode::MATH_MULTIPLY:             opcode = L"math_mul"; break;
+			case OpCode::MATH_DIVISION:             opcode = L"math_div"; break;
+			case OpCode::MATH_MODULO:               opcode = L"math_mod"; break;
+			case OpCode::MATH_POWER:                opcode = L"math_pow"; break;
+			case OpCode::MATH_NEGATIVE:             opcode = L"math_neg"; break;
+			case OpCode::MATH_SHL:                  opcode = L"math_shl"; break;
+			case OpCode::MATH_SHR:                  opcode = L"math_shr"; break;
+			case OpCode::MATH_OR:                   opcode = L"math_or"; break;
+			case OpCode::MATH_AND:                  opcode = L"math_and"; break;
 
-			case OpCode::COMPARE_EQUAL:             opcode = L"cmp_eq"; break;
-			case OpCode::COMPARE_NOTEQUAL:          opcode = L"cmp_neq"; break;
-			case OpCode::COMPARE_LESS:              opcode = L"cmp_l"; break;
-			case OpCode::COMPARE_LESS_OR_EQUAL:     opcode = L"cmp_le"; break;
-			case OpCode::COMPARE_GREATER:           opcode = L"cmp_gt"; break;
-			case OpCode::COMPARE_GREATER_OR_EQUAL:  opcode = L"cmp_ge"; break;
+			case OpCode::COMPARE_EQUAL:             opcode = L"compare_equal"; break;
+			case OpCode::COMPARE_NOTEQUAL:          opcode = L"compare_not_equal"; break;
+			case OpCode::COMPARE_LESS:              opcode = L"compare_less"; break;
+			case OpCode::COMPARE_LESS_OR_EQUAL:     opcode = L"compare_less_or_equal"; break;
+			case OpCode::COMPARE_GREATER:           opcode = L"compare_greater"; break;
+			case OpCode::COMPARE_GREATER_OR_EQUAL:  opcode = L"compare_greater_or_equal"; break;
 
-			case OpCode::LOGICAL_NOT:               opcode = L"not"; break;
-			case OpCode::LOGICAL_AND:               opcode = L"and"; break;
-			case OpCode::LOGICAL_OR:                opcode = L"or"; break;
+			case OpCode::LOGICAL_NOT:               opcode = L"logical_not"; break;
+			case OpCode::LOGICAL_AND:               opcode = L"logical_and"; break;
+			case OpCode::LOGICAL_OR:                opcode = L"logical_or"; break;
 
-			case OpCode::LOADARRAYELEMENT:          opcode = L"ldelem"; break;
-			case OpCode::STOREARRAYELEMENT:         opcode = L"stelem"; break;
-			case OpCode::ARRAYLENGTH:               opcode = L"ldlen"; break;
+			case OpCode::LOADARRAYELEMENT:          opcode = L"load_array_element"; break;
+			case OpCode::STOREARRAYELEMENT:         opcode = L"store_array_element"; break;
+			case OpCode::ARRAYLENGTH:               opcode = L"array_length"; break;
 
 			case OpCode::LEAVE_TRY:                 opcode = L"leave_try"; break;
 			case OpCode::RETHROW:                   opcode = L"rethrow"; break;
@@ -108,14 +108,14 @@ namespace
 
 			case OpCode::LOADCONST_BOOLEAN:
 			{
-				opcode = L"ldc.bool";
+				opcode = L"load_const_bool";
 				args << (decoder.absorb_boolean() ? L"true" : L"false");
 				break;
 			}
 
 			case OpCode::LOADCONST_INTEGER8:
 			{
-				opcode = L"ldc.i1";
+				opcode = L"load_const_int8";
 				const auto value = static_cast<std::int8_t>(decoder.absorb_uint8());
 				args << static_cast<std::int32_t>(value);
 				break;
@@ -123,28 +123,28 @@ namespace
 
 			case OpCode::LOADCONST_INTEGER64:
 			{
-				opcode = L"ldc.i8";
+				opcode = L"load_const_int64";
 				args << decoder.absorb_int64();
 				break;
 			}
 
 			case OpCode::LOADCONST_NATIVE_INTEGER:
 			{
-				opcode = L"ldc.nint";
+				opcode = L"load_const_nint";
 				args << decoder.absorb_int_ptr();
 				break;
 			}
 
 			case OpCode::LOADCONST_RATIONAL64:
 			{
-				opcode = L"ldc.r8";
+				opcode = L"load_const_float64";
 				args << decoder.absorb_float64();
 				break;
 			}
 
 			case OpCode::LOADCONST_CHAR:
 			{
-				opcode = L"ldc.char";
+				opcode = L"load_const_char";
 				const wchar_t ch = decoder.absorb_char16();
 				args << L"'" << ch << L"'";
 				break;
@@ -152,7 +152,7 @@ namespace
 
 			case OpCode::LOADCONST_STRING:
 			{
-				opcode = L"ldstr";
+				opcode = L"load_const_string";
 				const std::uint32_t literal = decoder.absorb_uint32();
 				args << L"literal[" << literal << L"]";
 				break;
@@ -160,28 +160,28 @@ namespace
 
 			case OpCode::LOAD_LOCAL:
 			{
-				opcode = L"ldloc";
+				opcode = L"load_local";
 				args << decoder.absorb_variable_slot();
 				break;
 			}
 
 			case OpCode::STORE_LOCAL:
 			{
-				opcode = L"stloc";
+				opcode = L"store_local";
 				args << decoder.absorb_variable_slot();
 				break;
 			}
 
 			case OpCode::LOAD_ARG:
 			{
-				opcode = L"ldarg";
+				opcode = L"load_arg";
 				args << decoder.absorb_variable_slot();
 				break;
 			}
 
 			case OpCode::STORE_ARG:
 			{
-				opcode = L"starg";
+				opcode = L"store_arg";
 				args << decoder.absorb_variable_slot();
 				break;
 			}
@@ -195,7 +195,7 @@ namespace
 
 			case OpCode::JUMP:
 			{
-				opcode = L"jmp";
+				opcode = L"jump";
 				args << L"SS_";
 				write_hex_offset(args, decoder.absorb_jump());
 				break;
@@ -203,7 +203,7 @@ namespace
 
 			case OpCode::JUMP_FALSE:
 			{
-				opcode = L"jmpf";
+				opcode = L"jump_false";
 				args << L"SS_";
 				write_hex_offset(args, decoder.absorb_jump());
 				break;
@@ -211,7 +211,7 @@ namespace
 
 			case OpCode::JUMP_TRUE:
 			{
-				opcode = L"jmpt";
+				opcode = L"jump_true";
 				args << L"SS_";
 				write_hex_offset(args, decoder.absorb_jump());
 				break;
@@ -219,7 +219,7 @@ namespace
 
 			case OpCode::JUMP_NULL:
 			{
-				opcode = L"brnull";
+				opcode = L"jump_null";
 				args << L"SS_";
 				write_hex_offset(args, decoder.absorb_jump());
 				break;
@@ -227,7 +227,7 @@ namespace
 
 			case OpCode::JUMP_TABLE:
 			{
-				opcode = L"jmptable";
+				opcode = L"jump_table";
 				const std::uint32_t count = decoder.absorb_uint32();
 				args << count << L" [";
 				for (std::uint32_t i = 0; i < count; ++i)
@@ -275,7 +275,7 @@ namespace
 
 			case OpCode::NEWDELEGATE:
 			{
-				opcode = L"newdelegate";
+				opcode = L"new_delegate";
 				write_symbol_name(args, decoder.absorb_delegate_type_symbol());
 				args << L" ";
 				write_symbol_name(args, decoder.absorb_method_symbol());
@@ -284,42 +284,42 @@ namespace
 
 			case OpCode::LOADFIELD:
 			{
-				opcode = L"ldfld";
+				opcode = L"load_field";
 				args << L"slot_" << decoder.absorb_field_slot();
 				break;
 			}
 
 			case OpCode::STOREFIELD:
 			{
-				opcode = L"stfld";
+				opcode = L"store_field";
 				args << L"slot_" << decoder.absorb_field_slot();
 				break;
 			}
 
 			case OpCode::SET_FIELD_SCALAR:
 			{
-				opcode = L"stscalar";
+				opcode = L"set_field_scalar";
 				args << L"slot_" << decoder.absorb_field_slot();
 				break;
 			}
 
 			case OpCode::INIT_FIELD_PTR:
 			{
-				opcode = L"stinit";
+				opcode = L"init_field_ptr";
 				args << L"slot_" << decoder.absorb_field_slot();
 				break;
 			}
 
 			case OpCode::SET_FIELD_NULL:
 			{
-				opcode = L"stnull";
+				opcode = L"set_field_null";
 				args << L"slot_" << decoder.absorb_field_slot();
 				break;
 			}
 
 			case OpCode::SET_FIELD_PTR:
 			{
-				opcode = L"stptr";
+				opcode = L"set_field_ptr";
 				args << L"slot_" << decoder.absorb_field_slot();
 				break;
 			}
@@ -332,49 +332,49 @@ namespace
 
 			case OpCode::LOADSTATICFIELD:
 			{
-				opcode = L"ldsfld";
+				opcode = L"load_static_field";
 				write_symbol_name(args, decoder.absorb_field_symbol());
 				break;
 			}
 
 			case OpCode::LOADENUMFIELD:
 			{
-				opcode = L"ldenum";
+				opcode = L"load_enum_field";
 				write_symbol_name(args, decoder.absorb_field_symbol());
 				break;
 			}
 
 			case OpCode::STORESTATICFIELD:
 			{
-				opcode = L"stsfld";
+				opcode = L"store_static_field";
 				write_symbol_name(args, decoder.absorb_field_symbol());
 				break;
 			}
 
 			case OpCode::NEWARRAY:
 			{
-				opcode = L"newarr";
+				opcode = L"new_array";
 				write_symbol_name(args, decoder.absorb_array_symbol());
 				break;
 			}
 
 			case OpCode::NEWARRAY_DYNAMIC:
 			{
-				opcode = L"newdynarr";
+				opcode = L"new_array_dynamic";
 				write_symbol_name(args, decoder.absorb_type_symbol());
 				break;
 			}
 
 			case OpCode::CREATERANGE:
 			{
-				opcode = L"newrange";
+				opcode = L"create_range";
 				write_symbol_name(args, decoder.absorb_type_symbol());
 				break;
 			}
 
 			case OpCode::LOAD_TYPEARGUMENT:
 			{
-				opcode = L"ldtypearg";
+				opcode = L"load_type_argument";
 				const std::uint16_t index = decoder.absorb_uint16();
 				args << index << L" (";
 				write_symbol_name(args, decoder.absorb_type_symbol());
@@ -384,7 +384,7 @@ namespace
 
 			case OpCode::CALLMETHODSYMBOL:
 			{
-				opcode = L"call";
+				opcode = L"call_method";
 				write_symbol_name(args, decoder.absorb_method_symbol());
 
 				const std::uint32_t interfaceSlot = decoder.absorb_uint32();
@@ -397,7 +397,7 @@ namespace
 
 			case OpCode::CALL_METHOD_INTO:
 			{
-				opcode = L"call.into";
+				opcode = L"call_method_into";
 				write_symbol_name(args, decoder.absorb_method_symbol());
 				args << L" " << decoder.absorb_uint16();
 				break;
@@ -405,7 +405,7 @@ namespace
 
 			case OpCode::RETURN_PLACED:
 			{
-				opcode = L"ret.placed";
+				opcode = L"return_placed";
 				break;
 			}
 
@@ -429,21 +429,21 @@ namespace
 
 			case OpCode::CALLDELEGATE:
 			{
-				opcode = L"calldelegate";
+				opcode = L"call_delegate";
 				write_symbol_name(args, decoder.absorb_delegate_type_symbol());
 				break;
 			}
 
 			case OpCode::ISINSTANCE:
 			{
-				opcode = L"isinst";
+				opcode = L"is_instance";
 				write_symbol_name(args, decoder.absorb_type_symbol());
 				break;
 			}
 
 			case OpCode::CAST_AS:
 			{
-				opcode = L"castinterface";
+				opcode = L"cast_as";
 				write_symbol_name(args, decoder.absorb_type_symbol());
 				break;
 			}
@@ -457,7 +457,7 @@ namespace
 
 			case OpCode::CASTPRIMITIVE:
 			{
-				opcode = L"castprimitive";
+				opcode = L"cast_primitive";
 				write_symbol_name(args, decoder.absorb_type_symbol());
 				break;
 			}
@@ -471,7 +471,7 @@ namespace
 		}
 
 		out << std::setw(9) << std::left << line.str();
-		out << std::setw(16) << std::right << opcode << L" ";
+		out << std::setw(24) << std::right << opcode << L" ";
 
 		if (!args.str().empty())
 			out << args.str();
@@ -489,8 +489,8 @@ void ProgramDisassembler::disassemble_method(std::wostream& out, MethodSymbol* m
 	out << L";  DISASSEMBLY: " << method->get_name();
 	out << L"\n";
 	out << L"; ============================================================\n";
-	out << L"; Offset           Opcode Arguments\n";
-	out << L"; -------- -------------- -----------------------------------------\n";
+	out << L"; Offset                   Opcode Arguments\n";
+	out << L"; ------ ------------------------ -----------------------------------------\n";
 
 	ByteCodeDecoder decoder(text, start);
 	while (!decoder.is_eof())
