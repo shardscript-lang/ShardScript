@@ -733,15 +733,61 @@ void ByteCodeEmitter::visit_unary_expression(const UnaryExpressionSyntax* node)
 	OperatorSymbol* overload = lookup_symbol<OperatorSymbol>(node);
 	if (overload != nullptr)
 	{
-		StructSymbol* receiverType = owner_type_of(overload);
+		StructSymbol* operandType = substitute_type(get_model().get_expression_type(node->get_operand()));
+		StructSymbol* ownerType = owner_type_of(overload);
+		StructSymbol* receiverType = (operandType != nullptr && operandType->get_kind() == SyntaxKind::GenericType
+			&& static_cast<GenericTypeSymbol*>(operandType)->get_underlaying_type() == ownerType)
+			? operandType
+			: ownerType;
+
 		MethodSymbol* target = resolve_call_target(node, overload, receiverType);
 		if (target == nullptr)
 			return;
 
+		StructSymbol* resultType = substitute_type(get_model().get_expression_type(node));
+		if (resultType == nullptr)
+			resultType = target->get_return_type();
+
+		if (op == TokenType::IncrementOperator || op == TokenType::DecrementOperator)
+		{
+			const ExpressionSyntax* operand = node->get_operand();
+			SyntaxSymbol* bound = is_identifier_target(operand) ? get_symbol_table().lookup_symbol(operand) : nullptr;
+			std::optional<std::uint16_t> slot;
+			if (bound != nullptr && (bound->get_kind() == SyntaxKind::VariableStatement || bound->get_kind() == SyntaxKind::Parameter))
+				slot = slot_of(bound);
+
+			if (slot.has_value())
+			{
+				const bool postfix = node->get_is_postfix();
+				m_encoder.emit_load_local(*slot);
+				eval_push_type(operandType);
+
+				if (postfix)
+				{
+					m_encoder.emit_duplicate();
+					eval_push_type(operandType);
+				}
+
+				emit_call_method(target, ReturnSlotSentinel, resultType);
+				eval_pop(1);
+				eval_push_type(resultType);
+
+				if (!postfix)
+				{
+					m_encoder.emit_duplicate();
+					eval_push_type(resultType);
+				}
+
+				m_encoder.emit_store_local(*slot);
+				eval_pop(1);
+				return;
+			}
+		}
+
 		node->get_operand()->accept(*this);
-		emit_call_method(target);
+		emit_call_method(target, ReturnSlotSentinel, resultType);
 		eval_pop(1);
-		eval_push_type(target->get_return_type());
+		eval_push_type(resultType);
 		return;
 	}
 

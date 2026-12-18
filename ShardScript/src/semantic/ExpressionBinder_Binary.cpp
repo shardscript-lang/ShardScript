@@ -667,10 +667,7 @@ StructSymbol* ExpressionBinder::analyze_unary_expression(const UnaryExpressionSy
 	if (op == TokenType::TryKeyword)
 		return expressionType;
 
-	bool isIncrementOrDecrement = op == TokenType::IncrementOperator || op == TokenType::DecrementOperator;
-	bool tryOperatorMethod = !get_model().is_primitive_type(expressionType) && !isIncrementOrDecrement;
-
-	if (tryOperatorMethod)
+	if (!get_model().is_primitive_type(expressionType))
 	{
 		StructSymbol* parameterTypes[] = { expressionType };
 		OperatorSymbol* operatorMethod = resolve_operator_method(expressionType, op, parameterTypes);
@@ -680,12 +677,6 @@ StructSymbol* ExpressionBinder::analyze_unary_expression(const UnaryExpressionSy
 			return operatorMethod->get_return_type();
 		}
 
-		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' is not defined for type '", get_model().get_type_display_name(expressionType), L"'"));
-		return errorType;
-	}
-
-	if (!get_model().is_primitive_type(expressionType))
-	{
 		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' is not defined for type '", get_model().get_type_display_name(expressionType), L"'"));
 		return errorType;
 	}
