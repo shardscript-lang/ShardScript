@@ -4,47 +4,29 @@
 #if defined(SHARDSCRIPT_STATIC)
 	#define SHARD_API
 #else
-
-	// Microsoft
-	#if defined(_MSC_VER) || defined(__MINGW32__) || defined(__MINGW64__) || defined(__WIN32)
+	#if defined(_WIN32) || defined(_MSC_VER) || defined(__MINGW32__) || defined(__MINGW64__)
 		#ifdef SHARD_API_EXPORT
 			#define SHARD_API __declspec(dllexport)
 		#else
 			#define SHARD_API __declspec(dllimport)
 		#endif
-
-		#define SHARD_FORCE_INLINE __forceinline inline
-		#define SHARD_NOINLINE __declspec(noinline)
-
-	// GCC / Clang
-	#elif defined(__GNUC__)
+	#elif defined(__GNUC__) || defined(__clang__)
 		#define SHARD_API __attribute__((visibility("default")))
-		#define SHARD_FORCE_INLINE __attribute__((always_inline)) inline
-		#define SHARD_NOINLINE __attribute__((noinline))
-
-	// do nothing and hope for the best?
 	#else
 		#define SHARD_API
 		#pragma warning Unknown dynamic link import/export semantics.
-
 	#endif
 #endif
 
-// Microsoft
-#if defined(_MSC_VER) || defined(__MINGW32__) || defined(__MINGW64__) || defined(__WIN32)
+#if defined(_MSC_VER)
 	#define SHARD_FORCE_INLINE __forceinline inline
 	#define SHARD_NOINLINE __declspec(noinline)
-
-// GCC / Clang
-#elif defined(__GNUC__)
+#elif defined(__GNUC__) || defined(__clang__)
 	#define SHARD_FORCE_INLINE __attribute__((always_inline)) inline
 	#define SHARD_NOINLINE __attribute__((noinline))
-
-// do nothing and hope for the best?
 #else
-	#define SHARD_FORCE_INLINE
+	#define SHARD_FORCE_INLINE inline
 	#define SHARD_NOINLINE
-
 #endif
 
 // Microsoft

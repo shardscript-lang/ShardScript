@@ -3,26 +3,51 @@ name: Build and Release ShardScript
 on:
   push:
     tags:
-      - "*"
+      - "v*"
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
   build:
-    name: Build on ${{ matrix.os }}
+    name: Build (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
+        # Target naming: <os>-<arch>-<abi>
+        # To add ARM64 targets later (e.g. windows-arm64-msvc, linux-arm64-itanium),
+        # add a matching preset in CMakePresets.json and append an entry below.
         include:
-          - os: windows-latest
-            artifact_main: shardscript-${{ github.ref_name }}-windows.zip
-            artifact_thirdparty: shardscript-thirdparty-${{ github.ref_name }}-windows.zip
-            output_dir: build/bin
-          - os: ubuntu-latest
-            artifact_main: shardscript-${{ github.ref_name }}-linux.tar.gz
-            artifact_thirdparty: shardscript-thirdparty-${{ github.ref_name }}-linux.tar.gz
-            output_dir: build/bin
+          # x64 Windows MSVC-ABI (for cl.exe and clang-cl)
+          - target: windows-x64-msvc
+            os: windows-latest
+            arch: x64
+            toolchain: msvc-clang
+            preset: windows-x64-clang-release
+            build_dir: out/build/windows/x64-clang-release
+            archive_ext: zip
+
+          # x64 Windows Itanium-ABI (for MinGW GCC and Clang via MSYS2 UCRT64)
+          - target: windows-x64-itanium
+            os: windows-latest
+            arch: x64
+            toolchain: mingw-clang
+            msystem: UCRT64
+            msys_pkg_prefix: mingw-w64-ucrt-x86_64
+            preset: windows-x64-mingw-clang-release
+            build_dir: out/build/windows/x64-mingw-clang-release
+            archive_ext: zip
+
+          # x64 Linux Itanium-ABI (for GCC and Clang)
+          - target: linux-x64-itanium
+            os: ubuntu-latest
+            arch: x64
+            toolchain: linux-clang
+            preset: linux-x64-clang-release
+            build_dir: out/build/linux/x64-clang-release
+            archive_ext: tar.gz
 
     steps:
       - name: Checkout repository
@@ -30,79 +55,182 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Install Linux Dependencies
-        if: matrix.os == 'ubuntu-latest'
+      # ---- Toolchain setup ---------------------------------------------------
+
+      - name: Setup MSVC + clang-cl environment
+        if: matrix.toolchain == 'msvc-clang'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.arch }}
+
+      - name: Ensure LLVM tools on PATH (Windows MSVC)
+        if: matrix.toolchain == 'msvc-clang'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command clang-cl -ErrorAction SilentlyContinue)) {
+            $llvmBin = "C:\Program Files\LLVM\bin"
+            if (Test-Path $llvmBin) {
+              Add-Content -Path $env:GITHUB_PATH -Value $llvmBin
+            } else {
+              throw "clang-cl not found in PATH or $llvmBin"
+            }
+          }
+          clang-cl --version
+
+      - name: Setup MSYS2 MinGW Clang environment
+        if: matrix.toolchain == 'mingw-clang'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: ${{ matrix.msystem }}
+          update: true
+          install: >-
+            ${{ matrix.msys_pkg_prefix }}-clang
+            ${{ matrix.msys_pkg_prefix }}-lld
+            ${{ matrix.msys_pkg_prefix }}-gcc
+            ${{ matrix.msys_pkg_prefix }}-cmake
+            ${{ matrix.msys_pkg_prefix }}-ninja
+
+      - name: Install Linux Clang toolchain
+        if: matrix.toolchain == 'linux-clang'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libx11-dev libxrandr-dev libxinerama-dev \
-            libxcursor-dev libxi-dev libgl1-mesa-dev libglu1-mesa-dev \
-            mesa-common-dev libasound2-dev
+          sudo apt-get install -y clang lld ninja-build
+          clang++ --version
 
-      - name: Configure CMake
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+      # ---- Configure & Build -------------------------------------------------
 
-      - name: Build Project
-        run: cmake --build build --config Release
-
-      - name: Pack Artifacts (Windows)
-        if: matrix.os == 'windows-latest'
+      - name: Configure and Build (MSVC Clang)
+        if: matrix.toolchain == 'msvc-clang'
+        shell: pwsh
         run: |
-          powershell "Get-ChildItem -Path '${{ matrix.output_dir }}\*' -Include *.exe, *.dll -File | Compress-Archive -DestinationPath '${{ matrix.artifact_main }}'"
-          powershell "Get-ChildItem -Path '${{ matrix.output_dir }}\third-party\*.dll' -Exclude '*.lib','*.exp' | Compress-Archive -DestinationPath '${{ matrix.artifact_thirdparty }}'"
+          cmake --preset ${{ matrix.preset }}
+          cmake --build --preset ${{ matrix.preset }} --parallel
 
-      - name: Pack Artifacts (Linux)
-        if: matrix.os == 'ubuntu-latest'
+      - name: Configure and Build (MinGW Clang)
+        if: matrix.toolchain == 'mingw-clang'
+        shell: msys2 {0}
         run: |
-          cd build/bin
-          tar -czvf ../../shardscript-${{ github.ref_name }}-linux.tar.gz --exclude='third-party' *
+          cmake --preset ${{ matrix.preset }}
+          cmake --build --preset ${{ matrix.preset }} --parallel
 
-          cd third-party
-          tar -czvf ../../../shardscript-thirdparty-${{ github.ref_name }}-linux.tar.gz *
+      - name: Configure and Build (Linux Clang)
+        if: matrix.toolchain == 'linux-clang'
+        run: |
+          cmake --preset ${{ matrix.preset }}
+          cmake --build --preset ${{ matrix.preset }} --parallel
 
-      - name: Upload Interim Main Artifact
+      # ---- Stage, Smoke Test & Pack ------------------------------------------
+
+      - name: Stage and Pack Archive (Windows)
+        if: matrix.archive_ext == 'zip'
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $stage = "out/package/shardscript-$tag-${{ matrix.target }}"
+          $binDir = "${{ matrix.build_dir }}/bin"
+          $archive = "out/package/shardscript-$tag-${{ matrix.target }}.zip"
+
+          New-Item -ItemType Directory -Force -Path "$stage/system", "$stage/lib", "$stage/include" | Out-Null
+
+          # Runtime executable + core library
+          Copy-Item "$binDir/shard.exe" "$stage/"
+          Copy-Item "$binDir/libShardScript.dll" "$stage/"
+
+          # Standard framework libraries (auto-loaded from <exe_dir>/system)
+          Get-ChildItem "$binDir/lib*.dll" | Where-Object { $_.Name -ne "libShardScript.dll" } | ForEach-Object {
+            Copy-Item $_.FullName "$stage/system/"
+          }
+
+          # Import library for native embedding (.lib for MSVC, .dll.a for MinGW)
+          Get-ChildItem "$binDir" -File | Where-Object { $_.Name -match '^libShardScript\.(lib|dll\.a)$' } | ForEach-Object {
+            Copy-Item $_.FullName "$stage/lib/"
+          }
+
+          # Public C++ and C headers (including string-intern headers used by gmt/Interner.hpp)
+          Copy-Item -Recurse "ShardScript/include/*" "$stage/include/"
+          Copy-Item -Recurse "ShardScript/third-party/string-intern/include/*" "$stage/include/"
+          Copy-Item "LICENSE.md" "$stage/"
+
+          # Write smoke test script
+          @'
+          using stdio;
+          using collections;
+          func Main() -> void { println("ok"); }
+          '@ | Set-Content -Encoding UTF8 "out/package/smoke.shard"
+
+          if ("${{ matrix.toolchain }}" -eq "msvc-clang") {
+            & "$stage/shard.exe" "out/package/smoke.shard"
+            if ($LASTEXITCODE -ne 0) { throw "Smoke test failed" }
+          }
+
+          Compress-Archive -Path "$stage/*" -DestinationPath $archive -Force
+
+      - name: Smoke Test Packaged Runtime (MinGW Clang)
+        if: matrix.toolchain == 'mingw-clang'
+        shell: msys2 {0}
+        run: |
+          "out/package/shardscript-${{ github.ref_name }}-${{ matrix.target }}/shard.exe" "out/package/smoke.shard"
+
+      - name: Stage and Pack Archive (Linux)
+        if: matrix.archive_ext == 'tar.gz'
+        run: |
+          set -euo pipefail
+          TAG="${{ github.ref_name }}"
+          STAGE="out/package/shardscript-${TAG}-${{ matrix.target }}"
+          BIN_DIR="${{ matrix.build_dir }}/bin"
+          ARCHIVE="out/package/shardscript-${TAG}-${{ matrix.target }}.tar.gz"
+
+          mkdir -p "${STAGE}/system" "${STAGE}/include"
+
+          # Runtime executable + core shared library
+          cp -a "${BIN_DIR}/shard" "${STAGE}/"
+          cp -a "${BIN_DIR}/libShardScript.so" "${STAGE}/"
+          chmod +x "${STAGE}/shard"
+
+          # Standard framework libraries (auto-loaded from <exe_dir>/system)
+          for lib in "${BIN_DIR}"/lib*.so; do
+            [ "$(basename "${lib}")" = "libShardScript.so" ] && continue
+            cp -a "${lib}" "${STAGE}/system/"
+          done
+
+          # Public C++ and C headers (including string-intern headers used by gmt/Interner.hpp)
+          cp -a ShardScript/include/. "${STAGE}/include/"
+          cp -a ShardScript/third-party/string-intern/include/. "${STAGE}/include/"
+          cp -a LICENSE.md "${STAGE}/"
+
+          # Smoke test the packaged runtime (verifies $ORIGIN RPATH and system/ auto-load)
+          printf 'using stdio;\nusing collections;\nfunc Main() -> void { println("ok"); }\n' > out/package/smoke.shard
+          "${STAGE}/shard" out/package/smoke.shard
+
+          tar -czvf "${ARCHIVE}" -C "${STAGE}" .
+
+      - name: Upload Release Archive
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.os }}-main
-          path: ${{ matrix.output_dir }}
-
-      - name: Upload Interim ThirdParty Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.os }}-thirdparty
-          path: ${{ matrix.artifact_thirdparty }}
+          name: release-${{ matrix.target }}
+          path: out/package/shardscript-${{ github.ref_name }}-${{ matrix.target }}.${{ matrix.archive_ext }}
+          if-no-files-found: error
 
   publish-github:
     name: Create GitHub Release
     needs: build
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Download Artifacts
+      - name: Download Release Archives
         uses: actions/download-artifact@v4
         with:
-          pattern: "*-*"
+          pattern: "release-*"
+          path: release-artifacts
+          merge-multiple: true
 
-      - name: Prepare Files for Release
-        run: |
-          mv windows-latest-thirdparty/*.zip .
-          mv ubuntu-latest-thirdparty/*.tar.gz .
-
-          cd windows-latest-main && zip -r ../shardscript-${{ github.ref_name }}-windows.zip . && cd ..
-          cd ubuntu-latest-main && tar -czvf ../shardscript-${{ github.ref_name }}-linux.tar.gz . && cd ..
-          tar -czvf shardscript-${{ github.ref_name }}-linux.tar.gz -C ubuntu-latest-main .
+      - name: List Release Archives
+        run: ls -lh release-artifacts
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
-        env:
-          NODE_OPTIONS: "--use-system-ca"
         with:
-          files: |
-            shardscript-${{ github.ref_name }}-windows.zip
-            shardscript-thirdparty-${{ github.ref_name }}-windows.zip
-            shardscript-${{ github.ref_name }}-linux.tar.gz
-            shardscript-thirdparty-${{ github.ref_name }}-linux.tar.gz
+          files: release-artifacts/*
           name: Release ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}
           draft: false

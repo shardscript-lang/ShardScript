@@ -61,6 +61,12 @@ function(shard_configure_shared_library TARGET_NAME)
         LIBRARY_OUTPUT_DIRECTORY "${SHARD_OUTPUT_DIR}"
         ARCHIVE_OUTPUT_DIRECTORY "${SHARD_OUTPUT_DIR}"
     )
+    if(UNIX AND NOT APPLE)
+        set_target_properties(${TARGET_NAME} PROPERTIES
+            BUILD_RPATH "$ORIGIN;$ORIGIN/.."
+            INSTALL_RPATH "$ORIGIN;$ORIGIN/.."
+        )
+    endif()
     shard_export_debug_symbols(${TARGET_NAME})
 endfunction()
 
@@ -69,6 +75,12 @@ function(shard_configure_executable TARGET_NAME)
     set_target_properties(${TARGET_NAME} PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${SHARD_OUTPUT_DIR}"
     )
+    if(UNIX AND NOT APPLE)
+        set_target_properties(${TARGET_NAME} PROPERTIES
+            BUILD_RPATH "$ORIGIN"
+            INSTALL_RPATH "$ORIGIN"
+        )
+    endif()
     shard_export_debug_symbols(${TARGET_NAME})
 endfunction()
 

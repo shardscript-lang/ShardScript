@@ -103,7 +103,9 @@ if(SHARD_ENABLE_LTO)
             "$<$<CONFIG:RelWithDebInfo>:-flto=thin>")
         add_link_options(
             "$<$<CONFIG:Release>:-flto=thin>"
-            "$<$<CONFIG:RelWithDebInfo>:-flto=thin>")
+            "$<$<CONFIG:RelWithDebInfo>:-flto=thin>"
+            "$<$<CONFIG:Release>:-fuse-ld=lld>"
+            "$<$<CONFIG:RelWithDebInfo>:-fuse-ld=lld>")
     elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         add_compile_options(
             "$<$<CONFIG:Release>:-flto=auto>"
