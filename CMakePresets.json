@@ -198,15 +198,16 @@
     },
     {
       "name": "linux-x64-clang-debug",
-      "displayName": "Linux x64 Clang Debug",
-      "description": "Native x86-64 Linux Debug build using Clang.",
+      "displayName": "Linux x64 Clang Debug (Exported Debug Symbols)",
+      "description": "Native x86-64 Linux Debug build using Clang with separate .debug symbol files.",
       "inherits": "linux-base",
       "binaryDir": "${sourceDir}/out/build/linux/x64-clang-debug",
       "installDir": "${sourceDir}/out/install/linux/x64-clang-debug",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_C_COMPILER": "clang",
-        "CMAKE_CXX_COMPILER": "clang++"
+        "CMAKE_CXX_COMPILER": "clang++",
+        "SHARD_EXPORT_DEBUG_SYMBOLS": "ON"
       }
     },
     {

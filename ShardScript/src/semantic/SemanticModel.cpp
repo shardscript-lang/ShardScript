@@ -1199,10 +1199,10 @@ bool SemanticModel::contains_type_parameter(const StructSymbol* type) const
 
 		case SyntaxKind::ArrayType:
 			return contains_type_parameter(static_cast<const ArrayTypeSymbol*>(type)->get_underlaying_type());
-		
+
 		case SyntaxKind::NullableType:
 			return contains_type_parameter(static_cast<const NullableTypeSymbol*>(type)->get_underlaying_type());
-		
+
 		case SyntaxKind::GenericType:
 		{
 			const auto* generic = static_cast<const GenericTypeSymbol*>(type);
@@ -1220,7 +1220,7 @@ bool SemanticModel::contains_type_parameter(const StructSymbol* type) const
 			// a construction missing arguments for its own definition is still open
 			return generic->get_type_arguments().length() < underlaying->type_parameters.size();
 		}
-		
+
 		// a generic definition used before construction still names its parameters
 		default:
 			return !type->type_parameters.empty();
