@@ -18,6 +18,7 @@
 #include <shard/parsing/nodes/members/OperatorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/PropertyDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/StructDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/expressions/InvokationExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/LambdaExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/LiteralExpressionsSyntax.hpp>
 #include <shard/parsing/nodes/statements/ExpressionStatementSyntax.hpp>
@@ -378,12 +379,29 @@ void ByteCodeEmitter::emit_body(const BlockSyntax* body)
 	if (body->get_kind() == SyntaxKind::ArrowClause)
 	{
 		const ArrowClauseSyntax* arrow = gmt::as<ArrowClauseSyntax>(body);
-		if (!(arrow->get_expression() == nullptr))
+		const ExpressionSyntax* expression = arrow->get_expression();
+		if (expression != nullptr)
 		{
-			emit_converted(arrow->get_expression());
+			const bool returnsVoid = m_generatingFor != nullptr
+				&& m_generatingFor->get_return_type() == get_symbol_table().get_void_primitive();
+
+			if (!returnsVoid)
+			{
+				const bool hasConversion = get_model().get_nullable_conversion(expression).kind != NullableConversionKind::NONE;
+				MethodSymbol* intoMethod = hasConversion ? nullptr : into_call_method(expression);
+				if (intoMethod != nullptr)
+				{
+					const InvokationExpressionSyntax* invokation = static_cast<const InvokationExpressionSyntax*>(expression);
+					emit_method_call_into(intoMethod, invokation->get_previous(), invokation->get_arguments(), ReturnSlotSentinel);
+					m_encoder.emit_return_placed();
+					return;
+				}
+			}
+
+			emit_converted(expression);
 
 			// an expression body yields its value; end_method's RETURN pops it
-			if (m_generatingFor != nullptr && m_generatingFor->get_return_type() == get_symbol_table().get_void_primitive())
+			if (returnsVoid)
 				eval_pop();
 		}
 

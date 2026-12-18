@@ -4,6 +4,7 @@
 #include <shard/parsing/SyntaxTree.hpp>
 #include <shard/parsing/TokenType.hpp>
 
+#include <shard/parsing/nodes/blocks/ArrowClauseSyntax.hpp>
 #include <shard/parsing/nodes/expressions/BinaryExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/CastExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/CollectionExpressionSyntax.hpp>
@@ -1232,6 +1233,19 @@ void SinkAnalyzer::visit_object_creation_expression(const ObjectExpressionSyntax
 
 	record_construction(node);
 	SyntaxVisitor::visit_object_creation_expression(node);
+}
+
+void SinkAnalyzer::visit_arrow_clause(const ArrowClauseSyntax* node)
+{
+	if (node == nullptr)
+		return;
+
+	Graph* graph = current_graph();
+	MethodSymbol* method = graph != nullptr ? graph->method : nullptr;
+	if (method == nullptr || method->get_return_type() != get_symbol_table().get_void_primitive())
+		record_return(node->get_expression());
+
+	SyntaxVisitor::visit_arrow_clause(node);
 }
 
 void SinkAnalyzer::visit_return_statement(const ReturnStatementSyntax* node)

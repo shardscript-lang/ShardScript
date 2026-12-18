@@ -176,6 +176,7 @@ namespace shard
 		void visit_for_in_statement(const ForInStatementSyntax* node) override;
 		void visit_catch_clause(const CatchClauseSyntax* node) override;
 
+		void visit_arrow_clause(const ArrowClauseSyntax* node) override;
 		void visit_return_statement(const ReturnStatementSyntax* node) override;
 		void visit_throw_statement(const ThrowStatementSyntax* node) override;
 

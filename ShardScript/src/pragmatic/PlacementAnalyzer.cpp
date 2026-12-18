@@ -7,6 +7,7 @@
 #include <shard/parsing/SyntaxVisitor.hpp>
 #include <shard/parsing/TokenType.hpp>
 
+#include <shard/parsing/nodes/blocks/ArrowClauseSyntax.hpp>
 #include <shard/parsing/nodes/lists/ArgumentsListSyntax.hpp>
 #include <shard/parsing/nodes/lists/ParametersListSyntax.hpp>
 
@@ -1238,6 +1239,21 @@ void PlacementAnalyzer::visit_catch_clause(const CatchClauseSyntax* node)
 
 	declare_local(lookup_symbol<VariableSymbol>(node));
 	SyntaxVisitor::visit_catch_clause(node);
+}
+
+void PlacementAnalyzer::visit_arrow_clause(const ArrowClauseSyntax* node)
+{
+	if (node == nullptr)
+		return;
+
+	SyntaxVisitor::visit_arrow_clause(node);
+
+	Frame* frame = current_frame();
+	MethodSymbol* method = frame != nullptr ? frame->method : nullptr;
+	if (method != nullptr && method->get_return_type() == get_symbol_table().get_void_primitive())
+		return;
+
+	record_return(node->get_expression());
 }
 
 void PlacementAnalyzer::visit_return_statement(const ReturnStatementSyntax* node)

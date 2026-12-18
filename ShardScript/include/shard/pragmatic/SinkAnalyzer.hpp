@@ -139,6 +139,7 @@ namespace shard
 		void visit_binary_expression(const BinaryExpressionSyntax* node) override;
 		void visit_invokation_expression(const InvokationExpressionSyntax* node) override;
 		void visit_object_creation_expression(const ObjectExpressionSyntax* node) override;
+		void visit_arrow_clause(const ArrowClauseSyntax* node) override;
 		void visit_return_statement(const ReturnStatementSyntax* node) override;
 		void visit_throw_statement(const ThrowStatementSyntax* node) override;
 	};
