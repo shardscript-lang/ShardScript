@@ -1497,6 +1497,28 @@ void ByteCodeEmitter::visit_cast_expression(const CastExpressionSyntax* node)
 	targetType = substitute_type(targetType);
 
 	StructSymbol* sourceType = substitute_type(get_model().get_expression_type(node->get_expression()));
+
+	OperatorSymbol* conversion = lookup_symbol<OperatorSymbol>(node);
+	if (conversion != nullptr)
+	{
+		StructSymbol* ownerType = owner_type_of(conversion);
+		StructSymbol* receiverType = ownerType;
+		if (sourceType != nullptr && sourceType->get_kind() == SyntaxKind::GenericType && static_cast<GenericTypeSymbol*>(sourceType)->get_underlaying_type() == ownerType)
+			receiverType = sourceType;
+		else if (targetType != nullptr && targetType->get_kind() == SyntaxKind::GenericType && static_cast<GenericTypeSymbol*>(targetType)->get_underlaying_type() == ownerType)
+			receiverType = targetType;
+
+		MethodSymbol* target = resolve_call_target(node, conversion, receiverType);
+		if (target == nullptr)
+			return;
+
+		emit_converted(node->get_expression());
+		emit_call_method(target, ReturnSlotSentinel, targetType);
+		eval_pop(1);
+		eval_push_type(targetType != nullptr ? targetType : target->get_return_type());
+		return;
+	}
+
 	bool targetNullable = targetType != nullptr && targetType->get_kind() == SyntaxKind::NullableType;
 	bool sourceNullable = sourceType != nullptr && sourceType->get_kind() == SyntaxKind::NullableType;
 
