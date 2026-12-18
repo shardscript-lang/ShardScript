@@ -315,7 +315,7 @@ bool ExpressionBinder::match_method_arguments(SyntaxToken blameToken, std::span<
 	std::size_t expectedArguments = parameters.size() - parameterOffset;
 	if (expectedArguments != arguments.size())
 	{
-		get_diagnostics().report_error(blameToken, gmt::wconcat(L"Method expects ", std::to_wstring(expectedArguments), L" arguments but got ", std::to_wstring(arguments.size())));
+		get_diagnostics().report_error(blameToken, gmt::wconcat(L"'", blameToken.get_lexeme(), L"' expects ", std::to_wstring(expectedArguments), expectedArguments == 1 ? L" argument, but got " : L" arguments, but got ", std::to_wstring(arguments.size())));
 		return false;
 	}
 
@@ -326,7 +326,7 @@ bool ExpressionBinder::match_method_arguments(SyntaxToken blameToken, std::span<
 
 		if ((parameter == nullptr) || (argument == nullptr) || (argument->get_expression() == nullptr))
 		{
-			get_diagnostics().report_error(blameToken, gmt::wconcat(L"Invalid argument at position ", std::to_wstring(i - parameterOffset)));
+			get_diagnostics().report_error(blameToken, gmt::wconcat(L"Invalid argument #", std::to_wstring(i - parameterOffset + 1), L" for '", blameToken.get_lexeme(), L"'"));
 			return false;
 		}
 
@@ -340,7 +340,7 @@ bool ExpressionBinder::match_method_arguments(SyntaxToken blameToken, std::span<
 
 		if (conversion_score(parameterType, argumentType) < 0)
 		{
-			get_diagnostics().report_error(blameToken, gmt::wconcat(L"Argument type mismatch for parameter '", parameter->get_name(), L"': expected '", get_model().get_type_display_name(parameterType), L"' but got '", get_model().get_type_display_name(argumentType), L"'"));
+			get_diagnostics().report_error(argument->get_location(), gmt::wconcat(L"Cannot pass value of type '", get_model().get_type_display_name(argumentType), L"' for parameter '", parameter->get_name(), L"' of type '", get_model().get_type_display_name(parameterType), L"'"));
 			return false;
 		}
 	}
@@ -776,7 +776,7 @@ bool ExpressionBinder::check_method_type_constraints(MethodSymbol* method, std::
 			if (get_model().type_satisfies_constraint(argument, constraint))
 				continue;
 
-			get_diagnostics().report_error(blameToken, gmt::wconcat(L"Type argument '", argument->get_name(), L"' does not satisfy the constraint '", constraint->get_name(), L"' on type parameter '", typeParameter->get_name(), L"'"));
+			get_diagnostics().report_error(blameToken, gmt::wconcat(L"Type argument '", get_model().get_type_display_name(argument), L"' does not satisfy the constraint '", get_model().get_type_display_name(constraint), L"' on type parameter '", typeParameter->get_name(), L"'"));
 			satisfied = false;
 		}
 	}
@@ -862,7 +862,7 @@ MethodSymbol* ExpressionBinder::resolve_method(const InvokationExpressionSyntax*
 
 	if ((node->get_arguments() == nullptr))
 	{
-		get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Method '", methodName, L"' invocation has no arguments list"));
+		get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Call to '", methodName, L"' is missing an argument list"));
 		return nullptr;
 	}
 
@@ -1147,13 +1147,13 @@ MethodSymbol* ExpressionBinder::resolve_method(const InvokationExpressionSyntax*
 	{
 		if (staticContext && best->get_linking() == LINK_INSTANCE)
 		{
-			get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Cannot call instance method '", methodName, L"' from type context"));
+			get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Cannot call instance method '", methodName, L"' from a static context"));
 			return nullptr;
 		}
 
 		if (!staticContext && best->get_linking() == LINK_STATIC && !bestExtension)
 		{
-			get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Cannot call static method '", methodName, L"' on instance reference"));
+			get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Cannot call static method '", methodName, L"' on an instance"));
 			return nullptr;
 		}
 	}
@@ -1372,7 +1372,12 @@ void ExpressionBinder::visit_object_creation_expression(const ObjectExpressionSy
 			StructSymbol* sizeType = get_expression_type(node->get_array_size());
 			bool sizeIsInteger = sizeType != nullptr && sizeType == get_symbol_table().get_integer_primitive();
 			if (!sizeIsInteger)
-				get_diagnostics().report_error(node->get_new_token(), L"Array size must be an integer");
+			{
+				if (sizeType != nullptr)
+					get_diagnostics().report_error(node->get_array_size()->get_location(), gmt::wconcat(L"Array size must be of type 'int', but got '", get_model().get_type_display_name(sizeType), L"'"));
+				else
+					get_diagnostics().report_error(node->get_new_token(), L"Array size must be of type 'int'");
+			}
 		}
 
 		ArrayTypeSymbol* arrayType = m_factory.create_array_type(elementType);
@@ -1450,7 +1455,7 @@ StructSymbol* ExpressionBinder::analyze_qualified_invokation_expression(const In
 
 	if ((node->get_arguments() == nullptr))
 	{
-		get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Method '", methodName, L"' invocation has no arguments list"));
+		get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Call to '", methodName, L"' is missing an argument list"));
 		return nullptr;
 	}
 

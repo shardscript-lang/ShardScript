@@ -140,7 +140,7 @@ StructSymbol* ExpressionBinder::analyze_member_access_expression(const MemberAcc
 
 	if (!currentType->is_type())
 	{
-		diagnostics.report_error(location, gmt::wconcat(L"Cannot access member on non-type '", currentType->get_name(), L"'"));
+		diagnostics.report_error(location, gmt::wconcat(L"Cannot access member on non-type '", get_model().get_type_display_name(currentType), L"'"));
 		return nullptr;
 	}
 
@@ -194,7 +194,7 @@ StructSymbol* ExpressionBinder::analyze_member_access_expression(const MemberAcc
 				return accessOperator->get_return_type();
 			}
 
-			diagnostics.report_error(location, gmt::wconcat(L"Member '", memberName, L"' not found in type '", currentType->get_name(), L"'"));
+			diagnostics.report_error(location, gmt::wconcat(L"Member '", memberName, L"' not found in type '", get_model().get_type_display_name(currentType), L"'"));
 			return nullptr;
 		}
 	}
@@ -268,10 +268,10 @@ StructSymbol* ExpressionBinder::resolve_symbol_type(SyntaxSymbol* symbol, Syntax
 			{
 				bool staticContext = get_is_static_context(previous);
 				if (staticContext && field->get_linking() == LINK_INSTANCE)
-					diagnostics.report_error(location, gmt::wconcat(L"Cannot access instance field '", field->get_full_name(), L"' from type context"));
+					diagnostics.report_error(location, gmt::wconcat(L"Cannot access instance field '", field->get_full_name(), L"' from a static context"));
 
 				if (!staticContext && field->get_linking() == LINK_STATIC && !field->get_is_enum_value())
-					diagnostics.report_error(location, gmt::wconcat(L"Cannot access static field '", field->get_full_name(), L"' from instance reference"));
+					diagnostics.report_error(location, gmt::wconcat(L"Cannot access static field '", field->get_full_name(), L"' on an instance"));
 			}
 
 			return fieldType;
@@ -629,13 +629,13 @@ StructSymbol* ExpressionBinder::analyze_property_access_expression(SyntaxToken i
 		bool staticContext = get_is_static_context(previous);
 		if (staticContext && accessor->get_linking() == LINK_INSTANCE)
 		{
-			diagnostics.report_error(location, gmt::wconcat(L"Cannot access instance property '", memberName, L"' from type context"));
+			diagnostics.report_error(location, gmt::wconcat(L"Cannot access instance property '", memberName, L"' from a static context"));
 			return nullptr;
 		}
 
 		if (!staticContext && accessor->get_linking() == LINK_STATIC)
 		{
-			diagnostics.report_error(location, gmt::wconcat(L"Cannot access static property '", memberName, L"' from instance reference"));
+			diagnostics.report_error(location, gmt::wconcat(L"Cannot access static property '", memberName, L"' on an instance"));
 			return nullptr;
 		}
 	}
@@ -724,7 +724,7 @@ StructSymbol* ExpressionBinder::analyze_indexator_expression(const IndexatorExpr
 				visit_expression(argument->get_expression());
 				StructSymbol* argumentType = get_expression_type(argument->get_expression());
 				if (argumentType != nullptr && argumentType != get_symbol_table().get_integer_primitive())
-					get_diagnostics().report_error(node->get_location(), L"Array index must be an integer");
+					get_diagnostics().report_error(argument->get_location(), gmt::wconcat(L"Array index must be of type 'int', but got '", get_model().get_type_display_name(argumentType), L"'"));
 			}
 		}
 
@@ -829,7 +829,7 @@ IndexatorSymbol* ExpressionBinder::resolve_indexator(const IndexatorExpressionSy
 
 	if (selected == nullptr)
 	{
-		diagnostics.report_error(location, gmt::wconcat(L"No indexators for type '", currentType->get_name(), L"' found that accept the supplied arguments"));
+		diagnostics.report_error(location, gmt::wconcat(L"No indexer for type '", get_model().get_type_display_name(currentType), L"' accepts the supplied arguments"));
 		return nullptr;
 	}
 
@@ -838,7 +838,7 @@ IndexatorSymbol* ExpressionBinder::resolve_indexator(const IndexatorExpressionSy
 	{
 		if (selected->get_linking() == LINK_INSTANCE && !has_implicit_this())
 		{
-			diagnostics.report_error(location, L"Cannot call instance indexator from a static context");
+			diagnostics.report_error(location, L"Cannot invoke instance indexer from a static context");
 			return nullptr;
 		}
 	}
@@ -847,13 +847,13 @@ IndexatorSymbol* ExpressionBinder::resolve_indexator(const IndexatorExpressionSy
 		bool staticContext = get_is_static_context(previous);
 		if (staticContext && selected->get_linking() == LINK_INSTANCE)
 		{
-			diagnostics.report_error(location, L"Cannot call instance indexator from type context");
+			diagnostics.report_error(location, L"Cannot invoke instance indexer from a static context");
 			return nullptr;
 		}
 
 		if (!staticContext && selected->get_linking() == LINK_STATIC)
 		{
-			diagnostics.report_error(location, L"Cannot call static indexator on instance reference");
+			diagnostics.report_error(location, L"Cannot invoke static indexer on an instance");
 			return nullptr;
 		}
 	}

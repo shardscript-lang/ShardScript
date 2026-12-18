@@ -167,7 +167,7 @@ namespace
 			if (multiplier > 1)
 			{
 				if (raw > (std::numeric_limits<std::int64_t>::max)() / static_cast<long long>(multiplier))
-					return { false, L"Multiplication overflow" };
+					return { false, gmt::wconcat(L"Integer literal '", word, L"' overflows 64-bit signed integer") };
 
 				raw *= static_cast<long long>(multiplier);
 			}
@@ -307,9 +307,9 @@ StructSymbol* ExpressionBinder::analyze_literal_expression(const LiteralExpressi
 		{
 			std::wstring_view lexeme = literal.get_lexeme();
 			if (lexeme.empty())
-				get_diagnostics().report_error(node->get_location(), L"empty Char literal");
+				get_diagnostics().report_error(node->get_location(), L"Empty 'char' literal");
 			else if (lexeme.size() > 1)
-				get_diagnostics().report_error(node->get_location(), L"invalid Char literal length");
+				get_diagnostics().report_error(node->get_location(), L"Character literal must contain exactly one character");
 			else
 				symbol->set_char_value(lexeme[0]);
 
@@ -328,7 +328,7 @@ void ExpressionBinder::visit_literal_expression(const LiteralExpressionSyntax* n
 		set_expression_type(node, type);
 
 	if ((type == nullptr) && node->get_literal().get_type() != TokenType::NullLiteral)
-		get_diagnostics().report_error(node->get_location(), L"Unsupported literal type");
+		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Unsupported literal '", node->get_literal().get_lexeme(), L"'"));
 }
 
 StructSymbol* ExpressionBinder::analyze_default_expression(const DefaultExpressionSyntax* node)
@@ -497,7 +497,7 @@ StructSymbol* ExpressionBinder::analyze_collection_expression(const CollectionEx
 				if (get_model().is_assignable_to(elementType, valueType))
 					record_conversion(value, elementType, valueType);
 				else
-					get_diagnostics().report_error(node->get_location(), L"Element have type different from collection's target type");
+					get_diagnostics().report_error(value->get_location(), gmt::wconcat(L"Cannot add element of type '", get_model().get_type_display_name(valueType), L"' to collection expecting '", get_model().get_type_display_name(elementType), L"'"));
 			}
 		}
 	}
@@ -538,7 +538,14 @@ void ExpressionBinder::visit_range_expression(const RangeExpressionSyntax* node)
 	bool leftIsInteger = leftType == table.get_integer_primitive();
 	bool rightIsInteger = rightType == table.get_integer_primitive();
 	if (!leftIsInteger || !rightIsInteger)
-		get_diagnostics().report_error(node->get_location(), L"Range bounds must be integers");
+	{
+		if (!leftIsInteger && leftType != nullptr)
+			get_diagnostics().report_error(node->get_left()->get_location(), gmt::wconcat(L"Range bound must be of type 'int', but got '", get_model().get_type_display_name(leftType), L"'"));
+		if (!rightIsInteger && rightType != nullptr)
+			get_diagnostics().report_error(node->get_right()->get_location(), gmt::wconcat(L"Range bound must be of type 'int', but got '", get_model().get_type_display_name(rightType), L"'"));
+		if ((leftType == nullptr) && (rightType == nullptr))
+			get_diagnostics().report_error(node->get_location(), L"Range bounds must be of type 'int'");
+	}
 
 	if (node != nullptr)
 		set_expression_type(node, static_cast<StructSymbol*>(table.get_standard_type(StandardTypes::RangeEnumerable)));

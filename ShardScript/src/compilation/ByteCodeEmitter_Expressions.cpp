@@ -766,7 +766,7 @@ void ByteCodeEmitter::visit_unary_expression(const UnaryExpressionSyntax* node)
 
 		if (!is_identifier_target(operand))
 		{
-			unsupported(node, L"increment of non-variable targets");
+			unsupported(node, L"incrementing non-variable targets");
 			return;
 		}
 
@@ -778,7 +778,7 @@ void ByteCodeEmitter::visit_unary_expression(const UnaryExpressionSyntax* node)
 
 		if (!slot.has_value())
 		{
-			unsupported(node, L"increment of non-variable targets");
+			unsupported(node, L"incrementing non-variable targets");
 			return;
 		}
 
@@ -971,7 +971,7 @@ void ByteCodeEmitter::emit_identifier_load(const SyntaxNode* node, const Express
 
 		default:
 		{
-			unsupported(node, L"this member access shape");
+			unsupported(node, L"this member access expression");
 			return;
 		}
 	}
@@ -1273,7 +1273,7 @@ void ByteCodeEmitter::visit_invokation_expression(const InvokationExpressionSynt
 
 		if (delegateType == nullptr)
 		{
-			unsupported(node, L"invokation of a non-delegate expression");
+			unsupported(node, L"invoking a non-delegate expression");
 			return;
 		}
 
@@ -1327,7 +1327,7 @@ void ByteCodeEmitter::visit_invokation_expression(const InvokationExpressionSynt
 
 	if (delegateType == nullptr)
 	{
-		unsupported(node, L"this invokation shape");
+		unsupported(node, L"this call expression");
 		return;
 	}
 
@@ -1392,7 +1392,7 @@ void ByteCodeEmitter::visit_indexator_expression(const IndexatorExpressionSyntax
 		MethodSymbol* getter = indexator->get_getter();
 		if (getter == nullptr)
 		{
-			unsupported(node, L"indexator without a getter");
+			unsupported(node, L"indexer without a getter");
 			return;
 		}
 
@@ -1585,7 +1585,7 @@ void ByteCodeEmitter::visit_collection_expression(const CollectionExpressionSynt
 	elementType = substitute_type(elementType);
 	if (elementType == nullptr)
 	{
-		unsupported(node, L"collection expression without a bound element type");
+		unsupported(node, L"collection literal without an inferred element type");
 		return;
 	}
 
@@ -1611,7 +1611,7 @@ void ByteCodeEmitter::visit_object_creation_expression(const ObjectExpressionSyn
 		ArrayTypeSymbol* arrayType = lookup_symbol<ArrayTypeSymbol>(node);
 		if (arrayType == nullptr)
 		{
-			unsupported(node, L"array creation without a bound type");
+			unsupported(node, L"array creation without a resolved element type");
 			return;
 		}
 
@@ -1646,7 +1646,7 @@ void ByteCodeEmitter::emit_object_construction(const ObjectExpressionSyntax* nod
 	type = substitute_type(type);
 	if (type == nullptr)
 	{
-		unsupported(node, L"object creation without a bound type");
+		unsupported(node, L"object creation without a resolved type");
 		return;
 	}
 
@@ -1763,7 +1763,7 @@ void ByteCodeEmitter::visit_lambda_expression(const LambdaExpressionSyntax* node
 
 		if (typeParameterBound)
 		{
-			unsupported(node, L"lambdas using type-parameter typed signatures or captures");
+			unsupported(node, L"lambdas with generic type-parameter signatures or captures");
 			return;
 		}
 	}
@@ -1774,7 +1774,7 @@ void ByteCodeEmitter::visit_lambda_expression(const LambdaExpressionSyntax* node
 
 	if (checker.get_captured())
 	{
-		unsupported(node, L"capturing instance members");
+		unsupported(node, L"capturing instance members in a lambda");
 		return;
 	}
 
@@ -1809,7 +1809,7 @@ void ByteCodeEmitter::visit_lambda_expression(const LambdaExpressionSyntax* node
 
 			if (!capturedSlot.has_value() && (outerField == nullptr))
 			{
-				unsupported(node, L"unresolvable lambda capture");
+				unsupported(node, L"unresolved lambda capture");
 				return;
 			}
 

@@ -275,7 +275,7 @@ void TypeBinder::import_namespace(const UsingDirectiveSyntax* node, NamespaceSym
 
 	if (current->get_imported_namespaces().count(namespaceSymbol) != 0)
 	{
-		get_diagnostics().report_error(node->get_location(), L"Namespace is already imported");
+		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Namespace '", namespaceSymbol->get_name(), L"' is already imported"));
 		return;
 	}
 
@@ -381,7 +381,7 @@ void TypeBinder::bind_base_types(StructSymbol* symbol, const BaseTypesListSyntax
 			}
 		}
 
-		get_diagnostics().report_error(baseType->get_location(), L"Base type must be an interface");
+		get_diagnostics().report_error(baseType->get_location(), gmt::wconcat(L"Type '", get_model().get_type_display_name(baseSymbol), L"' is not an interface and cannot be implemented"));
 	}
 }
 
@@ -488,7 +488,7 @@ void TypeBinder::validate_interface_conformance(StructSymbol* symbol, const Stru
 
 	auto report_missing = [&](StructSymbol* interfaceType, std::wstring_view memberName)
 	{
-		get_diagnostics().report_error(location, gmt::wconcat(L"Type '", symbol->get_name(), L"' does not implement member '", memberName, L"' of interface '", interfaceType->get_name(), L"'"));
+		get_diagnostics().report_error(location, gmt::wconcat(L"Type '", model.get_type_display_name(symbol), L"' does not implement member '", memberName, L"' of interface '", model.get_type_display_name(interfaceType), L"'"));
 	};
 
 	for (StructSymbol* interfaceType : symbol->interfaces)
@@ -862,7 +862,7 @@ void TypeBinder::visit_try_statement(const TryStatementSyntax* node)
 		{
 			StructSymbol* throwable = static_cast<StructSymbol*>(get_symbol_table().get_standard_type(StandardTypes::IThrowable));
 			if (!get_model().is_assignable_to(throwable, exceptionType))
-				get_diagnostics().report_error(clause->get_exception_type()->get_location(), L"Catch type must implement IThrowable");
+				get_diagnostics().report_error(clause->get_exception_type()->get_location(), gmt::wconcat(L"Catch type '", get_model().get_type_display_name(exceptionType), L"' must implement 'IThrowable'"));
 		}
 
 		VariableSymbol* catchVariable = lookup_symbol<VariableSymbol>(clause);
@@ -959,20 +959,20 @@ void TypeBinder::visit_predefined_type(const PredefinedTypeSyntax* node)
 
 		case TokenType::VarKeyword:
 		{
-			get_diagnostics().report_error(node->get_location(), L"Implicitly typed variables are not supported");
+			get_diagnostics().report_error(node->get_location(), L"'var' can only be used for local variables with an initializer");
 			return;
 		}
 
 		default:
 		{
-			get_diagnostics().report_error(node->get_location(), L"Unknown primitive type");
+			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Unknown primitive type '", node->get_type_token().get_lexeme(), L"'"));
 			return;
 		}
 	}
 
 	if (symbol == nullptr)
 	{
-		get_diagnostics().report_error(node->get_location(), L"Primitive type wasn't resolved");
+		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Built-in type '", node->get_type_token().get_lexeme(), L"' could not be resolved"));
 		return;
 	}
 
@@ -1034,7 +1034,7 @@ void TypeBinder::visit_identifier_name_type(const IdentifierNameTypeSyntax* node
 			return;
 		}
 
-		get_diagnostics().report_error(node->get_location(), L"Symbol wasn't found in current scope");
+		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Type '", name, L"' could not be found in the current scope"));
 		return;
 	}
 
@@ -1044,14 +1044,14 @@ void TypeBinder::visit_identifier_name_type(const IdentifierNameTypeSyntax* node
 		get_symbol_table().bind_symbol<StructSymbol>(node, typeParameter);
 
 		if (!is_symbol_accessible(typeParameter, get_symbol_table().lookup_node(typeParameter), node))
-			get_diagnostics().report_error(node->get_location(), L"Symbol inaccessible");
+			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Type parameter '", name, L"' is inaccessible due to its protection level"));
 
 		return;
 	}
 
 	if (!symbol->is_type())
 	{
-		get_diagnostics().report_error(node->get_location(), L"Symbol is not a type");
+		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"'", name, L"' is not a type"));
 		return;
 	}
 
@@ -1059,7 +1059,7 @@ void TypeBinder::visit_identifier_name_type(const IdentifierNameTypeSyntax* node
 	get_symbol_table().bind_symbol<StructSymbol>(node, typeSymbol);
 
 	if (!is_symbol_accessible(typeSymbol, get_symbol_table().lookup_node(typeSymbol), node))
-		get_diagnostics().report_error(node->get_location(), L"Symbol inaccessible");
+		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Type '", name, L"' is inaccessible due to its protection level"));
 }
 
 NamespaceSymbol* TypeBinder::resolve_namespace_type(const TypeSyntax* type)
@@ -1130,7 +1130,7 @@ void TypeBinder::visit_qualified_name_type(const QualifiedNameTypeSyntax* node)
 		}
 	}
 
-	get_diagnostics().report_error(node->get_location(), L"Type '" + gmt::wstring(node->get_identifier().get_lexeme()) + L"' not found in namespace");
+	get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Type '", node->get_identifier().get_lexeme(), L"' not found in namespace '", namespaceSymbol->get_name(), L"'"));
 }
 
 void TypeBinder::visit_array_type(const ArrayTypeSyntax* node)
@@ -1184,7 +1184,7 @@ void TypeBinder::visit_generic_type(const GenericTypeSyntax* node)
 
 	if ((node->get_type_arguments() == nullptr) || node->get_type_arguments()->get_types().empty())
 	{
-		get_diagnostics().report_error(node->get_location(), L"Generic type requires type arguments");
+		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Generic type '", underlaying->get_name(), L"' requires type arguments"));
 		return;
 	}
 
@@ -1208,7 +1208,7 @@ void TypeBinder::visit_generic_type(const GenericTypeSyntax* node)
 
 	if (argumentCount != parameterCount)
 	{
-		get_diagnostics().report_error(node->get_location(), gmt::wstring(L"Type requires " + std::to_wstring(parameterCount) + L" type arguments, but got " + std::to_wstring(argumentCount)));
+		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Type '", underlaying->get_name(), L"' requires ", std::to_wstring(parameterCount), parameterCount == 1 ? L" type argument, but got " : L" type arguments, but got ", std::to_wstring(argumentCount)));
 		return;
 	}
 
@@ -1239,7 +1239,7 @@ void TypeBinder::visit_generic_type(const GenericTypeSyntax* node)
 
 			if (!get_model().type_satisfies_constraint(argument, constraint))
 			{
-				get_diagnostics().report_error(node->get_location(), L"Type argument '" + gmt::wstring(argument->get_name()) + L"' does not satisfy the constraint '" + gmt::wstring(constraint->get_name()) + L"' on type parameter '" + gmt::wstring(typeParameter->get_name()) + L"'");
+				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Type argument '", get_model().get_type_display_name(argument), L"' does not satisfy the constraint '", get_model().get_type_display_name(constraint), L"' on type parameter '", typeParameter->get_name(), L"'"));
 			}
 		}
 	}

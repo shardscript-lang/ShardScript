@@ -260,7 +260,7 @@ void ControlFlowAnalyzer::report_missing_return(const TextLocation& location, St
 
 	get_diagnostics().report_error(
 		location,
-		gmt::wconcat(L"Method must return a value of type '", returnType->get_name(), L"'"));
+		gmt::wconcat(L"Method must return a value of type '", get_model().get_type_display_name(returnType), L"'"));
 }
 
 ControlFlowAnalyzer::FlowState ControlFlowAnalyzer::merge_branches(FlowState a, FlowState b)
@@ -1177,7 +1177,7 @@ void ControlFlowAnalyzer::report_effect_diagnostics()
 			if (edge.callee == nullptr)
 			{
 				if (!edge.isTryWrapped && !edge.catchesAll)
-					get_diagnostics().report_error(edge.callSite, L"Call may throw an exception");
+					get_diagnostics().report_error(edge.callSite, L"Delegate call may throw an exception; handle it with 'try/catch' or propagate with 'try'");
 
 				continue;
 			}
@@ -1206,7 +1206,7 @@ void ControlFlowAnalyzer::report_edge_diagnostics(const CallEdge& edge)
 				{
 					reportedTypes.insert(thrownType);
 
-					std::wstring_view typeName = (thrownType == nullptr) ? L"unknown" : thrownType->get_name();
+					gmt::wstring typeName = (thrownType == nullptr) ? L"unknown" : get_model().get_type_display_name(thrownType);
 					get_diagnostics().report_error(
 						edge.callSite,
 						gmt::wconcat(L"Await on '", callee->get_name(), L"' may throw '", typeName, L"'"));
@@ -1223,7 +1223,7 @@ void ControlFlowAnalyzer::report_edge_diagnostics(const CallEdge& edge)
 			{
 				reportedTypes.insert(thrownType);
 
-				std::wstring_view typeName = (thrownType == nullptr) ? L"unknown" : thrownType->get_name();
+				gmt::wstring typeName = (thrownType == nullptr) ? L"unknown" : get_model().get_type_display_name(thrownType);
 				get_diagnostics().report_error(
 					edge.callSite,
 					gmt::wconcat(L"Call to '", callee->get_name(), L"' may throw '", typeName, L"'"));

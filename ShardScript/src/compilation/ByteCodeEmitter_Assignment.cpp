@@ -38,7 +38,7 @@ void ByteCodeEmitter::emit_assignment(const BinaryExpressionSyntax* node)
 			MethodSymbol* setter = symbol->get_setter();
 			if (setter == nullptr)
 			{
-				unsupported(node, L"indexator without a setter");
+				unsupported(node, L"indexer without a setter");
 				return;
 			}
 
@@ -99,7 +99,7 @@ void ByteCodeEmitter::emit_assignment(const BinaryExpressionSyntax* node)
 
 	if (!is_identifier_target(target))
 	{
-		unsupported(node, L"this assignment target");
+		unsupported(node, L"assignment to this target");
 		return;
 	}
 
@@ -252,7 +252,7 @@ void ByteCodeEmitter::emit_compound_assignment(const BinaryExpressionSyntax* nod
 	const ExpressionSyntax* target = node->get_left();
 	if (!is_identifier_target(target))
 	{
-		unsupported(node, L"compound assignment on this target");
+		unsupported(node, L"compound assignment to this target");
 		return;
 	}
 

@@ -304,7 +304,7 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 
 		if (!model.is_assignable_to(leftType, rightType))
 		{
-			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Type mismatch in assignment: expected '", model.get_type_display_name(leftType), L"' but got '", model.get_type_display_name(rightType), L"'"));
+			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Cannot assign value of type '", model.get_type_display_name(rightType), L"' to target of type '", model.get_type_display_name(leftType), L"'"));
 			return leftType;
 		}
 
@@ -371,7 +371,7 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 	{
 		if (leftIsNull || leftType->get_kind() != SyntaxKind::NullableType)
 		{
-			get_diagnostics().report_error(node->get_location(), L"Left operand of ?? must be a nullable value");
+			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Left operand of '?\?' must be nullable, but got '", model.get_type_display_name(leftType), L"'"));
 			return leftType;
 		}
 
@@ -387,14 +387,14 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 		{
 			StructSymbol* rightUnderlaying = gmt::as<NullableTypeSymbol>(rightType)->get_underlaying_type();
 			if (!SemanticModel::are_types_equal(underlaying, rightUnderlaying))
-				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Type mismatch in ??: expected '", model.get_type_display_name(leftType), L"' but got '", model.get_type_display_name(rightType), L"'"));
+				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Fallback operand of '?\?' has type '", model.get_type_display_name(rightType), L"', which is not compatible with '", model.get_type_display_name(leftType), L"'"));
 
 			return leftType;
 		}
 
 		if (!model.is_assignable_to(underlaying, rightType))
 		{
-			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Type mismatch in ??: expected '", model.get_type_display_name(underlaying), L"' but got '", model.get_type_display_name(rightType), L"'"));
+			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Fallback operand of '?\?' has type '", model.get_type_display_name(rightType), L"', which is not assignable to '", model.get_type_display_name(underlaying), L"'"));
 			return leftType;
 		}
 
@@ -455,7 +455,7 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 		if ((!isRightPrimitive || !isLeftPrimitive) && !operatorIsEquality && !enumBitwise)
 		{
 			StructSymbol* errorType = !isLeftPrimitive ? leftType : rightType;
-			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' is not defined for type '", errorType->get_name(), L"'"));
+			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' is not defined for type '", model.get_type_display_name(errorType), L"'"));
 			return nullptr;
 		}
 	}
@@ -475,7 +475,7 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 
 			if (!comparable)
 			{
-				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Type mismatch in comparison: '", leftType->get_name(), L"' and '", rightType->get_name(), L"'"));
+				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' cannot be applied to operands of type '", model.get_type_display_name(leftType), L"' and '", model.get_type_display_name(rightType), L"'"));
 			}
 
 			return table.get_boolean_primitive();
@@ -503,7 +503,7 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 				EnumSymbol* enumSymbol = static_cast<EnumSymbol*>(leftType);
 				if (!enumSymbol->get_is_flags())
 				{
-					get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Cannot combine values of non-flags enum '", leftType->get_name(), L"'"));
+					get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Cannot combine values of non-flags enum '", model.get_type_display_name(leftType), L"'"));
 					return leftType;
 				}
 
@@ -518,7 +518,7 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 
 			if (!boolOp && !bitwiseOp)
 			{
-				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' is not defined for type '", leftType->get_name(), L"'"));
+				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' cannot be applied to operands of type '", model.get_type_display_name(leftType), L"' and '", model.get_type_display_name(rightType), L"'"));
 				return nullptr;
 			}
 
@@ -533,7 +533,7 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 
 			if (!is_integral_primitive(leftType, table) || !is_integral_primitive(rightType, table))
 			{
-				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' is not defined for type '", leftType->get_name(), L"'"));
+				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' cannot be applied to operands of type '", model.get_type_display_name(leftType), L"' and '", model.get_type_display_name(rightType), L"'"));
 				return nullptr;
 			}
 
@@ -550,7 +550,7 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 
 			if (!is_numeric_primitive(leftType, table) || !is_numeric_primitive(rightType, table))
 			{
-				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Type mismatch in addition: '", leftType->get_name(), L"' and '", rightType->get_name(), L"'"));
+				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' cannot be applied to operands of type '", model.get_type_display_name(leftType), L"' and '", model.get_type_display_name(rightType), L"'"));
 				return nullptr;
 			}
 
@@ -571,7 +571,7 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 
 			if (!is_numeric_primitive(leftType, table) || !is_numeric_primitive(rightType, table))
 			{
-				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Type mismatch in arithmetic operation: '", leftType->get_name(), L"' and '", rightType->get_name(), L"'"));
+				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' cannot be applied to operands of type '", model.get_type_display_name(leftType), L"' and '", model.get_type_display_name(rightType), L"'"));
 				return nullptr;
 			}
 
@@ -588,7 +588,7 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 
 			if (!is_numeric_primitive(leftType, table) || !is_numeric_primitive(rightType, table))
 			{
-				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Type mismatch in addition assignment: '", leftType->get_name(), L"' and '", rightType->get_name(), L"'"));
+				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' cannot be applied to operands of type '", model.get_type_display_name(leftType), L"' and '", model.get_type_display_name(rightType), L"'"));
 				return nullptr;
 			}
 
@@ -606,7 +606,7 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 		{
 			if (!is_numeric_primitive(leftType, table) || !is_numeric_primitive(rightType, table))
 			{
-				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Type mismatch in arithmetic assignment: '", leftType->get_name(), L"' and '", rightType->get_name(), L"'"));
+				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' cannot be applied to operands of type '", model.get_type_display_name(leftType), L"' and '", model.get_type_display_name(rightType), L"'"));
 				return nullptr;
 			}
 
@@ -661,13 +661,13 @@ StructSymbol* ExpressionBinder::analyze_unary_expression(const UnaryExpressionSy
 			return operatorMethod->get_return_type();
 		}
 
-		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' is not defined for type '", expressionType->get_name(), L"'"));
+		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' is not defined for type '", get_model().get_type_display_name(expressionType), L"'"));
 		return nullptr;
 	}
 
 	if (!get_model().is_primitive_type(expressionType))
 	{
-		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' is not defined for type '", expressionType->get_name(), L"'"));
+		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' is not defined for type '", get_model().get_type_display_name(expressionType), L"'"));
 		return nullptr;
 	}
 
@@ -677,7 +677,7 @@ StructSymbol* ExpressionBinder::analyze_unary_expression(const UnaryExpressionSy
 		{
 			if (expressionType != table.get_boolean_primitive())
 			{
-				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Logical NOT operator requires boolean type, got '", expressionType->get_name(), L"'"));
+				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '!' requires operand of type 'bool', but got '", get_model().get_type_display_name(expressionType), L"'"));
 				return nullptr;
 			}
 
@@ -691,7 +691,7 @@ StructSymbol* ExpressionBinder::analyze_unary_expression(const UnaryExpressionSy
 		{
 			if (expressionType != table.get_integer_primitive() && expressionType != table.get_float_primitive())
 			{
-				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Arithmetic unary operator requires numeric type, got '", expressionType->get_name(), L"'"));
+				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' requires a numeric operand, but got '", get_model().get_type_display_name(expressionType), L"'"));
 				return nullptr;
 			}
 

@@ -46,6 +46,8 @@
 #include <shard/parsing/nodes/statements/TryStatementSyntax.hpp>
 #include <shard/parsing/nodes/statements/VariableStatementSyntax.hpp>
 
+#include <gmt/Concat.hpp>
+
 #include <optional>
 #include <string>
 #include <limits>
@@ -305,7 +307,7 @@ void DeclarationCollector::visit_struct_declaration(const StructDeclarationSynta
 		const SyntaxSymbol* parent = symbol->get_parent();
 		if (parent != nullptr && !is_namespace_scope(parent))
 		{
-			get_diagnostics().report_error(node->get_location(), L"Structs can only be declared inside Namespace");
+			get_diagnostics().report_error(node->get_location(), L"Structs can only be declared inside a namespace");
 		}
 	}
 
@@ -335,7 +337,7 @@ void DeclarationCollector::visit_interface_declaration(const InterfaceDeclaratio
 		const SyntaxSymbol* parent = symbol->get_parent();
 		if (parent != nullptr && !is_namespace_scope(parent))
 		{
-			get_diagnostics().report_error(node->get_location(), L"Interfaces can only be declared inside Namespace");
+			get_diagnostics().report_error(node->get_location(), L"Interfaces can only be declared inside a namespace");
 		}
 	}
 
@@ -394,7 +396,7 @@ void DeclarationCollector::visit_delegate_declaration(const DelegateDeclarationS
 		const SyntaxSymbol* parent = symbol->get_parent();
 		if (parent != nullptr && !is_namespace_scope(parent))
 		{
-			get_diagnostics().report_error(node->get_location(), L"Delegates can only be declared inside Namespace");
+			get_diagnostics().report_error(node->get_location(), L"Delegates can only be declared inside a namespace");
 		}
 	}
 
@@ -424,7 +426,7 @@ void DeclarationCollector::visit_enum_declaration(const EnumDeclarationSyntax* n
 		const SyntaxSymbol* parent = symbol->get_parent();
 		if (parent != nullptr && !is_namespace_scope(parent))
 		{
-			get_diagnostics().report_error(node->get_location(), L"Enums can only be declared inside Namespace");
+			get_diagnostics().report_error(node->get_location(), L"Enums can only be declared inside a namespace");
 		}
 	}
 
@@ -441,7 +443,7 @@ void DeclarationCollector::visit_enum_declaration(const EnumDeclarationSyntax* n
 		{
 			if (symbol->get_is_flags())
 			{
-				get_diagnostics().report_error(fieldNode->get_identifier(), L"Flags enum fields cannot have initializers.");
+				get_diagnostics().report_error(fieldNode->get_identifier(), L"Flags enum fields cannot have initializers");
 				continue;
 			}
 
@@ -488,7 +490,7 @@ void DeclarationCollector::visit_field_declaration(const FieldDeclarationSyntax*
 		const SyntaxSymbol* parent = symbol->get_parent();
 		if ((parent == nullptr) || !parent->is_type())
 		{
-			get_diagnostics().report_error(node->get_location(), L"Fields cannot be declared outside of Structures");
+			get_diagnostics().report_error(node->get_location(), L"Fields cannot be declared outside of a struct");
 		}
 		else if (parent->get_kind() == SyntaxKind::InterfaceDeclaration)
 		{
@@ -499,7 +501,7 @@ void DeclarationCollector::visit_field_declaration(const FieldDeclarationSyntax*
 			StructSymbol* ownerType = gmt::as<StructSymbol>(parent);
 
 			if (symbol->get_linking() == LINK_INSTANCE && ownerType->get_linking() == LINK_STATIC)
-				get_diagnostics().report_error(node->get_location(), L"Cannot declare a non static Field in static Type");
+				get_diagnostics().report_error(node->get_location(), L"Cannot declare a non-static field in a static type");
 
 			if (has_access_operator(ownerType) && symbol->get_accesibility() == ACS_PUBLIC)
 				get_diagnostics().report_error(node->get_location(), L"Type declaring access operator ('.') cannot have public fields");
@@ -557,15 +559,15 @@ void DeclarationCollector::visit_function_declaration(const FunctionDeclarationS
 	{
 		StructSymbol* ownerType = gmt::as<StructSymbol>(parent);
 		if (symbol->get_linking() == LINK_INSTANCE && ownerType->get_linking() == LINK_STATIC)
-			get_diagnostics().report_error(node->get_location(), L"Cannot declare a non static Method in static Type");
+			get_diagnostics().report_error(node->get_location(), L"Cannot declare a non-static method in a static type");
 	}
 	else if (parent->is_member())
 	{
-		get_diagnostics().report_error(node->get_location(), L"Methods cannot be declared inside of members");
+		get_diagnostics().report_error(node->get_location(), L"Methods cannot be declared inside another member");
 	}
 	else
 	{
-		get_diagnostics().report_error(node->get_location(), L"Methods cannot be declared inside of UNKNOWN");
+		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Method '", symbol->get_name(), L"' cannot be declared in this scope"));
 	}
 
 	if ((node->get_body() == nullptr))
@@ -574,7 +576,7 @@ void DeclarationCollector::visit_function_declaration(const FunctionDeclarationS
 		parentIsInterface = parentIsInterface && parent->get_kind() == SyntaxKind::InterfaceDeclaration;
 
 		if (!parentIsInterface)
-			get_diagnostics().report_error(node->get_location(), L"Method should have a Body, as it's not marked as 'abstract'");
+			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Method '", symbol->get_name(), L"' must declare a body"));
 	}
 	else
 	{
@@ -582,7 +584,7 @@ void DeclarationCollector::visit_function_declaration(const FunctionDeclarationS
 		parentIsInterface = parentIsInterface && parent->get_kind() == SyntaxKind::InterfaceDeclaration;
 
 		if (parentIsInterface)
-			get_diagnostics().report_error(node->get_location(), L"Method should not have a Body, as it's declared inside interface");
+			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Interface method '", symbol->get_name(), L"' cannot declare a body"));
 	}
 
 	if (symbol->get_name() == L"drop")
@@ -637,13 +639,13 @@ void DeclarationCollector::visit_operator_declaration(const OperatorDeclarationS
 	const SyntaxSymbol* parent = symbol->get_parent();
 	if (parent == nullptr)
 	{
-		get_diagnostics().report_error(node->get_location(), L"Cannot resolve Operators' owner Type");
+		get_diagnostics().report_error(node->get_location(), L"Operator must be declared inside a type");
 	}
 	else
 	{
 		if (!parent->is_type())
 		{
-			get_diagnostics().report_error(node->get_location(), L"Operators cannot be declared outside of Structures");
+			get_diagnostics().report_error(node->get_location(), L"Operators cannot be declared outside of a struct");
 		}
 		else
 		{
@@ -653,12 +655,12 @@ void DeclarationCollector::visit_operator_declaration(const OperatorDeclarationS
 			}
 			else if (ownerType != nullptr && ownerType->get_linking() == LINK_STATIC && node->get_operator_token().get_type() != TokenType::Delimeter)
 			{
-				get_diagnostics().report_error(node->get_location(), L"Cannot declare an operator overload in a static Type");
+				get_diagnostics().report_error(node->get_location(), L"Cannot declare an operator overload in a static type");
 			}
 		}
 
 		if (!is_interface_scope(parent) && (node->get_body() == nullptr))
-			get_diagnostics().report_error(node->get_location(), L"Operator overload should have a Body");
+			get_diagnostics().report_error(node->get_location(), L"Operator overload must declare a body");
 	}
 
 	if (!(node->get_return_type() == nullptr))
@@ -721,23 +723,23 @@ void DeclarationCollector::visit_constructor_declaration(const ConstructorDeclar
 	const SyntaxSymbol* parent = symbol->get_parent();
 	if (parent == nullptr)
 	{
-		get_diagnostics().report_error(node->get_location(), L"Cannot resolve Constructors' owner Type");
+		get_diagnostics().report_error(node->get_location(), L"Constructor must be declared inside a type");
 	}
 	else
 	{
 		if (!parent->is_type())
 		{
-			get_diagnostics().report_error(node->get_location(), L"Constructors cannot be declared outside of Structures");
+			get_diagnostics().report_error(node->get_location(), L"Constructors cannot be declared outside of a struct");
 		}
 		else
 		{
 			if (symbol->get_linking() == LINK_STATIC)
-				get_diagnostics().report_error(node->get_location(), L"Type Constructors' cannot be static");
+				get_diagnostics().report_error(node->get_location(), L"Constructors cannot be static");
 
 			if (is_interface_scope(parent))
 				get_diagnostics().report_error(node->get_location(), L"Constructors cannot be declared inside an interface");
 			else if ((node->get_body() == nullptr))
-				get_diagnostics().report_error(node->get_location(), L"Constructor should have a Body, as it's not marked as 'extern' or 'abstract'");
+				get_diagnostics().report_error(node->get_location(), L"Constructor must declare a body");
 		}
 	}
 
@@ -779,18 +781,18 @@ void DeclarationCollector::visit_property_declaration(const PropertyDeclarationS
 		}
 
 		if (isInterfaceProperty && (node->get_expression() != nullptr))
-			get_diagnostics().report_error(node->get_location(), L"Property should not have an initializer, as it's declared inside interface");
+			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Interface property '", symbol->get_name(), L"' cannot have an initializer"));
 
 		const SyntaxSymbol* parent = symbol->get_parent();
 		if ((parent == nullptr) || !parent->is_type())
 		{
-			get_diagnostics().report_error(node->get_location(), L"Properties cannot be declared outside of Structures");
+			get_diagnostics().report_error(node->get_location(), L"Properties cannot be declared outside of a type");
 		}
 		else
 		{
 			StructSymbol* ownerType = gmt::as<StructSymbol>(parent);
 			if (symbol->get_linking() == LINK_INSTANCE && ownerType->get_linking() == LINK_STATIC)
-				get_diagnostics().report_error(node->get_location(), L"Cannot declare a non static Property in static Type");
+				get_diagnostics().report_error(node->get_location(), L"Cannot declare a non-static property in a static type");
 		}
 	}
 
@@ -828,17 +830,17 @@ void DeclarationCollector::visit_indexator_declaration(const IndexatorDeclaratio
 	const SyntaxSymbol* parent = symbol->get_parent();
 	if (parent == nullptr)
 	{
-		get_diagnostics().report_error(node->get_location(), L"Cannot resolve Indexators' owner Type");
+		get_diagnostics().report_error(node->get_location(), L"Indexer must be declared inside a type");
 	}
 	else if (!parent->is_type())
 	{
-		get_diagnostics().report_error(node->get_location(), L"Indexators cannot be declared outside of Structures");
+		get_diagnostics().report_error(node->get_location(), L"Indexers cannot be declared outside of a type");
 	}
 	else
 	{
 		StructSymbol* ownerType = gmt::as<StructSymbol>(parent);
 		if (symbol->get_linking() == LINK_INSTANCE && ownerType->get_linking() == LINK_STATIC)
-			get_diagnostics().report_error(node->get_location(), L"Cannot declare a non static Indexator in static Type");
+			get_diagnostics().report_error(node->get_location(), L"Cannot declare a non-static indexer in a static type");
 	}
 
 	if (!(node->get_parameters_list() == nullptr))
@@ -851,7 +853,7 @@ void DeclarationCollector::visit_indexator_declaration(const IndexatorDeclaratio
 		node->get_setter()->accept(*this);
 
 	if ((node->get_getter() == nullptr) && (node->get_setter() == nullptr))
-		get_diagnostics().report_error(node->get_location(), L"Indexator should have at least one accessor");
+		get_diagnostics().report_error(node->get_location(), L"Indexer must have at least one accessor");
 
 	pop_scope();
 }
@@ -864,7 +866,7 @@ void DeclarationCollector::visit_accessor_declaration(const AccessorDeclarationS
 	const SyntaxNode* parentNode = node->get_parent();
 	if (parentNode->get_kind() != SyntaxKind::PropertyDeclaration && parentNode->get_kind() != SyntaxKind::IndexatorDeclaration)
 	{
-		get_diagnostics().report_error(node->get_location(), L"Accessors cannot be declared outside of Properties or Indexers");
+		get_diagnostics().report_error(node->get_location(), L"Accessors cannot be declared outside of a property or indexer");
 		return;
 	}
 
@@ -884,7 +886,7 @@ void DeclarationCollector::visit_accessor_declaration(const AccessorDeclarationS
 		return;
 
 	if (is_interface_scope(propertySymbol->get_parent()) && (node->get_body() != nullptr))
-		get_diagnostics().report_error(node->get_location(), L"Accessor should not have a Body, as it's declared inside interface");
+		get_diagnostics().report_error(node->get_location(), L"Interface accessor cannot declare a body");
 
 	AccessorSymbol* symbol = lookup_symbol<AccessorSymbol>(node);
 	if (symbol == nullptr)
@@ -893,7 +895,7 @@ void DeclarationCollector::visit_accessor_declaration(const AccessorDeclarationS
 		declare(symbol);
 
 		if ((symbol->get_parent() == nullptr))
-			get_diagnostics().report_error(node->get_location(), L"Cannot resolve Accessors' owner Type");
+			get_diagnostics().report_error(node->get_location(), L"Accessor must be declared inside a property or indexer");
 	}
 
 	if (node->get_body() != nullptr)

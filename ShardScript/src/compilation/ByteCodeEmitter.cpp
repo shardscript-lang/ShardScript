@@ -452,7 +452,7 @@ MethodSymbol* ByteCodeEmitter::resolve_call_target(const SyntaxNode* node, Metho
 		if (!methodGeneric)
 			return method;
 
-		unsupported(node, L"virtual generic method invokations");
+		unsupported(node, L"virtual generic method invocations");
 		return nullptr;
 	}
 
@@ -519,7 +519,14 @@ bool ByteCodeEmitter::enqueue_instantiation(GenericMethodSymbol* instantiation)
 		if (!m_instantiationLimitReported)
 		{
 			m_instantiationLimitReported = true;
-			get_diagnostics().report_error(TextLocation(), L"generic instantiation limit exceeded");
+			MethodSymbol* underlaying = (instantiation != nullptr) ? instantiation->get_underlaying_method() : nullptr;
+			const SyntaxNode* blameNode = (underlaying != nullptr) ? get_symbol_table().lookup_node(underlaying) : nullptr;
+			TextLocation location = (blameNode != nullptr) ? blameNode->get_location() : TextLocation();
+
+			if (underlaying != nullptr)
+				get_diagnostics().report_error(location, gmt::wconcat(L"Generic instantiation limit (", std::to_wstring(InstantiationLimit), L") exceeded while instantiating '", underlaying->get_name(), L"'"));
+			else
+				get_diagnostics().report_error(location, gmt::wconcat(L"Generic instantiation limit (", std::to_wstring(InstantiationLimit), L") exceeded"));
 		}
 
 		return false;
@@ -624,7 +631,7 @@ void ByteCodeEmitter::unsupported(const SyntaxNode* blame, const wchar_t* featur
 	if (blame != nullptr)
 		location = blame->get_location();
 
-	get_diagnostics().report_error(location, gmt::wconcat(feature, L" is not yet supported by the code generator"));
+	get_diagnostics().report_error(location, gmt::wconcat(L"Not yet supported: ", feature));
 }
 
 void ByteCodeEmitter::emit(SyntaxTree& tree)
@@ -718,19 +725,19 @@ void ByteCodeEmitter::pick_entry_points()
 {
 	if (m_entryPointCandidates.empty())
 	{
-		get_diagnostics().report_error(TextLocation(), L"program has no entry point: expected a static func Main()");
+		get_diagnostics().report_error(TextLocation(), L"Program has no entry point: expected a 'static func Main()'");
 		return;
 	}
 
 	if (m_entryPointCandidates.size() > 1)
 	{
-		get_diagnostics().report_error(TextLocation(), L"program has multiple entry points named Main");
+		get_diagnostics().report_error(TextLocation(), L"Program defines multiple entry points named 'Main'");
 		return;
 	}
 
 	if (m_entryPointCandidates.front()->get_is_async())
 	{
-		get_diagnostics().report_error(TextLocation(), L"entry point 'Main' cannot be async");
+		get_diagnostics().report_error(TextLocation(), L"Entry point 'Main' cannot be 'async'");
 		return;
 	}
 

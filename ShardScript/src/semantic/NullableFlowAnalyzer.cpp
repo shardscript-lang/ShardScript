@@ -347,11 +347,11 @@ void NullableFlowAnalyzer::report_unwrap(const ExpressionSyntax* expression)
 			return;
 
 		case NullState::DEFINITELY_NULL:
-			get_diagnostics().report_error(expression->get_location(), L"nullable value is always null here");
+			get_diagnostics().report_error(expression->get_location(), L"Nullable value is always 'null' here");
 			return;
 
 		default:
-			get_diagnostics().report_error(expression->get_location(), L"cannot prove that this nullable value is non-null; check for null or use ??");
+			get_diagnostics().report_error(expression->get_location(), L"Nullable value may be 'null' here; check for 'null' or use '?\?'");
 			return;
 	}
 }
