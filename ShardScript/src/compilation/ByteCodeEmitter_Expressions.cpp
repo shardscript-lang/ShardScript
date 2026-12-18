@@ -1523,8 +1523,8 @@ void ByteCodeEmitter::visit_is_expression(const IsExpressionSyntax* node)
 
 	node->get_expression()->accept(*this);
 	m_encoder.emit_is_instance(targetType);
+	eval_pop();
 	eval_push(sizeof(bool));
-	eval_pop(2);
 }
 
 void ByteCodeEmitter::visit_cast_expression(const CastExpressionSyntax* node)
@@ -1568,10 +1568,51 @@ void ByteCodeEmitter::visit_cast_expression(const CastExpressionSyntax* node)
 	bool targetNullable = targetType != nullptr && targetType->get_kind() == SyntaxKind::NullableType;
 	bool sourceNullable = sourceType != nullptr && sourceType->get_kind() == SyntaxKind::NullableType;
 
+	StructSymbol* targetBase = targetType;
+	while (targetBase != nullptr && targetBase->get_kind() == SyntaxKind::NullableType)
+		targetBase = static_cast<NullableTypeSymbol*>(targetBase)->get_underlaying_type();
+
+	StructSymbol* sourceBase = sourceType;
+	while (sourceBase != nullptr && sourceBase->get_kind() == SyntaxKind::NullableType)
+		sourceBase = static_cast<NullableTypeSymbol*>(sourceBase)->get_underlaying_type();
+
 	node->get_expression()->accept(*this);
 
-	if (targetNullable && sourceNullable)
+	if (targetNullable && get_model().is_null_type(sourceType))
 	{
+		m_encoder.emit_pop();
+		eval_pop();
+		m_encoder.emit_load_const_null();
+		eval_push_type(targetType);
+		return;
+	}
+
+	const bool targetIsScalarConversion = targetBase != nullptr
+		&& !get_model().is_reference_shaped(targetBase)
+		&& (get_model().is_primitive_type(targetBase) || targetBase->get_kind() == SyntaxKind::EnumDeclaration);
+
+	const bool staticallyAssignable = targetBase != nullptr && sourceBase != nullptr
+		&& get_model().is_assignable_to(targetBase, sourceBase);
+
+	if (staticallyAssignable)
+	{
+		if (sourceNullable && !targetNullable)
+			m_encoder.emit_assert_nonnull();
+
+		if (targetIsScalarConversion && !SemanticModel::are_types_equal(targetBase, sourceBase))
+			m_encoder.emit_cast_primitive(targetBase);
+
+		eval_pop();
+		eval_push_type(targetType);
+		return;
+	}
+
+	if (targetIsScalarConversion)
+	{
+		if (sourceNullable && !targetNullable)
+			m_encoder.emit_assert_nonnull();
+
+		m_encoder.emit_cast_primitive(targetBase);
 		eval_pop();
 		eval_push_type(targetType);
 		return;
@@ -1579,32 +1620,15 @@ void ByteCodeEmitter::visit_cast_expression(const CastExpressionSyntax* node)
 
 	if (targetNullable)
 	{
-		if (get_model().is_null_type(sourceType))
-		{
-			m_encoder.emit_pop();
-			eval_pop();
-			m_encoder.emit_load_const_null();
-			eval_push_type(targetType);
-			return;
-		}
-
-		return;
+		m_encoder.emit_cast_as(targetBase);
 	}
-
-	if (sourceNullable)
-	{
-		m_encoder.emit_assert_nonnull();
-		eval_pop();
-		eval_push_type(targetType);
-		return;
-	}
-
-	if (targetType != nullptr && get_model().is_primitive_type(targetType))
-		m_encoder.emit_cast_primitive(targetType);
-	else if (node->get_operator_token().get_type() == TokenType::AsOperator)
-		m_encoder.emit_cast_as(targetType);
 	else
-		m_encoder.emit_cast(targetType);
+	{
+		if (sourceNullable)
+			m_encoder.emit_assert_nonnull();
+
+		m_encoder.emit_cast(targetBase);
+	}
 
 	eval_pop();
 	eval_push_type(targetType);

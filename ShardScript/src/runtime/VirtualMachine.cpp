@@ -231,27 +231,20 @@ bool VirtualMachine::is_instance_of(const TypeShape* objectShape, StructSymbol* 
 		return false;
 
 	StructSymbol* baseType = objectShape->get_base_type();
-	while (baseType->get_kind() == SyntaxKind::NullableType)
+	while (baseType != nullptr && baseType->get_kind() == SyntaxKind::NullableType)
 		baseType = static_cast<NullableTypeSymbol*>(baseType)->get_underlaying_type();
 
-	while (targetType->get_kind() == SyntaxKind::NullableType)
+	while (targetType != nullptr && targetType->get_kind() == SyntaxKind::NullableType)
 		targetType = static_cast<NullableTypeSymbol*>(targetType)->get_underlaying_type();
 
-	if (baseType == targetType)
+	if (baseType == nullptr || targetType == nullptr)
+		return false;
+
+	if (SemanticModel::are_types_equal(baseType, targetType))
 		return true;
 
-	for (StructSymbol* interfaceType : baseType->interfaces)
-	{
-		if (interfaceType == nullptr)
-			continue;
-
-		StructSymbol* candidate = interfaceType;
-		if (candidate->get_kind() == SyntaxKind::GenericType)
-			candidate = static_cast<GenericTypeSymbol*>(candidate)->get_underlaying_type();
-
-		if (candidate == targetType)
-			return true;
-	}
+	if (targetType->get_kind() == SyntaxKind::InterfaceDeclaration || targetType->get_kind() == SyntaxKind::GenericType)
+		return m_model.is_assignable_to(targetType, baseType);
 
 	return false;
 }
@@ -2064,7 +2057,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 			StructSymbol* type = decoder.absorb_symbol_fast<StructSymbol>();
 			ObjectInstance instance = frame->pop_entry();
 
-			bool outcome = instance != nullptr && is_instance_of(instance.get_shape(), type);
+			bool outcome = instance != nullptr && is_instance_of(instance.get_concrete_shape(), type);
 			frame->push_entry(m_primitiveShapes.boolean, false, &outcome, sizeof(bool));
 			break;
 		}
@@ -2074,10 +2067,14 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 			StructSymbol* type = decoder.absorb_symbol_fast<StructSymbol>();
 			ObjectInstance instance = frame->pop_entry();
 
-			if (instance != nullptr && is_instance_of(instance.get_shape(), type))
+			if (instance != nullptr)
 			{
-				push_instance(frame, instance);
-				break;
+				const TypeShape* concreteShape = instance.get_concrete_shape();
+				if (is_instance_of(concreteShape, type))
+				{
+					push_instance(frame, concreteShape != nullptr ? instance.retype(concreteShape) : instance);
+					break;
+				}
 			}
 
 			std::byte* pointer = nullptr;
@@ -2090,10 +2087,14 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 			StructSymbol* type = decoder.absorb_symbol_fast<StructSymbol>();
 			ObjectInstance instance = frame->pop_entry();
 
-			if ((instance == nullptr) || is_instance_of(instance.get_shape(), type))
+			if (instance != nullptr)
 			{
-				push_instance(frame, instance);
-				break;
+				const TypeShape* concreteShape = instance.get_concrete_shape();
+				if (is_instance_of(concreteShape, type))
+				{
+					push_instance(frame, concreteShape != nullptr ? instance.retype(concreteShape) : instance);
+					break;
+				}
 			}
 
 			raise_runtime_exception(L"InvalidCastException");

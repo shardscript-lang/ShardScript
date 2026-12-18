@@ -52,19 +52,29 @@ namespace
 		return type == table.get_byte_primitive() || type == table.get_nint_primitive();
 	}
 
-	bool is_reference_kind(StructSymbol* type)
+	StructSymbol* unwrap_nullable_type(StructSymbol* type)
 	{
-		switch (type->get_kind())
-		{
-			case SyntaxKind::ArrayType:
-			case SyntaxKind::DelegateType:
-			case SyntaxKind::InterfaceDeclaration:
-			case SyntaxKind::NullableType:
-				return true;
+		while (type != nullptr && type->get_kind() == SyntaxKind::NullableType)
+			type = static_cast<NullableTypeSymbol*>(type)->get_underlaying_type();
 
-			default:
-				return false;
+		return type;
+	}
+
+	bool is_interface_type(const StructSymbol* type)
+	{
+		if (type == nullptr)
+			return false;
+
+		if (type->get_kind() == SyntaxKind::InterfaceDeclaration)
+			return true;
+
+		if (type->get_kind() == SyntaxKind::GenericType)
+		{
+			const StructSymbol* underlaying = static_cast<const GenericTypeSymbol*>(type)->get_underlaying_type();
+			return underlaying != nullptr && underlaying->get_kind() == SyntaxKind::InterfaceDeclaration;
 		}
+
+		return false;
 	}
 
 	bool is_reference_cast_allowed(StructSymbol* source, StructSymbol* target, SemanticModel& model)
@@ -75,13 +85,21 @@ namespace
 		if (SemanticModel::are_types_equal(source, target))
 			return true;
 
-		if (!is_reference_kind(source) || !is_reference_kind(target))
+		StructSymbol* sourceBase = unwrap_nullable_type(source);
+		StructSymbol* targetBase = unwrap_nullable_type(target);
+		if ((sourceBase == nullptr) || (targetBase == nullptr))
 			return false;
 
-		if (model.is_assignable_to(target, source) || model.is_assignable_to(source, target))
+		if (source->get_kind() == SyntaxKind::NullableType && target->get_kind() != SyntaxKind::NullableType && SemanticModel::are_types_equal(sourceBase, targetBase))
 			return true;
 
-		return target->get_kind() == SyntaxKind::InterfaceDeclaration || source->get_kind() == SyntaxKind::InterfaceDeclaration;
+		if (!model.is_reference_shaped(sourceBase) || !model.is_reference_shaped(targetBase))
+			return false;
+
+		if (model.is_assignable_to(targetBase, sourceBase) || model.is_assignable_to(sourceBase, targetBase))
+			return true;
+
+		return is_interface_type(targetBase) || is_interface_type(sourceBase);
 	}
 
 	// a nullable is produced by wrapping a value of its underlying type, by the
