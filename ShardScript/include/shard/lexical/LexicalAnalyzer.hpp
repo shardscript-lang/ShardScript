@@ -26,6 +26,7 @@ namespace shard
 
 		bool m_hasPutbackSymbol = false;
 		wchar_t m_putbackSymbol = L'\0';
+		bool m_checkedShebang = false;
 
 		bool m_ownsSourceTextProvider;
 		SourceTextProvider* m_sourceText;

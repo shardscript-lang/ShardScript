@@ -375,6 +375,46 @@ bool LexicalAnalyzer::read_next_real()
 
 	while (advance(m_symbol))
 	{
+		if (!m_checkedShebang)
+		{
+			switch (m_symbol)
+			{
+				// encoding BOM marks may precede a shebang on line 1
+				case 0xEFBB:
+				case 0xFEFF:
+				case 0xFFFE:
+					continue;
+
+				default:
+					break;
+			}
+
+			m_checkedShebang = true;
+			if (m_symbol == L'#' && m_sourceText->peek_next(m_peekSymbol) && m_peekSymbol == L'!')
+			{
+				bool endedOnNewline = false;
+				while (advance(m_peekSymbol))
+				{
+					if (m_peekSymbol == L'\n')
+					{
+						endedOnNewline = true;
+						break;
+					}
+
+					if (m_peekSymbol == L'\0')
+					{
+						if (!m_sourceText->peek_next(m_peekSymbol) || m_peekSymbol == L'\0')
+							return false;
+					}
+				}
+
+				if (!endedOnNewline)
+					return false;
+
+				continue;
+			}
+		}
+
 		switch (m_symbol)
 		{
 			// encoding BOM marks
