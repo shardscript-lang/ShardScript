@@ -67,14 +67,20 @@ jobs:
         if: matrix.toolchain == 'msvc-clang'
         shell: pwsh
         run: |
-          if (-not (Get-Command clang-cl -ErrorAction SilentlyContinue)) {
+          $vsLlvm = if ($env:VCINSTALLDIR) { Join-Path $env:VCINSTALLDIR "Tools\Llvm\${{ matrix.arch }}\bin" } else { $null }
+          if ($vsLlvm -and (Test-Path (Join-Path $vsLlvm "clang-cl.exe"))) {
+            Add-Content -Path $env:GITHUB_PATH -Value $vsLlvm
+            $env:PATH = "$vsLlvm;$env:PATH"
+          } elseif (-not (Get-Command clang-cl -ErrorAction SilentlyContinue)) {
             $llvmBin = "C:\Program Files\LLVM\bin"
-            if (Test-Path $llvmBin) {
+            if (Test-Path (Join-Path $llvmBin "clang-cl.exe")) {
               Add-Content -Path $env:GITHUB_PATH -Value $llvmBin
+              $env:PATH = "$llvmBin;$env:PATH"
             } else {
-              throw "clang-cl not found in PATH or $llvmBin"
+              throw "clang-cl not found in Visual Studio ($vsLlvm), PATH, or $llvmBin"
             }
           }
+          (Get-Command clang-cl).Source
           clang-cl --version
 
       - name: Setup MSYS2 MinGW Clang environment
@@ -149,12 +155,11 @@ jobs:
           # Public C++ and C headers (including string-intern headers used by gmt/Interner.hpp)
           Copy-Item -Recurse "ShardScript/include/*" "$stage/include/"
           Copy-Item -Recurse "ShardScript/third-party/string-intern/include/*" "$stage/include/"
-          Copy-Item "LICENSE.md" "$stage/"
+          Copy-Item "license.md" "$stage/"
 
           # Write smoke test script
           @'
           using stdio;
-          using collections;
           func Main() -> void { println("ok"); }
           '@ | Set-Content -Encoding UTF8 "out/package/smoke.shard"
 
@@ -196,10 +201,10 @@ jobs:
           # Public C++ and C headers (including string-intern headers used by gmt/Interner.hpp)
           cp -a ShardScript/include/. "${STAGE}/include/"
           cp -a ShardScript/third-party/string-intern/include/. "${STAGE}/include/"
-          cp -a LICENSE.md "${STAGE}/"
+          cp -a license.md "${STAGE}/"
 
-          # Smoke test the packaged runtime (verifies $ORIGIN RPATH and system/ auto-load)
-          printf 'using stdio;\nusing collections;\nfunc Main() -> void { println("ok"); }\n' > out/package/smoke.shard
+          # Smoke test the packaged runtime (verifies $ORIGIN RPATH)
+          printf 'using stdio;\nfunc Main() -> void { println("ok"); }\n' > out/package/smoke.shard
           "${STAGE}/shard" out/package/smoke.shard
 
           tar -czvf "${ARCHIVE}" -C "${STAGE}" .

@@ -23,25 +23,3 @@
 **/
 
 #include "string_reference.h"
-
-rs::stringintern::StringReference::StringReference() noexcept : reference_(invalid_) {
-    
-}
-
-rs::stringintern::StringReference::StringReference(reference_t number, reference_t index) noexcept {
-    reference_ = number;
-    reference_ <<= indexBits_;
-    reference_ |= index;
-}
-
-rs::stringintern::StringReference rs::stringintern::StringReference::New(reference_t number, reference_t index) noexcept {
-    return index < indexMask_ ? StringReference(number, index) : StringReference();
-}
-
-rs::stringintern::StringReference::reference_t rs::stringintern::StringReference::Number() const noexcept {
-    return reference_ >> indexBits_;
-}
-
-rs::stringintern::StringReference::reference_t rs::stringintern::StringReference::Index() const noexcept {
-    return reference_ & indexMask_;
-}

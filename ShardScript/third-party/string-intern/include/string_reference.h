@@ -34,11 +34,13 @@ class StringReference final {
 public:            
     using reference_t = std::uint32_t;
     
-    StringReference() noexcept;
+    StringReference() noexcept : reference_(invalid_) {}
     StringReference(const StringReference&) noexcept = default;
     StringReference& operator=(const StringReference&) noexcept = default;
     
-    static StringReference New(reference_t, reference_t) noexcept;
+    static StringReference New(reference_t number, reference_t index) noexcept {
+        return index < indexMask_ ? StringReference(number, index) : StringReference();
+    }
     
     bool operator!() const noexcept { return reference_ == invalid_; }
     
@@ -46,15 +48,16 @@ public:
     bool operator!=(const StringReference& other) const noexcept { return reference_ != other.reference_; }
     bool operator<(const StringReference& other) const noexcept { return reference_ < other.reference_; }
 
-    reference_t Number() const noexcept;
-    reference_t Index() const noexcept;
+    reference_t Number() const noexcept { return reference_ >> indexBits_; }
+    reference_t Index() const noexcept { return reference_ & indexMask_; }
 
     constexpr static reference_t MaxNumber() { return maxNumber_; }
     constexpr static reference_t MaxIndex() { return maxIndex_; }
 
 private:
     
-    StringReference(reference_t, reference_t) noexcept;
+    StringReference(reference_t number, reference_t index) noexcept
+        : reference_((number << indexBits_) | index) {}
     
     using pagenumber_t = std::uint16_t;
     using pageindex_t = std::uint32_t;
