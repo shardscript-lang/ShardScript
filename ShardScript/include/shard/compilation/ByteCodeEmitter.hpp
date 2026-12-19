@@ -162,6 +162,7 @@ namespace shard
 		bool is_extension_call(MethodSymbol* method, const ExpressionSyntax* receiver, const ArgumentsListSyntax* arguments);
 		MethodSymbol* into_call_method(const ExpressionSyntax* expression);
 		void emit_arguments_reversed(const ArgumentsListSyntax* arguments);
+		void emit_number_constant(std::int64_t value, StructSymbol* boundType);
 		void emit_object_construction(const ObjectExpressionSyntax* node, std::optional<std::uint16_t> directSlot = std::nullopt);
 		void emit_range_cursor(const ExpressionSyntax* rangeExpression, std::uint16_t slot);
 		bool emit_arithmetic_op(TokenType type);

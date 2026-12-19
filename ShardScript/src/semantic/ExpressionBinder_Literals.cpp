@@ -380,14 +380,16 @@ StructSymbol* ExpressionBinder::analyze_number_literal(const LiteralExpressionSy
 	else
 		symbol->set_integer_value(value);
 
-	StructSymbol* expectedType = resolve_left_denotation();
-	bool expectedIsByte = expectedType == table.get_byte_primitive();
-	bool expectedIsNint = expectedType == table.get_nint_primitive();
-	bool matchesExpectedType = expectedIsByte || expectedIsNint;
-	if (expectedType != nullptr && matchesExpectedType)
+	StructSymbol* targetType = unwrap_nullable(resolve_left_denotation());
+	bool expectedIsByte = targetType == table.get_byte_primitive();
+	bool expectedIsNint = targetType == table.get_nint_primitive();
+	bool expectedIsChar = targetType == table.get_char_primitive();
+	bool expectedIsFloat = targetType == table.get_float_primitive();
+	bool matchesExpectedType = expectedIsByte || expectedIsNint || expectedIsChar || expectedIsFloat;
+	if (targetType != nullptr && matchesExpectedType)
 	{
-		symbol->set_bound_type(expectedType);
-		return expectedType;
+		symbol->set_bound_type(targetType);
+		return targetType;
 	}
 
 	return table.get_integer_primitive();

@@ -213,17 +213,10 @@ bool ExpressionBinder::collect_argument_types(const InvokationExpressionSyntax* 
 			return false;
 
 		StructSymbol* expected = (i < expectedTypes.size()) ? expectedTypes[i] : nullptr;
-		if (expected != nullptr)
-		{
-			LeftDenotationSymbol* denotation = get_symbol_table().emplace<LeftDenotationSymbol>(expected, nullptr);
-			push_scope(denotation);
-			visit_expression(argument->get_expression());
-			pop_scope();
-		}
-		else
-		{
-			visit_expression(argument->get_expression());
-		}
+		LeftDenotationSymbol* denotation = get_symbol_table().emplace<LeftDenotationSymbol>(expected, nullptr);
+		push_scope(denotation);
+		visit_expression(argument->get_expression());
+		pop_scope();
 
 		outArgTypes.push_back(get_expression_type(argument->get_expression()));
 	}
@@ -1276,17 +1269,10 @@ ConstructorSymbol* ExpressionBinder::resolve_constructor(const ObjectExpressionS
 			return nullptr;
 
 		StructSymbol* expected = (i < expectedTypes.get_vector().size()) ? expectedTypes.get_vector()[i] : nullptr;
-		if (expected != nullptr)
-		{
-			LeftDenotationSymbol* denotation = get_symbol_table().emplace<LeftDenotationSymbol>(expected, nullptr);
-			push_scope(denotation);
-			visit_expression(argument->get_expression());
-			pop_scope();
-		}
-		else
-		{
-			visit_expression(argument->get_expression());
-		}
+		LeftDenotationSymbol* denotation = get_symbol_table().emplace<LeftDenotationSymbol>(expected, nullptr);
+		push_scope(denotation);
+		visit_expression(argument->get_expression());
+		pop_scope();
 
 		StructSymbol* argumentType = get_expression_type(argument->get_expression());
 		argTypes.push_back(argumentType);

@@ -71,7 +71,8 @@ namespace shard
 		/// A scalar field by value. Only the kinds the engine stores in a cell.
 		/// </summary>
 		template <class T>
-		T read_as() const		{
+		T read_as() const
+		{
 			const ObjectInstance value = read();
 
 			if constexpr (std::is_same_v<T, bool>)

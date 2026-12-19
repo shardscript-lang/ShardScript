@@ -51,6 +51,7 @@
 #include <cstdlib>
 #include <cwchar>
 #include <iostream>
+#include <limits>
 
 using namespace shard;
 
@@ -165,6 +166,42 @@ namespace
 	}
 }
 
+void ByteCodeEmitter::emit_number_constant(std::int64_t value, StructSymbol* boundType)
+{
+	SymbolTable& table = get_symbol_table();
+	if (boundType == table.get_nint_primitive())
+	{
+		m_encoder.emit_load_const_native_int(static_cast<std::intptr_t>(value));
+		eval_push(sizeof(std::intptr_t));
+		return;
+	}
+
+	if (boundType == table.get_byte_primitive())
+	{
+		m_encoder.emit_load_const_int64(value);
+		eval_push(sizeof(std::int64_t));
+		m_encoder.emit_cast_primitive(boundType);
+		return;
+	}
+
+	if (boundType == table.get_char_primitive())
+	{
+		m_encoder.emit_load_const_char16(static_cast<wchar_t>(value));
+		eval_push(sizeof(wchar_t));
+		return;
+	}
+
+	if (boundType == table.get_float_primitive())
+	{
+		m_encoder.emit_load_const_float64(static_cast<double>(value));
+		eval_push(sizeof(double));
+		return;
+	}
+
+	m_encoder.emit_load_const_int64(value);
+	eval_push(sizeof(std::int64_t));
+}
+
 void ByteCodeEmitter::visit_literal_expression(const LiteralExpressionSyntax* node)
 {
 	if (node == nullptr)
@@ -192,13 +229,16 @@ void ByteCodeEmitter::visit_literal_expression(const LiteralExpressionSyntax* no
 		case TokenType::NumberLiteral:
 		{
 			std::int64_t value = 0;
+			StructSymbol* boundType = nullptr;
 			LiteralSymbol* symbol = lookup_symbol<LiteralSymbol>(node);
 
 			if (symbol != nullptr)
+			{
 				value = symbol->get_integer_value();
+				boundType = symbol->get_bound_type();
+			}
 
-			m_encoder.emit_load_const_int64(value);
-			eval_push(sizeof(std::int64_t));
+			emit_number_constant(value, boundType);
 			return;
 		}
 
@@ -798,8 +838,32 @@ void ByteCodeEmitter::visit_unary_expression(const UnaryExpressionSyntax* node)
 		return;
 	}
 
+	if (op == TokenType::AddOperator)
+	{
+		node->get_operand()->accept(*this);
+		return;
+	}
+
 	if (op == TokenType::SubOperator)
 	{
+		if (node->get_operand() != nullptr && node->get_operand()->get_kind() == SyntaxKind::LiteralExpression)
+		{
+			const LiteralExpressionSyntax* literal = static_cast<const LiteralExpressionSyntax*>(node->get_operand());
+			if (literal->get_literal().get_type() == TokenType::NumberLiteral)
+			{
+				LiteralSymbol* symbol = lookup_symbol<LiteralSymbol>(literal);
+				if (symbol != nullptr && symbol->get_bound_type() != nullptr)
+				{
+					const std::int64_t value = symbol->get_integer_value();
+					if (value != (std::numeric_limits<std::int64_t>::min)())
+					{
+						emit_number_constant(-value, symbol->get_bound_type());
+						return;
+					}
+				}
+			}
+		}
+
 		node->get_operand()->accept(*this);
 		m_encoder.emit_math_negative();
 		return;

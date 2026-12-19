@@ -381,11 +381,20 @@ PrimitiveStatus PrimitiveMath::negate(const PrimitiveShapes& shapes, ObjectInsta
 
 	if (operandClass == OperandClass::Integral)
 	{
+		const TypeShape* shape = value.get_shape();
+		if (shape == shapes.byte)
+		{
+			std::uint8_t computed = static_cast<std::uint8_t>(-value.as_integer());
+			result.shape = shapes.byte;
+			std::memcpy(&result.payload, &computed, sizeof(std::uint8_t));
+			return PrimitiveStatus::Success;
+		}
+
 		if (value.as_integer() == (std::numeric_limits<std::int64_t>::min)())
 			return PrimitiveStatus::Overflow;
 
 		std::int64_t computed = -value.as_integer();
-		result.shape = shapes.integer;
+		result.shape = (shape == shapes.nint) ? shapes.nint : shapes.integer;
 		std::memcpy(&result.payload, &computed, sizeof(std::int64_t));
 		return PrimitiveStatus::Success;
 	}

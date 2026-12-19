@@ -276,7 +276,24 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 	SemanticModel& model = get_model();
 	StructSymbol* errorType = table.get_error_type();
 
+	StructSymbol* outerDenotation = resolve_left_denotation();
+	const bool preserveEnumDenotation = outerDenotation != nullptr
+		&& outerDenotation->get_kind() == SyntaxKind::EnumDeclaration
+		&& (op == TokenType::PipeOperator || op == TokenType::AmpersandOperator
+			|| op == TokenType::OrOperator || op == TokenType::AndOperator
+			|| op == TokenType::EqualsOperator || op == TokenType::NotEqualsOperator);
+
+	LeftDenotationSymbol* leftBarrier = nullptr;
+	if (!preserveEnumDenotation)
+	{
+		leftBarrier = table.emplace<LeftDenotationSymbol>(nullptr, nullptr);
+		push_scope(leftBarrier);
+	}
+
 	visit_expression(node->get_left());
+
+	if (leftBarrier != nullptr)
+		pop_scope();
 
 	StructSymbol* leftType = get_expression_type(node->get_left());
 
@@ -360,7 +377,17 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 		push_scope(coalesceDenotation);
 	}
 
+	LeftDenotationSymbol* rightBarrier = nullptr;
+	if (coalesceDenotation == nullptr && !enumBitwiseContext)
+	{
+		rightBarrier = table.emplace<LeftDenotationSymbol>(nullptr, nullptr);
+		push_scope(rightBarrier);
+	}
+
 	visit_expression(node->get_right());
+
+	if (rightBarrier != nullptr)
+		pop_scope();
 
 	if (coalesceDenotation != nullptr)
 		pop_scope();
@@ -699,7 +726,7 @@ StructSymbol* ExpressionBinder::analyze_unary_expression(const UnaryExpressionSy
 		case TokenType::IncrementOperator:
 		case TokenType::DecrementOperator:
 		{
-			if (expressionType != table.get_integer_primitive() && expressionType != table.get_float_primitive())
+			if (!is_numeric_primitive(expressionType, table))
 			{
 				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' requires a numeric operand, but got '", get_model().get_type_display_name(expressionType), L"'"));
 				return errorType;
@@ -721,7 +748,18 @@ void ExpressionBinder::visit_unary_expression(const UnaryExpressionSyntax* node)
 	if (node == nullptr)
 		return;
 
+	const TokenType op = node->get_operator_token().get_type();
+	LeftDenotationSymbol* barrier = nullptr;
+	if (op != TokenType::SubOperator && op != TokenType::AddOperator && op != TokenType::TryKeyword)
+	{
+		barrier = get_symbol_table().emplace<LeftDenotationSymbol>(nullptr, nullptr);
+		push_scope(barrier);
+	}
+
 	visit_expression(node->get_operand());
+
+	if (barrier != nullptr)
+		pop_scope();
 
 	StructSymbol* type = analyze_unary_expression(node);
 	set_expression_type(node, type);

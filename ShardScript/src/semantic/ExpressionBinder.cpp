@@ -1303,7 +1303,10 @@ void ExpressionBinder::visit_arrow_clause(const ArrowClauseSyntax* node)
 
 void ExpressionBinder::visit_if_expression(const IfExpressionSyntax* node)
 {
+	LeftDenotationSymbol* conditionDenotation = get_symbol_table().emplace<LeftDenotationSymbol>(nullptr, nullptr);
+	push_scope(conditionDenotation);
 	visit_expression(node->get_condition());
+	pop_scope();
 	visit_expression(node->get_then_expression());
 	visit_expression(node->get_else_expression());
 
