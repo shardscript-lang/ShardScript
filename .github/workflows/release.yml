@@ -232,12 +232,51 @@ jobs:
       - name: List Release Archives
         run: ls -lh release-artifacts
 
+      - name: Generate Release Notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          {
+            gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+              -f tag_name="${TAG}" \
+              --jq '.body' || true
+
+            printf '\n\n---\n\n'
+            cat <<EOF
+          ## Release Binaries
+
+          | Archive | Platform | C++ ABI | Compatible Compilers | Exception Handling | C++ Stdlib |
+          | --- | --- | --- | --- | --- | --- |
+          | \`shardscript-${TAG}-windows-x64-msvc.zip\` | Windows x64 | MSVC ABI (\`/MD\`, UCRT) | MSVC (\`cl.exe\`), \`clang-cl\` | MSVC C++ EH (\`/EHsc\`, SEH) | Microsoft STL |
+          | \`shardscript-${TAG}-windows-x64-itanium.zip\` | Windows x64 | Itanium ABI (MinGW UCRT64) | MinGW-w64 \`g++\`, \`clang++\` | SEH (Itanium \`_Unwind\`) | GNU \`libstdc++\` |
+          | \`shardscript-${TAG}-linux-x64-itanium.tar.gz\` | Linux x64 | Itanium ABI (glibc) | GCC (\`g++\`), Clang (\`clang++\`) | DWARF2 (\`.eh_frame\`) | GNU \`libstdc++\` |
+
+          ### Notes
+          - **CPU & Optimization:** Built in Release mode with **AVX2** and **ThinLTO** enabled (requires an x86-64 CPU with AVX2 support).
+          - **C vs. C++ Embedding:** Linking the C++ API (\`include/ShardScript.hpp\`) requires a compiler matching the archive's C++ ABI and standard library. The C API (\`include/ShardScriptExtern.h\`, \`include/ShardScriptLibrary.h\`) works with any C-compatible toolchain or FFI (C, Rust, Zig, C#, etc.) on the same OS/architecture.
+          - **Runtime Dependencies:** \`windows-x64-msvc\` links dynamically against the Microsoft Visual C++ Redistributable (\`/MD\`). \`windows-x64-itanium\` links against the MSYS2 UCRT64 runtime (\`libstdc++-6.dll\`, \`libgcc_s_seh-1.dll\`, \`libwinpthread-1.dll\`). \`linux-x64-itanium\` uses \`\$ORIGIN\` RPATH so \`shard\` finds \`libShardScript.so\` in the same directory.
+          - **Archive Layout:**
+            - \`shard\` / \`shard.exe\` — standalone CLI interpreter & REPL
+            - \`libShardScript.{dll,so}\` — embeddable core runtime library
+            - \`lib/\` — Windows import library (\`.lib\` for MSVC, \`.dll.a\` for MinGW)
+            - \`include/\` — public C and C++ headers
+            - \`system/\` — drop-in directory for auto-loaded native libraries
+
+          ### SHA-256 Checksums
+          \`\`\`
+          EOF
+            (cd release-artifacts && sha256sum *)
+            printf '```\n'
+          } > release-notes.md
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           files: release-artifacts/*
           name: Release ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}
+          body_path: release-notes.md
           draft: false
           prerelease: false
-          generate_release_notes: true
