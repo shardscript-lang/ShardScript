@@ -52,6 +52,7 @@
 
 #include <shard/parsing/nodes/expressions/LiteralExpressionsSyntax.hpp>
 #include <shard/parsing/nodes/expressions/DefaultExpressionSyntax.hpp>
+#include <shard/parsing/nodes/expressions/NullExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/BinaryExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/MemberAccessExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/InvokationExpressionSyntax.hpp>
@@ -544,6 +545,15 @@ void SyntaxVisitor::visit_literal_expression(const LiteralExpressionSyntax* node
 }
 
 void SyntaxVisitor::visit_default_expression(const DefaultExpressionSyntax* node)
+{
+	if (node == nullptr)
+		return;
+
+	if (node->get_type() != nullptr)
+		node->get_type()->accept(*this);
+}
+
+void SyntaxVisitor::visit_null_expression(const NullExpressionSyntax* node)
 {
 	if (node == nullptr)
 		return;

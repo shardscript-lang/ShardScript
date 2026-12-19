@@ -67,6 +67,7 @@ namespace shard
 
 	class LiteralExpressionSyntax;
 	class DefaultExpressionSyntax;
+	class NullExpressionSyntax;
 	class BinaryExpressionSyntax;
 	class MemberAccessExpressionSyntax;
 	class InvokationExpressionSyntax;
@@ -145,6 +146,7 @@ namespace shard
 
 		virtual void visit_literal_expression(const LiteralExpressionSyntax* node);
 		virtual void visit_default_expression(const DefaultExpressionSyntax* node);
+		virtual void visit_null_expression(const NullExpressionSyntax* node);
 		virtual void visit_binary_expression(const BinaryExpressionSyntax* node);
 		virtual void visit_unary_expression(const UnaryExpressionSyntax* node);
 		virtual void visit_member_access_expression(const MemberAccessExpressionSyntax* node);

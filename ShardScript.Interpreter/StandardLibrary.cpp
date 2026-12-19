@@ -1,204 +1,178 @@
 #include "StandardLibrary.hpp"
 
 #include <shard/libframework/FuncCallState.hpp>
-
-#include <shard/pragmatic/PragmaticModel.hpp>
-#include <shard/pragmatic/TypeShape.hpp>
-#include <shard/runtime/GarbageCollector.hpp>
-#include <shard/runtime/PrimitiveMath.hpp>
-#include <shard/libframework/adapters/EnumerableAdapter.hpp>
 #include <shard/semantic/SemanticModel.hpp>
 #include <shard/semantic/StandardTypes.hpp>
+#include <shard/semantic/SymbolBuilder.hpp>
 #include <shard/semantic/SymbolTable.hpp>
 #include <shard/semantic/symbols/MethodSymbol.hpp>
 #include <shard/semantic/symbols/NamespaceSymbol.hpp>
-#include <shard/semantic/symbols/ParameterSymbol.hpp>
 #include <shard/semantic/symbols/StructSymbol.hpp>
 
 #include <cstdint>
-#include <cstdlib>
-#include <string>
 #include <cstring>
 #include <iostream>
-#include <optional>
+#include <string>
+#include <string_view>
 
 using namespace shard;
 
 namespace
 {
-	void native_print_integer(FuncCallState& state)
+	template<bool Stderr>
+	std::wostream& output_stream()
 	{
-		std::wcout << state.get_integer_argument(0);
+		return Stderr ? std::wcerr : std::wcout;
 	}
 
-	void native_println_integer(FuncCallState& state)
-	{
-		std::wcout << state.get_integer_argument(0) << std::endl;
-	}
-
-	void native_print_string(FuncCallState& state)
-	{
-		std::wcout << state.get_string_argument(0);
-	}
-
-	void native_println_string(FuncCallState& state)
-	{
-		std::wcout << state.get_string_argument(0) << std::endl;
-	}
-
-	void native_print_float(FuncCallState& state)
-	{
-		std::wcout << state.get_float_argument(0);
-	}
-
-	void native_println_float(FuncCallState& state)
-	{
-		std::wcout << state.get_float_argument(0) << std::endl;
-	}
-
-	void native_print_boolean(FuncCallState& state)
-	{
-		std::wcout << (state.get_boolean_argument(0) ? L"true" : L"false");
-	}
-
-	void native_println_boolean(FuncCallState& state)
-	{
-		std::wcout << (state.get_boolean_argument(0) ? L"true" : L"false") << std::endl;
-	}
-
+	template<bool Stderr>
 	void write_newline()
 	{
-		std::wcout << std::endl;
+		output_stream<Stderr>() << std::endl;
 	}
 
-	void write_null(bool newline)
+	template<bool Stderr, bool Newline>
+	void write_null()
 	{
-		std::wcout << L"<NULL?>";
-
-		if (newline)
-			write_newline();
+		output_stream<Stderr>() << L"<NULL?>";
+		if constexpr (Newline)
+			write_newline<Stderr>();
 	}
 
-	void write_printed_value(bool value)
+	void write_value(std::wostream& out, bool value)
 	{
-		std::wcout << (value ? L"true" : L"false");
+		out << (value ? L"true" : L"false");
 	}
 
-	void write_printed_value(std::int64_t value)
+	void write_value(std::wostream& out, std::int64_t value)
 	{
-		std::wcout << value;
+		out << value;
 	}
 
-	void write_printed_value(std::uint8_t value)
+	void write_value(std::wostream& out, std::uint8_t value)
 	{
-		std::wcout << static_cast<int>(value);
+		out << static_cast<int>(value);
 	}
 
-	void write_printed_value(std::uintptr_t value)
+	void write_value(std::wostream& out, std::uintptr_t value)
 	{
-		std::wcout << value;
+		out << value;
 	}
 
-	void write_printed_value(wchar_t value)
+	void write_value(std::wostream& out, wchar_t value)
 	{
-		std::wcout << value;
+		out << value;
 	}
 
-	void write_printed_value(double value)
+	void write_value(std::wostream& out, double value)
 	{
-		std::wcout << value;
+		out << value;
+	}
+
+	void write_value(std::wostream& out, std::wstring_view value)
+	{
+		out << value;
 	}
 
 	template<typename TValue>
-	void print_nullable_primitive(FuncCallState& state, bool newline)
+	TValue read_argument(FuncCallState& state);
+
+	template<>
+	bool read_argument<bool>(FuncCallState& state)
+	{
+		return state.get_boolean_argument(0);
+	}
+
+	template<>
+	std::int64_t read_argument<std::int64_t>(FuncCallState& state)
+	{
+		return state.get_integer_argument(0);
+	}
+
+	template<>
+	std::uint8_t read_argument<std::uint8_t>(FuncCallState& state)
+	{
+		return static_cast<std::uint8_t>(state.get_argument(0).as_integer());
+	}
+
+	template<>
+	std::uintptr_t read_argument<std::uintptr_t>(FuncCallState& state)
+	{
+		return state.get_nint_argument(0);
+	}
+
+	template<>
+	wchar_t read_argument<wchar_t>(FuncCallState& state)
+	{
+		return state.get_char_argument(0);
+	}
+
+	template<>
+	double read_argument<double>(FuncCallState& state)
+	{
+		return state.get_float_argument(0);
+	}
+
+	template<>
+	std::wstring_view read_argument<std::wstring_view>(FuncCallState& state)
+	{
+		return state.get_string_argument(0);
+	}
+
+	template<bool Stderr>
+	void native_newline(FuncCallState&)
+	{
+		write_newline<Stderr>();
+	}
+
+	template<bool Stderr, bool Newline, typename TValue>
+	void native_write(FuncCallState& state)
+	{
+		std::wostream& out = output_stream<Stderr>();
+		write_value(out, read_argument<TValue>(state));
+		if constexpr (Newline)
+			out << std::endl;
+	}
+
+	template<bool Stderr, bool Newline, typename TValue>
+	void native_write_nullable(FuncCallState& state)
 	{
 		if (!state.get_nullable_has_value(0))
 		{
-			write_null(newline);
+			write_null<Stderr, Newline>();
 			return;
 		}
 
+		std::wostream& out = output_stream<Stderr>();
 		ObjectInstance nullableValue = state.get_nullable_argument(0);
 		TValue value{};
 		std::memcpy(&value, nullableValue.get_memory(), sizeof(TValue));
-		write_printed_value(value);
-
-		if (newline)
-			write_newline();
+		write_value(out, value);
+		if constexpr (Newline)
+			out << std::endl;
 	}
 
-	template<typename TValue>
-	void native_print_nullable(FuncCallState& state)
-	{
-		print_nullable_primitive<TValue>(state, false);
-	}
-
-	template<typename TValue>
-	void native_println_nullable(FuncCallState& state)
-	{
-		print_nullable_primitive<TValue>(state, true);
-	}
-
-	void print_nullable_string(FuncCallState& state, bool newline)
+	template<bool Stderr, bool Newline>
+	void native_write_nullable_string(FuncCallState& state)
 	{
 		if (!state.get_nullable_has_value(0))
 		{
-			write_null(newline);
+			write_null<Stderr, Newline>();
 			return;
 		}
 
-		std::wcout << state.get_nullable_argument(0).as_string();
-
-		if (newline)
-			write_newline();
+		std::wostream& out = output_stream<Stderr>();
+		write_value(out, state.get_nullable_argument(0).as_string());
+		if constexpr (Newline)
+			out << std::endl;
 	}
 
-	void native_sum_sequence(FuncCallState& state)
-	{
-		std::int64_t total = 0;
-		EnumerableAdapter sequence(state, state.get_argument(0));
-
-		for (ObjectInstance value : sequence)
-			total += value.as_integer();
-
-		state.set_return_integer(total);
-	}
-
-	void native_parse_integer(FuncCallState& state)
-	{
-		std::wstring_view text = state.get_string_argument(0);
-
-		if (!text.empty())
-		{
-			const std::wstring owned(text);
-			wchar_t* end = nullptr;
-			std::int64_t value = std::wcstoll(owned.c_str(), &end, 10);
-
-			if ((end != nullptr) && (end == owned.c_str() + owned.size()))
-			{
-				state.set_return_nullable_integer(true, value);
-				return;
-			}
-		}
-
-		state.set_return_empty_nullable();
-	}
-
-	void native_print_nullable_string(FuncCallState& state)
-	{
-		print_nullable_string(state, false);
-	}
-
-	void native_println_nullable_string(FuncCallState& state)
-	{
-		print_nullable_string(state, true);
-	}
-
-	void print_printable(FuncCallState& state, ObjectInstance value, bool newline)
+	template<bool Stderr, bool Newline>
+	void write_printable(FuncCallState& state, ObjectInstance value)
 	{
 		if (value == nullptr)
 		{
-			write_null(newline);
+			write_null<Stderr, Newline>();
 			return;
 		}
 
@@ -219,65 +193,168 @@ namespace
 			return;
 		}
 
-		std::wcout << result.get_value().as_string();
-
-		if (newline)
-			write_newline();
+		std::wostream& out = output_stream<Stderr>();
+		write_value(out, result.get_value().as_string());
+		if constexpr (Newline)
+			out << std::endl;
 	}
 
-	void native_print_printable(FuncCallState& state)
+	template<bool Stderr, bool Newline>
+	void native_write_printable(FuncCallState& state)
 	{
-		print_printable(state, state.get_argument(0), false);
+		write_printable<Stderr, Newline>(state, state.get_argument(0));
 	}
 
-	void native_println_printable(FuncCallState& state)
-	{
-		print_printable(state, state.get_argument(0), true);
-	}
-
-	void print_nullable_printable(FuncCallState& state, bool newline)
+	template<bool Stderr, bool Newline>
+	void native_write_nullable_printable(FuncCallState& state)
 	{
 		if (!state.get_nullable_has_value(0))
 		{
-			write_null(newline);
+			write_null<Stderr, Newline>();
 			return;
 		}
 
-		print_printable(state, state.get_nullable_argument(0), newline);
+		write_printable<Stderr, Newline>(state, state.get_nullable_argument(0));
 	}
 
-	void native_print_nullable_printable(FuncCallState& state)
+	bool read_line(std::wstring& outLine)
 	{
-		print_nullable_printable(state, false);
+		if (!std::getline(std::wcin, outLine))
+			return false;
+
+		if (!outLine.empty() && outLine.back() == L'\r')
+			outLine.pop_back();
+
+		return true;
 	}
 
-	void native_println_nullable_printable(FuncCallState& state)
+	void native_input(FuncCallState& state)
 	{
-		print_nullable_printable(state, true);
+		std::wcout.flush();
+		std::wstring line;
+		read_line(line);
+		state.set_return_string(line);
 	}
 
-	MethodSymbol* register_native(SymbolTable& table, NamespaceSymbol* owner, const wchar_t* name, StructSymbol* parameterType, void (*callback)(FuncCallState&), StructSymbol* returnType = nullptr)
+	void native_input_prompt(FuncCallState& state)
 	{
-		MethodSymbol* method = table.emplace<MethodSymbol>(name, owner);
-		method->set_calling_convention(CallingConvention::NativeSync);
-		method->set_function_pointer(reinterpret_cast<void*>(callback));
-		method->set_return_type(returnType != nullptr ? returnType : table.get_void_primitive());
-		method->set_linking(LINK_STATIC);
-		method->set_accesibility(ACS_PUBLIC);
-		method->set_effects_computed(true);
-
-		ParameterSymbol* parameter = table.emplace<ParameterSymbol>(L"value", method);
-		parameter->set_type(parameterType);
-		parameter->set_escape_contract(EscapeContract::BORROWED_REFERENCE);
-		method->on_symbol_declared(parameter);
-
-		owner->members.push_back(method);
-		return method;
+		std::wcout << state.get_string_argument(0);
+		std::wcout.flush();
+		std::wstring line;
+		read_line(line);
+		state.set_return_string(line);
 	}
 
-	MethodSymbol* register_nullable_native(SymbolTable& table, NamespaceSymbol* owner, const wchar_t* name, StructSymbol* underlayingType, void (*callback)(FuncCallState&))
+	void native_input_or_null(FuncCallState& state)
 	{
-		return register_native(table, owner, name, table.find_or_create_nullable_type(underlayingType), callback);
+		std::wcout.flush();
+		std::wstring line;
+		if (!read_line(line))
+		{
+			state.set_return_empty_nullable();
+			return;
+		}
+
+		state.set_return_nullable_string(true, line);
+	}
+
+	void native_input_or_null_prompt(FuncCallState& state)
+	{
+		std::wcout << state.get_string_argument(0);
+		std::wcout.flush();
+		std::wstring line;
+		if (!read_line(line))
+		{
+			state.set_return_empty_nullable();
+			return;
+		}
+
+		state.set_return_nullable_string(true, line);
+	}
+
+	void native_read_char(FuncCallState& state)
+	{
+		std::wcout.flush();
+		wchar_t ch = L'\0';
+		if (!std::wcin.get(ch))
+		{
+			state.set_return_empty_nullable();
+			return;
+		}
+
+		state.set_return_nullable_char(true, ch);
+	}
+
+	void native_flush(FuncCallState&)
+	{
+		std::wcout.flush();
+		std::wcerr.flush();
+	}
+
+	void native_clear(FuncCallState&)
+	{
+		std::wcout << L"\x1b[2J\x1b[H";
+		std::wcout.flush();
+	}
+
+	void native_the_factory_mut_grow(FuncCallState& state)
+	{
+		state.set_return_boolean(true);
+	}
+
+	template<bool Stderr>
+	void register_output_family(
+		SymbolBuilder<NamespaceSymbol>& stdio,
+		SymbolTable& table,
+		std::wstring_view printName,
+		std::wstring_view printlnName)
+	{
+		StructSymbol* voidType = table.get_void_primitive();
+		StructSymbol* boolType = table.get_boolean_primitive();
+		StructSymbol* intType = table.get_integer_primitive();
+		StructSymbol* floatType = table.get_float_primitive();
+		StructSymbol* charType = table.get_char_primitive();
+		StructSymbol* byteType = table.get_byte_primitive();
+		StructSymbol* nintType = table.get_nint_primitive();
+		StructSymbol* stringType = table.get_string_primitive();
+		StructSymbol* printableType = static_cast<StructSymbol*>(table.get_standard_type(StandardTypes::IPrintable));
+
+		auto add_pair = [&](StructSymbol* paramType, FuncHandler printCb, FuncHandler printlnCb)
+		{
+			stdio.add_method(printName, voidType, LINK_STATIC)
+				.add_parameter(L"value", paramType, EscapeContract::BORROWED_REFERENCE)
+				.set_callback(printCb);
+
+			stdio.add_method(printlnName, voidType, LINK_STATIC)
+				.add_parameter(L"value", paramType, EscapeContract::BORROWED_REFERENCE)
+				.set_callback(printlnCb);
+		};
+
+		auto add_nullable_pair = [&](StructSymbol* underlyingType, FuncHandler printCb, FuncHandler printlnCb)
+		{
+			add_pair(table.find_or_create_nullable_type(underlyingType), printCb, printlnCb);
+		};
+
+		stdio.add_method(printlnName, voidType, LINK_STATIC)
+			.set_callback(&native_newline<Stderr>);
+
+		add_pair(boolType, &native_write<Stderr, false, bool>, &native_write<Stderr, true, bool>);
+		add_pair(intType, &native_write<Stderr, false, std::int64_t>, &native_write<Stderr, true, std::int64_t>);
+		add_pair(floatType, &native_write<Stderr, false, double>, &native_write<Stderr, true, double>);
+		add_pair(charType, &native_write<Stderr, false, wchar_t>, &native_write<Stderr, true, wchar_t>);
+		add_pair(byteType, &native_write<Stderr, false, std::uint8_t>, &native_write<Stderr, true, std::uint8_t>);
+		add_pair(nintType, &native_write<Stderr, false, std::uintptr_t>, &native_write<Stderr, true, std::uintptr_t>);
+		add_pair(stringType, &native_write<Stderr, false, std::wstring_view>, &native_write<Stderr, true, std::wstring_view>);
+		add_pair(printableType, &native_write_printable<Stderr, false>, &native_write_printable<Stderr, true>);
+
+		add_nullable_pair(boolType, &native_write_nullable<Stderr, false, bool>, &native_write_nullable<Stderr, true, bool>);
+		add_nullable_pair(intType, &native_write_nullable<Stderr, false, std::int64_t>, &native_write_nullable<Stderr, true, std::int64_t>);
+		add_nullable_pair(floatType, &native_write_nullable<Stderr, false, double>, &native_write_nullable<Stderr, true, double>);
+		add_nullable_pair(charType, &native_write_nullable<Stderr, false, wchar_t>, &native_write_nullable<Stderr, true, wchar_t>);
+		add_nullable_pair(byteType, &native_write_nullable<Stderr, false, std::uint8_t>, &native_write_nullable<Stderr, true, std::uint8_t>);
+		add_nullable_pair(nintType, &native_write_nullable<Stderr, false, std::uintptr_t>, &native_write_nullable<Stderr, true, std::uintptr_t>);
+		add_nullable_pair(stringType, &native_write_nullable_string<Stderr, false>, &native_write_nullable_string<Stderr, true>);
+		add_nullable_pair(printableType, &native_write_nullable_printable<Stderr, false>, &native_write_nullable_printable<Stderr, true>);
 	}
 }
 
@@ -286,44 +363,42 @@ namespace shard::interpreter
 	void register_standard_library(SemanticModel& model)
 	{
 		SymbolTable& table = model.get_table();
-		NamespaceSymbol* stdio = table.get_root_namespace()->lookup_or_create(L"stdio", table);
+		SymbolBuilder<NamespaceSymbol> stdio(table, L"stdio");
 
-		StructSymbol* printable = static_cast<StructSymbol*>(table.get_standard_type(StandardTypes::IPrintable));
+		StructSymbol* voidType = table.get_void_primitive();
+		StructSymbol* boolType = table.get_boolean_primitive();
+		StructSymbol* stringType = table.get_string_primitive();
+		StructSymbol* nullableStringType = table.find_or_create_nullable_type(stringType);
+		StructSymbol* nullableCharType = table.find_or_create_nullable_type(table.get_char_primitive());
 
-		register_native(table, stdio, L"print", table.get_integer_primitive(), &native_print_integer);
-		register_native(table, stdio, L"println", table.get_integer_primitive(), &native_println_integer);
-		register_native(table, stdio, L"print", table.get_string_primitive(), &native_print_string);
-		register_native(table, stdio, L"println", table.get_string_primitive(), &native_println_string);
-		register_native(table, stdio, L"print", table.get_float_primitive(), &native_print_float);
-		register_native(table, stdio, L"println", table.get_float_primitive(), &native_println_float);
-		register_native(table, stdio, L"print", table.get_boolean_primitive(), &native_print_boolean);
-		register_native(table, stdio, L"println", table.get_boolean_primitive(), &native_println_boolean);
+		register_output_family<false>(stdio, table, L"print", L"println");
+		register_output_family<true>(stdio, table, L"eprint", L"eprintln");
 
-		register_native(table, stdio, L"print", printable, &native_print_printable);
-		register_native(table, stdio, L"println", printable, &native_println_printable);
-		register_nullable_native(table, stdio, L"print", printable, &native_print_nullable_printable);
-		register_nullable_native(table, stdio, L"println", printable, &native_println_nullable_printable);
+		stdio.add_method(L"input", stringType, LINK_STATIC)
+			.set_callback(&native_input);
 
-		register_nullable_native(table, stdio, L"print", table.get_boolean_primitive(), &native_print_nullable<bool>);
-		register_nullable_native(table, stdio, L"println", table.get_boolean_primitive(), &native_println_nullable<bool>);
-		register_nullable_native(table, stdio, L"print", table.get_integer_primitive(), &native_print_nullable<std::int64_t>);
-		register_nullable_native(table, stdio, L"println", table.get_integer_primitive(), &native_println_nullable<std::int64_t>);
-		register_nullable_native(table, stdio, L"print", table.get_float_primitive(), &native_print_nullable<double>);
-		register_nullable_native(table, stdio, L"println", table.get_float_primitive(), &native_println_nullable<double>);
-		register_nullable_native(table, stdio, L"print", table.get_char_primitive(), &native_print_nullable<wchar_t>);
-		register_nullable_native(table, stdio, L"println", table.get_char_primitive(), &native_println_nullable<wchar_t>);
-		register_nullable_native(table, stdio, L"print", table.get_byte_primitive(), &native_print_nullable<std::uint8_t>);
-		register_nullable_native(table, stdio, L"println", table.get_byte_primitive(), &native_println_nullable<std::uint8_t>);
-		register_nullable_native(table, stdio, L"print", table.get_nint_primitive(), &native_print_nullable<std::uintptr_t>);
-		register_nullable_native(table, stdio, L"println", table.get_nint_primitive(), &native_println_nullable<std::uintptr_t>);
-		register_native(table, stdio, L"parse_int", table.get_string_primitive(), &native_parse_integer, table.find_or_create_nullable_type(table.get_integer_primitive()));
+		stdio.add_method(L"input", stringType, LINK_STATIC)
+			.add_parameter(L"prompt", stringType, EscapeContract::BORROWED_REFERENCE)
+			.set_callback(&native_input_prompt);
 
-		StructSymbol* enumerable = static_cast<StructSymbol*>(table.get_standard_type(StandardTypes::IEnumerable));
-		StructSymbol* enumerableArguments[] = { table.get_integer_primitive() };
-		StructSymbol* enumerableOfInteger = table.find_or_create_generic_type(enumerable, enumerableArguments);
-		register_native(table, stdio, L"sum", enumerableOfInteger, &native_sum_sequence, table.get_integer_primitive());
+		stdio.add_method(L"input_or_null", nullableStringType, LINK_STATIC)
+			.set_callback(&native_input_or_null);
 
-		register_nullable_native(table, stdio, L"print", table.get_string_primitive(), &native_print_nullable_string);
-		register_nullable_native(table, stdio, L"println", table.get_string_primitive(), &native_println_nullable_string);
+		stdio.add_method(L"input_or_null", nullableStringType, LINK_STATIC)
+			.add_parameter(L"prompt", stringType, EscapeContract::BORROWED_REFERENCE)
+			.set_callback(&native_input_or_null_prompt);
+
+		stdio.add_method(L"read_char", nullableCharType, LINK_STATIC)
+			.set_callback(&native_read_char);
+
+		stdio.add_method(L"flush", voidType, LINK_STATIC)
+			.set_callback(&native_flush);
+
+		stdio.add_method(L"clear", voidType, LINK_STATIC)
+			.set_callback(&native_clear);
+
+		// What did you expect? Im a Factorio player.
+		stdio.add_method(L"the_factory_mut_grow", boolType, LINK_STATIC)
+			.set_callback(&native_the_factory_mut_grow);
 	}
 }

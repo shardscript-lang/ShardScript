@@ -5,6 +5,7 @@
 #include <shard/parsing/nodes/ExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/CollectionExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/DefaultExpressionSyntax.hpp>
+#include <shard/parsing/nodes/expressions/NullExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/LiteralExpressionsSyntax.hpp>
 #include <shard/parsing/nodes/expressions/RangeExpressionSyntax.hpp>
 
@@ -360,6 +361,35 @@ StructSymbol* ExpressionBinder::analyze_default_expression(const DefaultExpressi
 void ExpressionBinder::visit_default_expression(const DefaultExpressionSyntax* node)
 {
 	StructSymbol* type = analyze_default_expression(node);
+	if (node != nullptr)
+		set_expression_type(node, type);
+}
+
+StructSymbol* ExpressionBinder::analyze_null_expression(const NullExpressionSyntax* node)
+{
+	SymbolTable& table = get_symbol_table();
+	if (node == nullptr || node->get_type() == nullptr)
+		return table.get_error_type();
+
+	StructSymbol* type = resolve_type_expression(node->get_type());
+	if (type == nullptr || get_model().is_error_type(type))
+		return table.get_error_type();
+
+	if (type == table.get_void_primitive() || type == table.get_null_primitive())
+	{
+		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"'null' cannot produce type '", get_model().get_type_display_name(type), L"'"));
+		return table.get_error_type();
+	}
+
+	if (type->get_kind() == SyntaxKind::NullableType)
+		return type;
+
+	return table.find_or_create_nullable_type(type);
+}
+
+void ExpressionBinder::visit_null_expression(const NullExpressionSyntax* node)
+{
+	StructSymbol* type = analyze_null_expression(node);
 	if (node != nullptr)
 		set_expression_type(node, type);
 }

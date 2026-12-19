@@ -74,6 +74,7 @@ namespace shard
 
 	class LiteralExpressionSyntax;
 	class DefaultExpressionSyntax;
+	class NullExpressionSyntax;
 	class UnaryExpressionSyntax;
 	class AwaitExpressionSyntax;
 	class IfExpressionSyntax;
@@ -269,6 +270,7 @@ namespace shard
 
 		LiteralExpressionSyntax* read_literal_expression(SourceProvider& reader, SyntaxNode* parent);
 		DefaultExpressionSyntax* read_default_expression(SourceProvider& reader, SyntaxNode* parent);
+		NullExpressionSyntax* read_null_expression(SourceProvider& reader, SyntaxNode* parent);
 		UnaryExpressionSyntax* read_unary_expression(SourceProvider& reader, SyntaxNode* parent);
 		AwaitExpressionSyntax* read_await_expression(SourceProvider& reader, SyntaxNode* parent);
 		IfExpressionSyntax* read_if_expression(SourceProvider& reader, SyntaxNode* parent);

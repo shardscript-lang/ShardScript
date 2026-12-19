@@ -53,7 +53,13 @@ namespace
 	// accounting, so the emitter can pick the clearing store for it
 	bool is_null_literal(const ExpressionSyntax* expression)
 	{
-		if (expression == nullptr || expression->get_kind() != SyntaxKind::LiteralExpression)
+		if (expression == nullptr)
+			return false;
+
+		if (expression->get_kind() == SyntaxKind::NullExpression)
+			return true;
+
+		if (expression->get_kind() != SyntaxKind::LiteralExpression)
 			return false;
 
 		return static_cast<const LiteralExpressionSyntax*>(expression)->get_literal().get_type() == TokenType::NullLiteral;

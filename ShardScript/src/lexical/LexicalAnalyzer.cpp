@@ -106,7 +106,6 @@ namespace
 		{ L"true", TokenType::BooleanLiteral },
 		{ L"false", TokenType::BooleanLiteral },
 		{ L"null", TokenType::NullLiteral },
-		{ L"nil", TokenType::NullLiteral },
 
 		{ L"using", TokenType::UsingKeyword },
 		{ L"namespace", TokenType::NamespaceKeyword },

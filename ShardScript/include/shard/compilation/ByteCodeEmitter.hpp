@@ -218,6 +218,7 @@ namespace shard
 
 		void visit_literal_expression(const LiteralExpressionSyntax* node) override;
 		void visit_default_expression(const DefaultExpressionSyntax* node) override;
+		void visit_null_expression(const NullExpressionSyntax* node) override;
 		void visit_binary_expression(const BinaryExpressionSyntax* node) override;
 		void visit_unary_expression(const UnaryExpressionSyntax* node) override;
 		void visit_member_access_expression(const MemberAccessExpressionSyntax* node) override;

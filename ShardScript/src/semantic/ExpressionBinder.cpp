@@ -1331,9 +1331,13 @@ void ExpressionBinder::visit_if_expression(const IfExpressionSyntax* node)
 	}
 	else if (elseType != nullptr && !SemanticModel::are_types_equal(thenType, elseType))
 	{
-		if (model.is_assignable_to(thenType, elseType))
+		const bool thenNullable = thenType->get_kind() == SyntaxKind::NullableType;
+		const bool elseNullable = elseType->get_kind() == SyntaxKind::NullableType;
+		if (thenNullable != elseNullable && (model.is_assignable_to(elseType, thenType) || model.is_assignable_to(thenType, elseType)))
+			type = thenNullable ? thenType : elseType;
+		else if (model.is_assignable_to(elseType, thenType))
 			type = elseType;
-		else if (!model.is_assignable_to(elseType, thenType))
+		else if (!model.is_assignable_to(thenType, elseType))
 		{
 			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Branches of conditional expression have incompatible types '", model.get_type_display_name(thenType), L"' and '", model.get_type_display_name(elseType), L"'"));
 			type = get_symbol_table().get_error_type();

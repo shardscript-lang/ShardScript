@@ -304,6 +304,9 @@ NullableFlowAnalyzer::NullState NullableFlowAnalyzer::state_of_expression(const 
 			return rightState == NullState::NOT_NULL ? NullState::NOT_NULL : NullState::MAYBE_NULL;
 		}
 
+		case SyntaxKind::NullExpression:
+			return NullState::DEFINITELY_NULL;
+
 		case SyntaxKind::DefaultExpression:
 		{
 			if (type == nullptr)

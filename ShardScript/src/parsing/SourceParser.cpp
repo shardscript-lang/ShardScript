@@ -61,6 +61,7 @@
 
 #include <shard/parsing/nodes/expressions/LiteralExpressionsSyntax.hpp>
 #include <shard/parsing/nodes/expressions/DefaultExpressionSyntax.hpp>
+#include <shard/parsing/nodes/expressions/NullExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/BinaryExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/MemberAccessExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/InvokationExpressionSyntax.hpp>
@@ -2843,6 +2844,13 @@ ExpressionSyntax* SourceParser::read_operand(SourceProvider& reader, SyntaxNode*
 	switch (current.get_type())
 	{
 		case TokenType::NullLiteral:
+		{
+			if (reader.peek(0).get_type() == TokenType::OpenCurl)
+				return read_linked_expression(reader, parent, read_null_expression(reader, parent));
+
+			return read_linked_expression(reader, parent, read_literal_expression(reader, parent));
+		}
+
 		case TokenType::CharLiteral:
 		case TokenType::StringLiteral:
 		case TokenType::BooleanLiteral:
@@ -2935,6 +2943,21 @@ DefaultExpressionSyntax* SourceParser::read_default_expression(SourceProvider& r
 		syntax->set_type(read_type(reader, syntax));
 		expect(reader, TokenType::CloseCurl, L"Expected ')'");
 	}
+
+	return syntax;
+}
+
+NullExpressionSyntax* SourceParser::read_null_expression(SourceProvider& reader, SyntaxNode* parent)
+{
+	gmt::Arena& arena = m_syntaxTree.get_arena();
+	auto syntax = arena.emplace_obj<NullExpressionSyntax>(parent);
+
+	syntax->set_null_keyword(reader.current());
+	reader.consume();
+
+	expect(reader, TokenType::OpenCurl, L"Expected '('");
+	syntax->set_type(read_type(reader, syntax));
+	expect(reader, TokenType::CloseCurl, L"Expected ')'");
 
 	return syntax;
 }

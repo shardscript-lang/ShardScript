@@ -53,6 +53,7 @@ namespace shard
 
 		StructSymbol* analyze_literal_expression(const LiteralExpressionSyntax* node);
 		StructSymbol* analyze_default_expression(const DefaultExpressionSyntax* node);
+		StructSymbol* analyze_null_expression(const NullExpressionSyntax* node);
 		StructSymbol* analyze_number_literal(const LiteralExpressionSyntax* node);
 		StructSymbol* analyze_float_literal(const LiteralExpressionSyntax* node);
 		StructSymbol* analyze_binary_expression(const BinaryExpressionSyntax* node);
@@ -153,6 +154,7 @@ namespace shard
 
 		void visit_literal_expression(const LiteralExpressionSyntax* node) override;
 		void visit_default_expression(const DefaultExpressionSyntax* node) override;
+		void visit_null_expression(const NullExpressionSyntax* node) override;
 		void visit_identifier_name_type(const IdentifierNameTypeSyntax* node) override;
 		void visit_qualified_name_type(const QualifiedNameTypeSyntax* node) override;
 		void visit_generic_type(const GenericTypeSyntax* node) override;

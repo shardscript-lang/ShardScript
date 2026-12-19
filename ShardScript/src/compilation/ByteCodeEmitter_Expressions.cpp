@@ -8,6 +8,7 @@
 #include <shard/parsing/nodes/expressions/CastExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/CollectionExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/DefaultExpressionSyntax.hpp>
+#include <shard/parsing/nodes/expressions/NullExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/IfExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/IndexatorExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/InvokationExpressionSyntax.hpp>
@@ -282,6 +283,16 @@ void ByteCodeEmitter::visit_literal_expression(const LiteralExpressionSyntax* no
 			return;
 		}
 	}
+}
+
+void ByteCodeEmitter::visit_null_expression(const NullExpressionSyntax* node)
+{
+	if (node == nullptr)
+		return;
+
+	StructSymbol* type = substitute_type(get_model().get_expression_type(node));
+	m_encoder.emit_load_const_null();
+	eval_push_type(type);
 }
 
 void ByteCodeEmitter::visit_default_expression(const DefaultExpressionSyntax* node)

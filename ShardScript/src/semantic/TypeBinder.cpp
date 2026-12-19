@@ -39,6 +39,7 @@
 #include <shard/parsing/nodes/expressions/CastExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/CollectionExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/DefaultExpressionSyntax.hpp>
+#include <shard/parsing/nodes/expressions/NullExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/IfExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/IndexatorExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/InvokationExpressionSyntax.hpp>
@@ -208,6 +209,12 @@ void TypeBinder::bind_expression(const ExpressionSyntax* expression)
 		case SyntaxKind::DefaultExpression:
 		{
 			visit_default_expression(static_cast<const DefaultExpressionSyntax*>(expression));
+			break;
+		}
+
+		case SyntaxKind::NullExpression:
+		{
+			visit_null_expression(static_cast<const NullExpressionSyntax*>(expression));
 			break;
 		}
 
@@ -1194,6 +1201,15 @@ void TypeBinder::visit_nullable_type(const NullableTypeSyntax* node)
 }
 
 void TypeBinder::visit_default_expression(const DefaultExpressionSyntax* node)
+{
+	if (node == nullptr)
+		return;
+
+	if (node->get_type() != nullptr)
+		resolve_type(node->get_type());
+}
+
+void TypeBinder::visit_null_expression(const NullExpressionSyntax* node)
 {
 	if (node == nullptr)
 		return;
