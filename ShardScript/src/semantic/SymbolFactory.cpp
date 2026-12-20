@@ -59,13 +59,7 @@ namespace
 		return result;
 	}
 
-	void append_flag_name(std::wstring& result, std::wstring_view name)
-	{
-		if (!result.empty())
-			result.append(L" | ");
-
-		result.append(name);
-	}
+	constexpr std::wstring_view FlagSeparator = L" | ";
 
 	void enum_to_string(FuncCallState& context)
 	{
@@ -98,30 +92,81 @@ namespace
 			return;
 		}
 
-		std::wstring result;
-		std::int64_t remaining = value;
-		for (FieldSymbol* field : enumSymbol->fields)
+		auto take_flag = [value](FieldSymbol* field, std::int64_t& remaining) -> FieldSymbol*
 		{
 			if (field == nullptr || !field->get_is_enum_value())
-				continue;
+				return nullptr;
 
 			const std::int64_t fieldValue = field->get_enum_value();
 			if (fieldValue == 0 || (value & fieldValue) != fieldValue)
-				continue;
+				return nullptr;
 
 			// bits already named by an earlier field are not repeated
 			if ((remaining & fieldValue) != fieldValue)
+				return nullptr;
+
+			remaining &= ~fieldValue;
+			return field;
+		};
+
+		std::int64_t remaining = value;
+		std::size_t totalLength = 0;
+		std::size_t componentCount = 0;
+		for (FieldSymbol* field : enumSymbol->fields)
+		{
+			FieldSymbol* matched = take_flag(field, remaining);
+			if (matched == nullptr)
 				continue;
 
-			append_flag_name(result, field->get_name());
-			remaining &= ~fieldValue;
+			totalLength += matched->get_name().size();
+			if (componentCount > 0)
+				totalLength += FlagSeparator.size();
+
+			++componentCount;
 		}
 
+		std::wstring remainderText;
 		if (remaining != 0)
-			append_flag_name(result, std::to_wstring(remaining));
+		{
+			remainderText = std::to_wstring(remaining);
+			totalLength += remainderText.size();
+			if (componentCount > 0)
+				totalLength += FlagSeparator.size();
 
-		if (result.empty())
-			result = std::to_wstring(value);
+			++componentCount;
+		}
+
+		if (componentCount == 0)
+		{
+			context.set_return_string(std::to_wstring(value));
+			return;
+		}
+
+		std::wstring result;
+		result.reserve(totalLength);
+
+		remaining = value;
+		bool first = true;
+		for (FieldSymbol* field : enumSymbol->fields)
+		{
+			FieldSymbol* matched = take_flag(field, remaining);
+			if (matched == nullptr)
+				continue;
+
+			if (!first)
+				result.append(FlagSeparator);
+
+			result.append(matched->get_name());
+			first = false;
+		}
+
+		if (!remainderText.empty())
+		{
+			if (!first)
+				result.append(FlagSeparator);
+
+			result.append(remainderText);
+		}
 
 		context.set_return_string(result);
 	}
