@@ -83,6 +83,51 @@ void SemanticVisitor::pop_scope()
 	m_scopeStack.pop();
 }
 
+SemanticVisitor::ScopePopGuard::ScopePopGuard(SemanticVisitor& visitor)
+	: m_visitor(&visitor)
+	, m_scope(visitor.get_current_scope()) { }
+
+SemanticVisitor::ScopePopGuard::~ScopePopGuard()
+{
+	pop();
+}
+
+SemanticVisitor::ScopePopGuard::ScopePopGuard(ScopePopGuard&& other) noexcept
+	: m_visitor(other.m_visitor)
+	, m_scope(other.m_scope)
+{
+	other.m_visitor = nullptr;
+	other.m_scope = nullptr;
+}
+
+SemanticVisitor::ScopePopGuard& SemanticVisitor::ScopePopGuard::operator=(ScopePopGuard&& other) noexcept
+{
+	if (this == &other)
+		return *this;
+
+	pop();
+	m_visitor = other.m_visitor;
+	m_scope = other.m_scope;
+	other.m_visitor = nullptr;
+	other.m_scope = nullptr;
+	return *this;
+}
+
+void SemanticVisitor::ScopePopGuard::pop()
+{
+	if (m_visitor == nullptr)
+		return;
+
+	// a nested scope may have been pushed without its own guard when an exception
+	// fired; unwind it so this guard always removes the scope it was created for
+	while (m_visitor->get_current_scope() != m_scope)
+		m_visitor->pop_scope();
+
+	m_visitor->pop_scope();
+	m_visitor = nullptr;
+	m_scope = nullptr;
+}
+
 void SemanticVisitor::declare(SyntaxSymbol* symbol)
 {
 	SemanticScope* scope = get_current_scope();

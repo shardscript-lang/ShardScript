@@ -17,6 +17,7 @@
 #include <shard/semantic/symbols/OperatorSymbol.hpp>
 #include <shard/semantic/symbols/ParameterSymbol.hpp>
 #include <shard/semantic/symbols/StructSymbol.hpp>
+#include <shard/semantic/symbols/VariableSymbol.hpp>
 
 #include <gmt/Concat.hpp>
 #include <gmt/Containers.hpp>
@@ -70,6 +71,25 @@ namespace
 			case TokenType::GreaterOrEqualsOperator:
 			case TokenType::LessOperator:
 			case TokenType::LessOrEqualsOperator:
+				return true;
+
+			default:
+				return false;
+		}
+	}
+
+	static bool is_enum_denotation_operator(TokenType type)
+	{
+		switch (type)
+		{
+			case TokenType::PipeOperator:
+			case TokenType::AmpersandOperator:
+			case TokenType::OrOperator:
+			case TokenType::AndOperator:
+			case TokenType::PowOperator:
+			case TokenType::SubOperator:
+			case TokenType::EqualsOperator:
+			case TokenType::NotEqualsOperator:
 				return true;
 
 			default:
@@ -279,21 +299,21 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 	StructSymbol* outerDenotation = resolve_left_denotation();
 	const bool preserveEnumDenotation = outerDenotation != nullptr
 		&& outerDenotation->get_kind() == SyntaxKind::EnumDeclaration
-		&& (op == TokenType::PipeOperator || op == TokenType::AmpersandOperator
-			|| op == TokenType::OrOperator || op == TokenType::AndOperator
-			|| op == TokenType::EqualsOperator || op == TokenType::NotEqualsOperator);
+		&& is_enum_denotation_operator(op);
 
-	LeftDenotationSymbol* leftBarrier = nullptr;
-	if (!preserveEnumDenotation)
 	{
-		leftBarrier = table.emplace<LeftDenotationSymbol>(nullptr, nullptr);
-		push_scope(leftBarrier);
+		std::optional<LeftDenotationSymbol> leftBarrier;
+		std::optional<ScopePopGuard> leftScope;
+		if (!preserveEnumDenotation)
+		{
+			leftBarrier.emplace(nullptr, nullptr);
+			leftScope.emplace(push_scope_guarded(&*leftBarrier));
+		}
+
+		visit_expression(node->get_left());
+
+		leftScope.reset();
 	}
-
-	visit_expression(node->get_left());
-
-	if (leftBarrier != nullptr)
-		pop_scope();
 
 	StructSymbol* leftType = get_expression_type(node->get_left());
 
@@ -307,10 +327,11 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 	if (op == TokenType::AssignOperator)
 	{
 		StructSymbol* denotationType = model.is_error_type(leftType) ? nullptr : leftType;
-		LeftDenotationSymbol* denotation = table.emplace<LeftDenotationSymbol>(denotationType, nullptr);
-		push_scope(denotation);
-		visit_expression(node->get_right());
-		pop_scope();
+		{
+			LeftDenotationSymbol denotation(denotationType, nullptr);
+			ScopePopGuard guard = push_scope_guarded(&denotation);
+			visit_expression(node->get_right());
+		}
 
 		StructSymbol* rightType = get_expression_type(node->get_right());
 		if (leftType == nullptr || model.is_error_type(leftType))
@@ -331,6 +352,16 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 			return leftType;
 		}
 
+		VariableSymbol* targetVariable = nullptr;
+		if (node->get_left() != nullptr && node->get_left()->get_kind() == SyntaxKind::IdentifierNameType)
+			targetVariable = lookup_symbol<VariableSymbol>(node->get_left());
+
+		if (targetVariable != nullptr && is_unboxed_scalar_into_reference_storage(leftType, rightType))
+		{
+			get_diagnostics().report_error(node->get_location(), unboxed_scalar_storage_error(rightType, targetVariable->get_name()));
+			return leftType;
+		}
+
 		record_conversion(node->get_right(), leftType, rightType);
 		return leftType;
 	}
@@ -341,24 +372,16 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 		return errorType;
 	}
 	
-	bool isBitwiseOp = op == TokenType::PipeOperator
-		|| op == TokenType::AmpersandOperator
-		|| op == TokenType::OrOperator
-		|| op == TokenType::AndOperator;
-
-	bool isEnumContextOp = isBitwiseOp
-		|| op == TokenType::EqualsOperator
-		|| op == TokenType::NotEqualsOperator;
-	
 	bool enumBitwiseContext = false;
 	if (leftType != nullptr && leftType->get_kind() == SyntaxKind::EnumDeclaration)
-		enumBitwiseContext = isEnumContextOp;
+		enumBitwiseContext = is_enum_denotation_operator(op);
 
-	LeftDenotationSymbol* enumDenotation = nullptr;
+	std::optional<LeftDenotationSymbol> enumDenotation;
+	std::optional<ScopePopGuard> enumScope;
 	if (enumBitwiseContext)
 	{
-		enumDenotation = table.emplace<LeftDenotationSymbol>(leftType, nullptr);
-		push_scope(enumDenotation);
+		enumDenotation.emplace(leftType, nullptr);
+		enumScope.emplace(push_scope_guarded(&*enumDenotation));
 		for (FieldSymbol* field : static_cast<EnumSymbol*>(leftType)->fields)
 		{
 			if (field != nullptr && field->get_is_enum_value())
@@ -369,31 +392,28 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 	bool coalesceTarget = op == TokenType::NullCoalescingOperator && leftType != nullptr;
 	coalesceTarget = coalesceTarget && leftType->get_kind() == SyntaxKind::NullableType;
 
-	LeftDenotationSymbol* coalesceDenotation = nullptr;
+	std::optional<LeftDenotationSymbol> coalesceDenotation;
+	std::optional<ScopePopGuard> coalesceScope;
 	if (coalesceTarget)
 	{
 		StructSymbol* underlaying = static_cast<NullableTypeSymbol*>(leftType)->get_underlaying_type();
-		coalesceDenotation = table.emplace<LeftDenotationSymbol>(underlaying, nullptr);
-		push_scope(coalesceDenotation);
+		coalesceDenotation.emplace(underlaying, nullptr);
+		coalesceScope.emplace(push_scope_guarded(&*coalesceDenotation));
 	}
 
-	LeftDenotationSymbol* rightBarrier = nullptr;
-	if (coalesceDenotation == nullptr && !enumBitwiseContext)
+	std::optional<LeftDenotationSymbol> rightBarrier;
+	std::optional<ScopePopGuard> rightScope;
+	if (!coalesceDenotation.has_value() && !enumBitwiseContext)
 	{
-		rightBarrier = table.emplace<LeftDenotationSymbol>(nullptr, nullptr);
-		push_scope(rightBarrier);
+		rightBarrier.emplace(nullptr, nullptr);
+		rightScope.emplace(push_scope_guarded(&*rightBarrier));
 	}
 
 	visit_expression(node->get_right());
 
-	if (rightBarrier != nullptr)
-		pop_scope();
-
-	if (coalesceDenotation != nullptr)
-		pop_scope();
-
-	if (enumBitwiseContext)
-		pop_scope();
+	rightScope.reset();
+	coalesceScope.reset();
+	enumScope.reset();
 
 	StructSymbol* rightType = get_expression_type(node->get_right());
 
@@ -447,6 +467,31 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 	StructSymbol* lifted = bind_lifted_operator(node, op, leftType, rightType);
 	if (lifted != nullptr)
 		return lifted;
+
+	if ((op == TokenType::PowOperator || op == TokenType::SubOperator)
+		&& !model.is_error_type(leftType) && !model.is_error_type(rightType))
+	{
+		bool leftIsEnum = leftType->get_kind() == SyntaxKind::EnumDeclaration;
+		bool rightIsEnum = rightType->get_kind() == SyntaxKind::EnumDeclaration;
+		if (leftIsEnum || rightIsEnum)
+		{
+			std::wstring_view operatorName = op == TokenType::PowOperator ? L"^" : L"-";
+			if (!leftIsEnum || !rightIsEnum || !SemanticModel::are_types_equal(leftType, rightType))
+			{
+				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", operatorName, L"' cannot be applied to operands of type '", model.get_type_display_name(leftType), L"' and '", model.get_type_display_name(rightType), L"'"));
+				return errorType;
+			}
+
+			EnumSymbol* enumSymbol = static_cast<EnumSymbol*>(leftType);
+			if (!enumSymbol->get_is_flags())
+			{
+				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", operatorName, L"' requires a flags enum, but '", model.get_type_display_name(leftType), L"' is not a flags enum"));
+				return errorType;
+			}
+
+			return op == TokenType::PowOperator ? table.get_boolean_primitive() : leftType;
+		}
+	}
 
 	bool isLeftPrimitive = false;
 	if (!leftIsNull)
@@ -749,17 +794,17 @@ void ExpressionBinder::visit_unary_expression(const UnaryExpressionSyntax* node)
 		return;
 
 	const TokenType op = node->get_operator_token().get_type();
-	LeftDenotationSymbol* barrier = nullptr;
+	std::optional<LeftDenotationSymbol> barrier;
+	std::optional<ScopePopGuard> scope;
 	if (op != TokenType::SubOperator && op != TokenType::AddOperator && op != TokenType::TryKeyword)
 	{
-		barrier = get_symbol_table().emplace<LeftDenotationSymbol>(nullptr, nullptr);
-		push_scope(barrier);
+		barrier.emplace(nullptr, nullptr);
+		scope.emplace(push_scope_guarded(&*barrier));
 	}
 
 	visit_expression(node->get_operand());
 
-	if (barrier != nullptr)
-		pop_scope();
+	scope.reset();
 
 	StructSymbol* type = analyze_unary_expression(node);
 	set_expression_type(node, type);

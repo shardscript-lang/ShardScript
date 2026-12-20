@@ -1,0 +1,27 @@
+using stdio;
+
+enum Perm : flags { None, Read, Write, Exec }
+enum Color { Red, Green, Blue }
+
+func PrintViaInterface(value: IPrintable) -> void
+{
+    println(value.ToString());
+}
+
+func Main() -> void
+{
+    p: Perm = Perm.Read | Perm.Write;
+    println(p);
+    println(Perm.Read);
+    println(p.ToString());
+    println(Perm.Read | Perm.Write | Perm.Exec);
+    println(0 as Perm);
+    println(5 as Perm);
+    println(12 as Perm);
+
+    PrintViaInterface(p);
+
+    println(Color.Red);
+    println(Color.Green);
+    println(10 as Color);
+}

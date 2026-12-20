@@ -720,6 +720,40 @@ void ByteCodeEmitter::visit_binary_expression(const BinaryExpressionSyntax* node
 		return;
 	}
 
+	if ((op == TokenType::PowOperator) && leftExprType != nullptr && leftExprType->get_kind() == SyntaxKind::EnumDeclaration)
+	{
+		StructSymbol* rightExprType = substitute_type(get_model().get_expression_type(node->get_right()));
+
+		node->get_left()->accept(*this);
+		node->get_right()->accept(*this);
+
+		std::uint16_t temp = allocate_temporary(leftExprType, PlacementVerdict::Stack);
+		m_encoder.emit_duplicate();
+		eval_push_type(rightExprType);
+		m_encoder.emit_store_local(temp);
+		eval_pop();
+		m_encoder.emit_math_and();
+		eval_pop();
+		m_encoder.emit_load_local(temp);
+		eval_push_type(rightExprType);
+		m_encoder.emit_compare_equal();
+		eval_pop();
+		return;
+	}
+
+	if ((op == TokenType::SubOperator) && leftExprType != nullptr && leftExprType->get_kind() == SyntaxKind::EnumDeclaration)
+	{
+		node->get_left()->accept(*this);
+		m_encoder.emit_load_const_int64(-1);
+		eval_push(sizeof(std::int64_t));
+		node->get_right()->accept(*this);
+		m_encoder.emit_math_sub();
+		eval_pop();
+		m_encoder.emit_math_and();
+		eval_pop();
+		return;
+	}
+
 	node->get_left()->accept(*this);
 	node->get_right()->accept(*this);
 

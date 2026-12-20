@@ -265,10 +265,11 @@ void ExpressionBinder::visit_cast_expression(const CastExpressionSyntax* node)
 	if (node == nullptr)
 		return;
 
-	LeftDenotationSymbol* barrier = get_symbol_table().emplace<LeftDenotationSymbol>(nullptr, nullptr);
-	push_scope(barrier);
-	visit_expression(node->get_expression());
-	pop_scope();
+	{
+		LeftDenotationSymbol barrier(nullptr, nullptr);
+		ScopePopGuard guard = push_scope_guarded(&barrier);
+		visit_expression(node->get_expression());
+	}
 
 	StructSymbol* targetType = resolve_type_expression(node->get_target_type());
 	if (targetType == nullptr || get_model().is_error_type(targetType))
@@ -354,10 +355,11 @@ void ExpressionBinder::visit_is_expression(const IsExpressionSyntax* node)
 	if (node == nullptr)
 		return;
 
-	LeftDenotationSymbol* barrier = get_symbol_table().emplace<LeftDenotationSymbol>(nullptr, nullptr);
-	push_scope(barrier);
-	visit_expression(node->get_expression());
-	pop_scope();
+	{
+		LeftDenotationSymbol barrier(nullptr, nullptr);
+		ScopePopGuard guard = push_scope_guarded(&barrier);
+		visit_expression(node->get_expression());
+	}
 	resolve_type_expression(node->get_target_type());
 	set_expression_type(node, get_symbol_table().get_boolean_primitive());
 }

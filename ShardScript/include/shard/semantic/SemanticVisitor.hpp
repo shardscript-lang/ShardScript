@@ -30,6 +30,28 @@ namespace shard
 		SemanticModel* m_model;
 
 	public:
+		/// <summary>
+		/// Pops the visitor's scope stack back to the scope current at guard creation,
+		/// unwinding any nested scopes pushed before the guard's scope.
+		/// </summary>
+		class ScopePopGuard final
+		{
+			SemanticVisitor* m_visitor = nullptr;
+			SemanticScope* m_scope = nullptr;
+
+		public:
+			explicit ScopePopGuard(SemanticVisitor& visitor);
+			~ScopePopGuard();
+
+			ScopePopGuard(const ScopePopGuard& other) = delete;
+			ScopePopGuard& operator=(const ScopePopGuard& other) = delete;
+
+			ScopePopGuard(ScopePopGuard&& other) noexcept;
+			ScopePopGuard& operator=(ScopePopGuard&& other) noexcept;
+
+			void pop();
+		};
+
 		SemanticVisitor(SemanticModel& model, DiagnosticsContext& diagnostics);
 		virtual ~SemanticVisitor();
 
@@ -42,6 +64,7 @@ namespace shard
 		SemanticScope* get_current_scope();
 		void pop_scope_stack();
 		void push_scope(SyntaxSymbol* symbol);
+		[[nodiscard]] ScopePopGuard push_scope_guarded(SyntaxSymbol* symbol);
 		void pop_scope();
 
 	protected:

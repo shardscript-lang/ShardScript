@@ -184,6 +184,11 @@ int ExpressionBinder::conversion_score(const StructSymbol* parameter, const Stru
 	if (argumentRank >= 0 && parameterRank >= argumentRank)
 		return 4 + (parameterRank - argumentRank);
 
+	// an enum widening to int ranks below generic interface conversion, so a
+	// printable overload wins over the numeric one for println(flag)
+	if (argument->get_kind() == SyntaxKind::EnumDeclaration && parameter == table.get_integer_primitive())
+		return 11;
+
 	if (get_model().is_assignable_to(parameter, argument))
 		return 10;
 
@@ -213,10 +218,11 @@ bool ExpressionBinder::collect_argument_types(const InvokationExpressionSyntax* 
 			return false;
 
 		StructSymbol* expected = (i < expectedTypes.size()) ? expectedTypes[i] : nullptr;
-		LeftDenotationSymbol* denotation = get_symbol_table().emplace<LeftDenotationSymbol>(expected, nullptr);
-		push_scope(denotation);
-		visit_expression(argument->get_expression());
-		pop_scope();
+		{
+			LeftDenotationSymbol denotation(expected, nullptr);
+			ScopePopGuard guard = push_scope_guarded(&denotation);
+			visit_expression(argument->get_expression());
+		}
 
 		outArgTypes.push_back(get_expression_type(argument->get_expression()));
 	}
@@ -1269,10 +1275,11 @@ ConstructorSymbol* ExpressionBinder::resolve_constructor(const ObjectExpressionS
 			return nullptr;
 
 		StructSymbol* expected = (i < expectedTypes.get_vector().size()) ? expectedTypes.get_vector()[i] : nullptr;
-		LeftDenotationSymbol* denotation = get_symbol_table().emplace<LeftDenotationSymbol>(expected, nullptr);
-		push_scope(denotation);
-		visit_expression(argument->get_expression());
-		pop_scope();
+		{
+			LeftDenotationSymbol denotation(expected, nullptr);
+			ScopePopGuard guard = push_scope_guarded(&denotation);
+			visit_expression(argument->get_expression());
+		}
 
 		StructSymbol* argumentType = get_expression_type(argument->get_expression());
 		argTypes.push_back(argumentType);

@@ -788,8 +788,8 @@ StructSymbol* ExpressionBinder::analyze_indexator_expression(const IndexatorExpr
 
 		if (arguments != nullptr)
 		{
-			LeftDenotationSymbol* indexBarrier = get_symbol_table().emplace<LeftDenotationSymbol>(nullptr, nullptr);
-			push_scope(indexBarrier);
+			LeftDenotationSymbol indexBarrier(nullptr, nullptr);
+			ScopePopGuard guard = push_scope_guarded(&indexBarrier);
 			for (ArgumentSyntax* const& argument : arguments->get_arguments())
 			{
 				visit_expression(argument->get_expression());
@@ -797,7 +797,6 @@ StructSymbol* ExpressionBinder::analyze_indexator_expression(const IndexatorExpr
 				if (argumentType != nullptr && !get_model().is_error_type(argumentType) && argumentType != get_symbol_table().get_integer_primitive())
 					get_diagnostics().report_error(argument->get_location(), gmt::wconcat(L"Array index must be of type 'int', but got '", get_model().get_type_display_name(argumentType), L"'"));
 			}
-			pop_scope();
 		}
 
 		return elementType;
@@ -843,8 +842,8 @@ IndexatorSymbol* ExpressionBinder::resolve_indexator(const IndexatorExpressionSy
 	bool hasErrorArgument = false;
 	if (node->get_arguments() != nullptr)
 	{
-		LeftDenotationSymbol* indexBarrier = get_symbol_table().emplace<LeftDenotationSymbol>(nullptr, nullptr);
-		push_scope(indexBarrier);
+		LeftDenotationSymbol indexBarrier(nullptr, nullptr);
+		ScopePopGuard guard = push_scope_guarded(&indexBarrier);
 		for (ArgumentSyntax* const& argument : node->get_arguments()->get_arguments())
 		{
 			visit_expression(argument->get_expression());
@@ -857,7 +856,6 @@ IndexatorSymbol* ExpressionBinder::resolve_indexator(const IndexatorExpressionSy
 
 			argumentTypes.push_back(argumentType);
 		}
-		pop_scope();
 	}
 
 	if (hasErrorArgument)

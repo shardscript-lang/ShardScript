@@ -7,4 +7,6 @@ enum NormalEnum
 func Main() -> void
 {
     bad := NormalEnum.First | Second;
+    badFlagTest := NormalEnum.First ^ Second;
+    badFlagRemoval := NormalEnum.First - Second;
 }

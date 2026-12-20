@@ -452,6 +452,40 @@ void ExpressionBinder::visit_operator_declaration(const OperatorDeclarationSynta
 	pop_scope();
 }
 
+// TEMPORARY COMPILER LIMITATION: a scalar stored into a reference-shaped local
+// slot keeps the slot's static shape and records a pointer to the eval-stack
+// payload instead of a boxed heap cell. Virtual dispatch then cannot recover the
+// concrete shape's vtable, and later expressions overwrite the payload. Reject
+// the store until value-to-interface boxing exists in the emitter.
+// TODO: fix
+bool ExpressionBinder::is_unboxed_scalar_into_reference_storage(const StructSymbol* targetType, const StructSymbol* sourceType)
+{
+	if ((targetType == nullptr) || (sourceType == nullptr))
+		return false;
+
+	SemanticModel& model = get_model();
+	if (model.is_error_type(targetType) || model.is_error_type(sourceType))
+		return false;
+
+	if (model.is_null_type(sourceType))
+		return false;
+
+	// nullability has its own wrap/unwrap conversion and is not broken this way
+	if (targetType->get_kind() == SyntaxKind::NullableType)
+		return false;
+
+	return model.is_reference_shaped(targetType) && !model.is_reference_shaped(sourceType);
+}
+
+gmt::wstring ExpressionBinder::unboxed_scalar_storage_error(const StructSymbol* sourceType, std::wstring_view variableName)
+{
+	SemanticModel& model = get_model();
+	return gmt::wconcat(
+		L"Cannot store scalar value of type '", model.get_type_display_name(sourceType),
+		L"' in reference-typed local '", variableName,
+		L"': boxing value types is a temporary compiler limitation");
+}
+
 void ExpressionBinder::visit_field_declaration(const FieldDeclarationSyntax* node)
 {
 	if (node == nullptr)
@@ -472,10 +506,11 @@ void ExpressionBinder::visit_field_declaration(const FieldDeclarationSyntax* nod
 		return;
 	}
 
-	LeftDenotationSymbol* denotation = get_symbol_table().emplace<LeftDenotationSymbol>(returnType, symbol);
-	push_scope(denotation);
-	visit_expression(initializer);
-	pop_scope();
+	{
+		LeftDenotationSymbol denotation(returnType, symbol);
+		ScopePopGuard guard = push_scope_guarded(&denotation);
+		visit_expression(initializer);
+	}
 
 	StructSymbol* initializerType = get_expression_type(initializer);
 	if (get_model().is_error_type(initializerType))
@@ -525,10 +560,9 @@ void ExpressionBinder::visit_property_declaration(const PropertyDeclarationSynta
 		}
 		else
 		{
-			LeftDenotationSymbol* denotation = get_symbol_table().emplace<LeftDenotationSymbol>(returnType, symbol);
-			push_scope(denotation);
+			LeftDenotationSymbol denotation(returnType, symbol);
+			ScopePopGuard guard = push_scope_guarded(&denotation);
 			visit_expression(initializer);
-			pop_scope();
 		}
 	}
 
@@ -638,10 +672,9 @@ void ExpressionBinder::visit_variable_statement(const VariableStatementSyntax* n
 
 	if (expression != nullptr)
 	{
-		LeftDenotationSymbol* denotation = get_symbol_table().emplace<LeftDenotationSymbol>(symbolType, symbol);
-		push_scope(denotation);
+		LeftDenotationSymbol denotation(symbolType, symbol);
+		ScopePopGuard guard = push_scope_guarded(&denotation);
 		visit_expression(expression);
-		pop_scope();
 	}
 
 	if (expression == nullptr)
@@ -689,6 +722,12 @@ void ExpressionBinder::visit_variable_statement(const VariableStatementSyntax* n
 	if (!model.is_assignable_to(symbolType, expressionType))
 	{
 		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Cannot assign value of type '", model.get_type_display_name(expressionType), L"' to variable '", symbol->get_name(), L"' of type '", model.get_type_display_name(symbolType), L"'"));
+		return;
+	}
+
+	if (is_unboxed_scalar_into_reference_storage(symbolType, expressionType))
+	{
+		get_diagnostics().report_error(node->get_location(), unboxed_scalar_storage_error(expressionType, symbol->get_name()));
 		return;
 	}
 
@@ -966,10 +1005,11 @@ void ExpressionBinder::visit_return_statement(const ReturnStatementSyntax* node)
 		return;
 	}
 
-	LeftDenotationSymbol* denotation = get_symbol_table().emplace<LeftDenotationSymbol>(returnType, returnOwner);
-	push_scope(denotation);
-	visit_expression(expression);
-	pop_scope();
+	{
+		LeftDenotationSymbol denotation(returnType, returnOwner);
+		ScopePopGuard guard = push_scope_guarded(&denotation);
+		visit_expression(expression);
+	}
 
 	StructSymbol* expressionType = get_expression_type(expression);
 	if (model.is_error_type(returnType) || model.is_error_type(expressionType))
@@ -1249,18 +1289,18 @@ void ExpressionBinder::visit_arrow_clause(const ArrowClauseSyntax* node)
 	bool hasTarget = returnType != nullptr;
 	hasTarget = hasTarget && returnType != get_symbol_table().get_void_primitive();
 
-	LeftDenotationSymbol* denotation = nullptr;
+	std::optional<LeftDenotationSymbol> denotation;
+	std::optional<ScopePopGuard> scope;
 	if (expression != nullptr && hasTarget)
 	{
 		SyntaxSymbol* owner = find_target_return_owner();
-		denotation = get_symbol_table().emplace<LeftDenotationSymbol>(returnType, owner);
-		push_scope(denotation);
+		denotation.emplace(returnType, owner);
+		scope.emplace(push_scope_guarded(&*denotation));
 	}
 
 	visit_expression(expression);
 
-	if (denotation != nullptr)
-		pop_scope();
+	scope.reset();
 
 	// arrow bodies without an explicit return type infer it from the expression
 	if (returnType == nullptr)
@@ -1303,10 +1343,12 @@ void ExpressionBinder::visit_arrow_clause(const ArrowClauseSyntax* node)
 
 void ExpressionBinder::visit_if_expression(const IfExpressionSyntax* node)
 {
-	LeftDenotationSymbol* conditionDenotation = get_symbol_table().emplace<LeftDenotationSymbol>(nullptr, nullptr);
-	push_scope(conditionDenotation);
-	visit_expression(node->get_condition());
-	pop_scope();
+	{
+		LeftDenotationSymbol conditionDenotation(nullptr, nullptr);
+		ScopePopGuard guard = push_scope_guarded(&conditionDenotation);
+		visit_expression(node->get_condition());
+	}
+
 	visit_expression(node->get_then_expression());
 	visit_expression(node->get_else_expression());
 

@@ -1,0 +1,16 @@
+using stdio;
+
+enum Perm : flags { None, Read }
+
+func Main() -> void
+{
+    ip: IPrintable = Perm.Read;
+    count: IPrintable = 5;
+
+    seed: IPrintable = "text";
+    seed = Perm.None;
+
+    nullable: IPrintable? = null;
+    label: IPrintable = "text";
+    value: int? = 5;
+}

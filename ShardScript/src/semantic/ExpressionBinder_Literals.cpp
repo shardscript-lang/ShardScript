@@ -468,10 +468,9 @@ StructSymbol* ExpressionBinder::analyze_collection_expression(const CollectionEx
 	{
 		for (ExpressionSyntax* const& value : values)
 		{
-			LeftDenotationSymbol* elemDenotation = get_symbol_table().emplace<LeftDenotationSymbol>(targetElementType, nullptr);
-			push_scope(elemDenotation);
+			LeftDenotationSymbol elemDenotation(targetElementType, nullptr);
+			ScopePopGuard guard = push_scope_guarded(&elemDenotation);
 			visit_expression(value);
-			pop_scope();
 		}
 	}
 	else

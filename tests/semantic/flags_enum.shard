@@ -20,4 +20,21 @@ func Main() -> void
     println((myFlags & First) == First);
     println((myFlags & Second) == Second);
     println((myFlags & Third) == Third);
+
+    println(myFlags ^ First);
+    println(myFlags ^ Second);
+    println(myFlags ^ Third);
+    println(myFlags ^ (First | Second));
+
+    partial := FlagsEnum.First | Second;
+    println(partial ^ First);
+    println(partial ^ Second);
+    println(partial ^ Third);
+    println(partial ^ (First | Third));
+
+    println((myFlags - First) as int);
+    println((myFlags - (First | Third)) as int);
+    println((partial - First) as int);
+    println((partial - (First | Second)) as int);
+    println((partial - Third) as int);
 }

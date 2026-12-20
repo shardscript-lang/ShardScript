@@ -97,6 +97,17 @@ namespace shard
 		static bool is_assignment_context(const IndexatorExpressionSyntax* expression);
 		
 		bool match_method_arguments(SyntaxToken blameToken, std::span<ParameterSymbol* const> parameters, std::span<ArgumentSyntax* const> arguments, GenericTypeSymbol* genericType, std::size_t parameterOffset = 0);
+		/// <summary>
+		/// Whether a scalar source would be stored into a reference-shaped local
+		/// without a boxing conversion.
+		/// </summary>
+		bool is_unboxed_scalar_into_reference_storage(const StructSymbol* targetType, const StructSymbol* sourceType);
+
+		/// <summary>
+		/// Builds the diagnostic for storing a scalar into a reference-shaped local.
+		/// </summary>
+		gmt::wstring unboxed_scalar_storage_error(const StructSymbol* sourceType, std::wstring_view variableName);
+
 		void record_conversion(const ExpressionSyntax* expression, StructSymbol* targetType, StructSymbol* sourceType);
 		bool bind_nullable_value_comparison(const BinaryExpressionSyntax* node, StructSymbol* leftType, StructSymbol* rightType);
 		StructSymbol* bind_lifted_operator(const BinaryExpressionSyntax* node, TokenType op, StructSymbol* leftType, StructSymbol* rightType);

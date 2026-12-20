@@ -21,6 +21,8 @@
 #include <shard/parsing/nodes/types/GenericTypeSyntax.hpp>
 #include <shard/parsing/nodes/types/NullableTypeSyntax.hpp>
 
+#include <shard/libframework/FuncCallState.hpp>
+#include <shard/pragmatic/TypeShape.hpp>
 #include <shard/semantic/SymbolTable.hpp>
 #include <shard/semantic/symbols/AccessorSymbol.hpp>
 #include <shard/semantic/symbols/ArrayTypeSymbol.hpp>
@@ -55,6 +57,91 @@ namespace
 		result.append(left);
 		result.append(right);
 		return result;
+	}
+
+	void append_flag_name(std::wstring& result, std::wstring_view name)
+	{
+		if (!result.empty())
+			result.append(L" | ");
+
+		result.append(name);
+	}
+
+	void enum_to_string(FuncCallState& context)
+	{
+		const ObjectInstance receiver = context.get_argument(0);
+		const std::int64_t value = receiver.as_integer();
+		const TypeShape* shape = receiver.get_shape();
+		StructSymbol* baseType = shape != nullptr ? shape->get_base_type() : nullptr;
+
+		if (baseType == nullptr || baseType->get_kind() != SyntaxKind::EnumDeclaration)
+		{
+			context.set_return_string(std::to_wstring(value));
+			return;
+		}
+
+		EnumSymbol* enumSymbol = static_cast<EnumSymbol*>(baseType);
+
+		// an exact value wins for plain enums and for named flag combinations
+		for (FieldSymbol* field : enumSymbol->fields)
+		{
+			if (field != nullptr && field->get_is_enum_value() && field->get_enum_value() == value)
+			{
+				context.set_return_string(field->get_name());
+				return;
+			}
+		}
+
+		if (!enumSymbol->get_is_flags() || value == 0)
+		{
+			context.set_return_string(std::to_wstring(value));
+			return;
+		}
+
+		std::wstring result;
+		std::int64_t remaining = value;
+		for (FieldSymbol* field : enumSymbol->fields)
+		{
+			if (field == nullptr || !field->get_is_enum_value())
+				continue;
+
+			const std::int64_t fieldValue = field->get_enum_value();
+			if (fieldValue == 0 || (value & fieldValue) != fieldValue)
+				continue;
+
+			// bits already named by an earlier field are not repeated
+			if ((remaining & fieldValue) != fieldValue)
+				continue;
+
+			append_flag_name(result, field->get_name());
+			remaining &= ~fieldValue;
+		}
+
+		if (remaining != 0)
+			append_flag_name(result, std::to_wstring(remaining));
+
+		if (result.empty())
+			result = std::to_wstring(value);
+
+		context.set_return_string(result);
+	}
+
+	void make_enum_printable(SymbolTable& table, EnumSymbol* symbol)
+	{
+		StructSymbol* printable = static_cast<StructSymbol*>(table.get_standard_type(StandardTypes::IPrintable));
+		if (printable == nullptr)
+			return;
+
+		MethodSymbol* toString = table.emplace<MethodSymbol>(L"ToString", symbol);
+		toString->set_return_type(table.get_string_primitive());
+		toString->set_accesibility(ACS_PUBLIC);
+		toString->set_linking(LINK_INSTANCE);
+		toString->set_calling_convention(CallingConvention::NativeSync);
+		toString->set_function_pointer(reinterpret_cast<void*>(&enum_to_string));
+		toString->set_effects_computed(true);
+
+		symbol->on_symbol_declared(toString);
+		symbol->interfaces.push_back(printable);
 	}
 }
 
@@ -159,6 +246,7 @@ EnumSymbol* SymbolFactory::create_enum(const EnumDeclarationSyntax* node, Syntax
 	EnumSymbol* symbol = m_table->emplace<EnumSymbol>(node->get_identifier().get_lexeme(), parent);
 	symbol->set_is_flags(node->get_is_flags());
 	apply_modifiers(node->get_modifiers(), *symbol);
+	make_enum_printable(*m_table, symbol);
 	return m_table->bind_symbol<EnumSymbol>(node, symbol);
 }
 
@@ -167,6 +255,7 @@ EnumSymbol* SymbolFactory::create_enum(std::wstring_view name, SyntaxSymbol* par
 	EnumSymbol* symbol = m_table->emplace<EnumSymbol>(name, parent);
 	symbol->set_is_flags(isFlags);
 	symbol->set_accesibility(ACS_PRIVATE);
+	make_enum_printable(*m_table, symbol);
 	return symbol;
 }
 
