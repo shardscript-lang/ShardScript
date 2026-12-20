@@ -528,7 +528,9 @@ StructSymbol* ExpressionBinder::analyze_collection_expression(const CollectionEx
 			StructSymbol* valueType = get_expression_type(value);
 			if (valueType != nullptr && !get_model().is_error_type(valueType) && !SemanticModel::are_types_equal(valueType, elementType))
 			{
-				if (get_model().is_assignable_to(elementType, valueType))
+				if (is_unboxed_scalar_into_reference_storage(elementType, valueType))
+					get_diagnostics().report_error(value->get_location(), unboxed_scalar_storage_target_error(valueType, elementType));
+				else if (get_model().is_assignable_to(elementType, valueType))
 					record_conversion(value, elementType, valueType);
 				else
 					get_diagnostics().report_error(value->get_location(), gmt::wconcat(L"Cannot add element of type '", get_model().get_type_display_name(valueType), L"' to collection expecting '", get_model().get_type_display_name(elementType), L"'"));

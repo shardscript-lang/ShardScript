@@ -1433,6 +1433,23 @@ void ExpressionBinder::visit_object_creation_expression(const ObjectExpressionSy
 			return;
 		}
 
+		if ((node->get_array_size() != nullptr) && (elementType != nullptr))
+		{
+			SemanticModel& model = get_model();
+			bool referenceElement = model.is_reference_shaped(elementType);
+			bool explicitlyNullable = elementType->get_kind() == SyntaxKind::NullableType;
+
+			if (referenceElement && !explicitlyNullable)
+			{
+				get_diagnostics().report_error(node->get_type()->get_location(), gmt::wconcat(
+					L"Cannot zero-initialize array of non-nullable reference element type '",
+					model.get_type_display_name(elementType),
+					L"'; declare the element type explicitly nullable as '",
+					model.get_type_display_name(elementType),
+					L"?'"));
+			}
+		}
+
 		ArrayTypeSymbol* arrayType = m_factory.create_array_type(elementType);
 		get_symbol_table().bind_symbol<ArrayTypeSymbol>(node, arrayType);
 		set_expression_type(node, arrayType);

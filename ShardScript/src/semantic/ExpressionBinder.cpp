@@ -486,6 +486,15 @@ gmt::wstring ExpressionBinder::unboxed_scalar_storage_error(const StructSymbol* 
 		L"': boxing value types is a temporary compiler limitation");
 }
 
+gmt::wstring ExpressionBinder::unboxed_scalar_storage_target_error(const StructSymbol* sourceType, const StructSymbol* targetType)
+{
+	SemanticModel& model = get_model();
+	return gmt::wconcat(
+		L"Cannot store scalar value of type '", model.get_type_display_name(sourceType),
+		L"' in reference-shaped storage of type '", model.get_type_display_name(targetType),
+		L"': boxing value types is a temporary compiler limitation");
+}
+
 void ExpressionBinder::visit_field_declaration(const FieldDeclarationSyntax* node)
 {
 	if (node == nullptr)
@@ -528,6 +537,12 @@ void ExpressionBinder::visit_field_declaration(const FieldDeclarationSyntax* nod
 	if (!model.is_assignable_to(returnType, initializerType))
 	{
 		get_diagnostics().report_error(location, gmt::wconcat(L"Cannot initialize field '", symbol->get_name(), L"' of type '", model.get_type_display_name(returnType), L"' with a value of type '", model.get_type_display_name(initializerType), L"'"));
+		return;
+	}
+
+	if (is_unboxed_scalar_into_reference_storage(returnType, initializerType))
+	{
+		get_diagnostics().report_error(location, unboxed_scalar_storage_target_error(initializerType, returnType));
 		return;
 	}
 
@@ -574,7 +589,10 @@ void ExpressionBinder::visit_property_declaration(const PropertyDeclarationSynta
 		{
 			if (model.is_assignable_to(returnType, initializerType))
 			{
-				record_conversion(initializer, returnType, initializerType);
+				if (is_unboxed_scalar_into_reference_storage(returnType, initializerType))
+					get_diagnostics().report_error(initializer->get_location(), unboxed_scalar_storage_target_error(initializerType, returnType));
+				else
+					record_conversion(initializer, returnType, initializerType);
 			}
 			else if (!model.is_error_type(returnType) && !model.is_error_type(initializerType))
 			{
@@ -1023,6 +1041,8 @@ void ExpressionBinder::visit_return_statement(const ReturnStatementSyntax* node)
 	{
 		if (!model.is_assignable_to(returnType, expressionType))
 			get_diagnostics().report_error(location, gmt::wconcat(L"Cannot return value of type '", model.get_type_display_name(expressionType), L"' from a function returning '", model.get_type_display_name(returnType), L"'"));
+		else if (is_unboxed_scalar_into_reference_storage(returnType, expressionType))
+			get_diagnostics().report_error(location, unboxed_scalar_storage_target_error(expressionType, returnType));
 		else
 			record_conversion(expression, returnType, expressionType);
 	}
@@ -1336,6 +1356,8 @@ void ExpressionBinder::visit_arrow_clause(const ArrowClauseSyntax* node)
 
 	if (!model.is_assignable_to(returnType, expressionType))
 		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Cannot return value of type '", model.get_type_display_name(expressionType), L"' from a function returning '", model.get_type_display_name(returnType), L"'"));
+	else if (is_unboxed_scalar_into_reference_storage(returnType, expressionType))
+		get_diagnostics().report_error(node->get_location(), unboxed_scalar_storage_target_error(expressionType, returnType));
 	else
 		record_conversion(expression, returnType, expressionType);
 }

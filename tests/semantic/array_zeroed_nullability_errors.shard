@@ -1,0 +1,10 @@
+struct Item
+{
+    public X: int;
+}
+
+func Main() -> void
+{
+    items: Item[] = new Item[2];
+    names: string[] = new string[2];
+}

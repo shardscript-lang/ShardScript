@@ -76,10 +76,7 @@ func Temporaries() -> void
 // the loop variable borrows each element, so iterating releases nothing
 func Borrowed() -> void
 {
-    items: Res[] = new Res[3];
-    items[0] = new Res(10);
-    items[1] = new Res(20);
-    items[2] = new Res(30);
+    items: Res[] = [new Res(10), new Res(20), new Res(30)];
 
     dropped: int = Res.Dropped;
     total: int = 0;

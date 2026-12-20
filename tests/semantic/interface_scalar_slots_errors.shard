@@ -1,0 +1,40 @@
+using stdio;
+
+struct Tag : IPrintable
+{
+    public func ToString() -> string
+    {
+        return "tag";
+    }
+}
+
+struct Holder
+{
+    public Field: IPrintable;
+    public Init: IPrintable = 5;
+    public Prop -> IPrintable { get; set; }
+    public Arrow -> IPrintable { get => 5; }
+}
+
+func ReturnScalar() -> IPrintable
+{
+    return 5;
+}
+
+func SetParam(value: IPrintable) -> void
+{
+    value = 5;
+}
+
+func Main() -> void
+{
+    h := new Holder();
+    h.Field = 5;
+    h.Prop = 5;
+
+    items: IPrintable[] = [new Tag()];
+    items[0] = 5;
+    scalars: IPrintable[] = [5, 7];
+
+    SetParam(5);
+}

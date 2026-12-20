@@ -108,6 +108,11 @@ namespace shard
 		/// </summary>
 		gmt::wstring unboxed_scalar_storage_error(const StructSymbol* sourceType, std::wstring_view variableName);
 
+		/// <summary>
+		/// Builds the diagnostic for storing a scalar into any reference-shaped slot.
+		/// </summary>
+		gmt::wstring unboxed_scalar_storage_target_error(const StructSymbol* sourceType, const StructSymbol* targetType);
+
 		void record_conversion(const ExpressionSyntax* expression, StructSymbol* targetType, StructSymbol* sourceType);
 		bool bind_nullable_value_comparison(const BinaryExpressionSyntax* node, StructSymbol* leftType, StructSymbol* rightType);
 		StructSymbol* bind_lifted_operator(const BinaryExpressionSyntax* node, TokenType op, StructSymbol* leftType, StructSymbol* rightType);

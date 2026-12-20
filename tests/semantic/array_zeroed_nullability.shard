@@ -1,0 +1,25 @@
+using stdio;
+
+struct Item
+{
+    public X: int;
+}
+
+func Main() -> void
+{
+    items: Item?[] = new Item?[2];
+    println(items[0] == null);
+    println(items[1] == null);
+    items[0] = new Item();
+    println(items[0] != null);
+
+    names: string?[] = new string?[2];
+    println(names[0] == null);
+
+    numbers: int[] = new int[2];
+    println(numbers[0]);
+    println(numbers[1]);
+
+    maybeNumbers: int?[] = new int?[2];
+    println(maybeNumbers[0] == null);
+}

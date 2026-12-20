@@ -354,11 +354,18 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 
 		VariableSymbol* targetVariable = nullptr;
 		if (node->get_left() != nullptr && node->get_left()->get_kind() == SyntaxKind::IdentifierNameType)
-			targetVariable = lookup_symbol<VariableSymbol>(node->get_left());
-
-		if (targetVariable != nullptr && is_unboxed_scalar_into_reference_storage(leftType, rightType))
 		{
-			get_diagnostics().report_error(node->get_location(), unboxed_scalar_storage_error(rightType, targetVariable->get_name()));
+			SyntaxSymbol* boundTarget = get_symbol_table().lookup_symbol(node->get_left());
+			if (boundTarget != nullptr && boundTarget->get_kind() == SyntaxKind::VariableStatement)
+				targetVariable = static_cast<VariableSymbol*>(boundTarget);
+		}
+
+		if (is_unboxed_scalar_into_reference_storage(leftType, rightType))
+		{
+			gmt::wstring message = targetVariable != nullptr
+				? unboxed_scalar_storage_error(rightType, targetVariable->get_name())
+				: unboxed_scalar_storage_target_error(rightType, leftType);
+			get_diagnostics().report_error(node->get_location(), message);
 			return leftType;
 		}
 
