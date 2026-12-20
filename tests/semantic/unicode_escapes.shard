@@ -1,0 +1,13 @@
+using stdio;
+
+func Main() -> void
+{
+    println("\u0041\u0042\u0043" == "ABC");
+    println("\u00E9" == "é");
+    println("\u00e9" == "é");
+    println("\u0416" == "Ж");
+    println("\u4E2D\u6587" == "中文");
+    println("\u0022" == "\"");
+    println("\u005C" == "\\");
+    println('\u0041' == 'A');
+}

@@ -59,6 +59,7 @@ namespace shard
 		bool read_number_literal(gmt::wstring& word, TokenType& type);
 		bool read_char_literal(gmt::wstring& word, bool notEcran, bool& wasClosed);
 		bool read_string_literal(gmt::wstring& word, bool notEcran, bool& wasClosed);
+		bool read_unicode_escape(gmt::wstring& word);
 
 		bool is_number_literal(TokenType& type) const;
 		bool is_char_literal(TokenType& type, bool& dontEcran);

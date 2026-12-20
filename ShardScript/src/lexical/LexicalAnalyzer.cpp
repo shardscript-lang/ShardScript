@@ -7,6 +7,7 @@
 #include <gmt/Containers.hpp>
 #include <gmt/Interner.hpp>
 
+#include <cstdint>
 #include <iterator>
 #include <string>
 #include <stdexcept>
@@ -73,6 +74,20 @@ namespace
 		}
 
 		return ch >= 0x2000 && ch <= 0x200A;
+	}
+
+	int hex_digit_value(wchar_t ch)
+	{
+		if (ch >= L'0' && ch <= L'9')
+			return ch - L'0';
+
+		if (ch >= L'a' && ch <= L'f')
+			return 10 + (ch - L'a');
+
+		if (ch >= L'A' && ch <= L'F')
+			return 10 + (ch - L'A');
+
+		return -1;
 	}
 
 	bool is_word_character(wchar_t ch)
@@ -566,6 +581,7 @@ bool LexicalAnalyzer::read_char_literal(gmt::wstring& word, [[maybe_unused]] boo
 				case L't':  word += L'\t'; break;
 				case L'r':  word += L'\r'; break;
 				case L'0':  word += L'\0'; break;
+				case L'u':  read_unicode_escape(word); break;
 				default:    word += m_symbol; break;
 			}
 
@@ -601,73 +617,86 @@ bool LexicalAnalyzer::read_char_literal(gmt::wstring& word, [[maybe_unused]] boo
 
 bool LexicalAnalyzer::read_string_literal(gmt::wstring& word, bool dontEcran, bool& wasClosed)
 {
-	bool ecran = false;
 	while (advance(m_symbol))
 	{
-		switch (m_symbol)
+		if (dontEcran)
 		{
-			case L'\\':
+			if (m_symbol == L'"')
 			{
-				if (dontEcran)
-				{
-					word += m_symbol;
-					break;
-				}
-
-				if (ecran)
-				{
-					m_symbol = L'\\';
-					word += m_symbol;
-					ecran = false;
-					break;
-				}
-
-				ecran = true;
-				break;
-			}
-
-			case L'"':
-			{
-				if (dontEcran)
-				{
-					wasClosed = true;
-					m_sourceText->peek_next(m_peekSymbol);
-					return true;
-				}
-
-				if (ecran)
-				{
-					m_symbol = L'"';
-					word += m_symbol;
-					ecran = false;
-					continue;
-				}
-
 				wasClosed = true;
 				m_sourceText->peek_next(m_peekSymbol);
 				return true;
 			}
 
-			case L'n':
-			{
-				if (ecran)
-				{
-					m_symbol = L'\n';
-					ecran = false;
-				}
-
-				word += m_symbol;
-				break;
-			}
-
-			default:
-			{
-				word += m_symbol;
-				continue;
-			}
+			word += m_symbol;
+			continue;
 		}
+
+		if (m_symbol == L'\\')
+		{
+			if (!advance(m_symbol))
+				return false;
+
+			switch (m_symbol)
+			{
+				case L'\\': word += L'\\'; break;
+				case L'"':  word += L'"'; break;
+				case L'n':  word += L'\n'; break;
+				case L't':  word += L'\t'; break;
+				case L'r':  word += L'\r'; break;
+				case L'0':  word += L'\0'; break;
+				case L'u':  read_unicode_escape(word); break;
+				default:    word += m_symbol; break;
+			}
+
+			continue;
+		}
+
+		if (m_symbol == L'"')
+		{
+			wasClosed = true;
+			m_sourceText->peek_next(m_peekSymbol);
+			return true;
+		}
+
+		word += m_symbol;
 	}
 
+	return false;
+}
+
+bool LexicalAnalyzer::read_unicode_escape(gmt::wstring& word)
+{
+	wchar_t digits[4] = {};
+	int count = 0;
+	for (; count < 4; ++count)
+	{
+		if (!advance(digits[count]))
+			break;
+	}
+
+	bool valid = count == 4;
+	std::uint32_t codePoint = 0;
+	for (int i = 0; valid && i < 4; ++i)
+	{
+		const int value = hex_digit_value(digits[i]);
+		if (value < 0)
+		{
+			valid = false;
+			break;
+		}
+
+		codePoint = (codePoint << 4) | static_cast<std::uint32_t>(value);
+	}
+
+	if (valid)
+	{
+		word += static_cast<wchar_t>(codePoint);
+		return true;
+	}
+
+	word += L'u';
+	word.append(digits, static_cast<std::size_t>(count));
 	return false;
 }
 
