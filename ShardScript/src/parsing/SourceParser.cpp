@@ -1817,6 +1817,13 @@ ParametersListSyntax* SourceParser::read_method_parameters(SourceProvider& reade
 	{
 		while (reader.can_consume())
 		{
+			if (reader.current().get_type() == TokenType::CloseCurl)
+			{
+				syntax->set_close_token(reader.current());
+				reader.consume();
+				break;
+			}
+
 			ParameterSyntax* parameter = read_parameter(reader, syntax);
 			if (parameter != nullptr)
 				parameters.push_back(parameter);
@@ -1857,6 +1864,13 @@ ParametersListSyntax* SourceParser::read_indexer_parameters(SourceProvider& read
 	{
 		while (reader.can_consume())
 		{
+			if (reader.current().get_type() == TokenType::CloseSquare)
+			{
+				syntax->set_close_token(reader.current());
+				reader.consume();
+				break;
+			}
+
 			ParameterSyntax* parameter = read_parameter(reader, syntax);
 			if (parameter != nullptr)
 				parameters.push_back(parameter);
@@ -1927,6 +1941,13 @@ ParametersListSyntax* SourceParser::read_lambda_parameters(SourceProvider& reade
 	{
 		while (reader.can_consume())
 		{
+			if (reader.current().get_type() == TokenType::PipeOperator)
+			{
+				syntax->set_close_token(reader.current());
+				reader.consume();
+				break;
+			}
+
 			ParameterSyntax* parameter = read_lambda_parameter(reader, syntax);
 			if (parameter != nullptr)
 				parameters.push_back(parameter);
@@ -1985,6 +2006,13 @@ TypeParametersListSyntax* SourceParser::read_generic_type_parameters(SourceProvi
 	{
 		while (reader.can_consume())
 		{
+			if (reader.current().get_type() == TokenType::GreaterOperator)
+			{
+				syntax->set_close_token(reader.current());
+				reader.consume();
+				break;
+			}
+
 			TypeParameterSyntax* typeParameter = read_type_parameter(reader, syntax);
 			if (typeParameter != nullptr)
 				typeParameters.push_back(typeParameter);
@@ -2037,6 +2065,13 @@ ArgumentsListSyntax* SourceParser::read_arguments_list(SourceProvider& reader, S
 	{
 		while (reader.can_consume())
 		{
+			if (reader.current().get_type() == TokenType::CloseCurl)
+			{
+				syntax->set_close_token(reader.current());
+				reader.consume();
+				break;
+			}
+
 			ArgumentSyntax* argument = read_argument(reader, syntax);
 			if (argument != nullptr)
 				arguments.push_back(argument);
@@ -2077,11 +2112,17 @@ TypeArgumentsListSyntax* SourceParser::read_type_arguments_list(SourceProvider& 
 	{
 		while (reader.can_consume())
 		{
+			SyntaxToken closerToken{};
+			if (detail::try_consume_generic_closer(reader, closerToken))
+			{
+				syntax->set_close_token(closerToken);
+				break;
+			}
+
 			TypeSyntax* type = read_type(reader, syntax);
 			if (type != nullptr)
 				types.push_back(type);
 
-			SyntaxToken closerToken{};
 			if (detail::try_consume_generic_closer(reader, closerToken))
 			{
 				syntax->set_close_token(closerToken);
@@ -3027,6 +3068,13 @@ CollectionExpressionSyntax* SourceParser::read_collection_expression(SourceProvi
 	{
 		while (reader.can_consume())
 		{
+			if (reader.current().get_type() == TokenType::CloseSquare)
+			{
+				syntax->set_close_bracket(reader.current());
+				reader.consume();
+				break;
+			}
+
 			ExpressionSyntax* value = read_expression(reader, syntax, 0);
 			if (value != nullptr)
 				values.push_back(value);
@@ -3262,6 +3310,13 @@ ArgumentsListSyntax* SourceParser::read_indexer_arguments_list(SourceProvider& r
 	{
 		while (reader.can_consume())
 		{
+			if (reader.current().get_type() == TokenType::CloseSquare)
+			{
+				syntax->set_close_token(reader.current());
+				reader.consume();
+				break;
+			}
+
 			ArgumentSyntax* argument = read_argument(reader, syntax);
 			if (argument != nullptr)
 				arguments.push_back(argument);

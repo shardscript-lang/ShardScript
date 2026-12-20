@@ -1,0 +1,66 @@
+using stdio;
+
+interface IFirst
+{
+}
+
+interface ISecond
+{
+}
+
+struct Base : IFirst, ISecond,
+{
+}
+
+struct Box<T,>
+{
+    public Value: T;
+
+    public new(value: T,)
+    {
+        this.Value = value;
+    }
+}
+
+struct Indexed
+{
+    public Item[index: int,] -> int
+    {
+        get => index;
+        set { }
+    }
+}
+
+func Pair(first: int, second: int,) -> int
+{
+    return first + second;
+}
+
+func GenericOne<T,>(value: T,) -> T
+{
+    return value;
+}
+
+delegate IntAction(value: int,) -> int;
+
+func CallWithDelegate(action: IntAction,) -> int
+{
+    return try action(4,);
+}
+
+func Main() -> void
+{
+    println(Pair(1, 2,));
+    println(GenericOne<int,>(7,));
+
+    box: Box<int,> = new Box<int,>(9,);
+    println(box.Value);
+
+    values: int[] = [1, 2, 3,];
+    println(values[1,]);
+
+    indexed := new Indexed();
+    println(indexed[5,]);
+
+    println(try CallWithDelegate(|value: int,| => value + 1,));
+}
