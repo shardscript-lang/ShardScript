@@ -156,6 +156,7 @@ namespace shard
 		// Conditional clause keywords
 		IfKeyword,			// if
 		UnlessKeyword,		// unless
+		ThenKeyword,		// then
 		ElseKeyword,		// else
 		SwitchKeyword,		// switch
 		CaseKeyword,		// case

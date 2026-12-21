@@ -158,6 +158,7 @@ namespace
 
 		{ L"if", TokenType::IfKeyword },
 		{ L"unless", TokenType::UnlessKeyword },
+		{ L"then", TokenType::ThenKeyword },
 		{ L"else", TokenType::ElseKeyword },
 		{ L"switch", TokenType::SwitchKeyword },
 		{ L"case", TokenType::CaseKeyword },

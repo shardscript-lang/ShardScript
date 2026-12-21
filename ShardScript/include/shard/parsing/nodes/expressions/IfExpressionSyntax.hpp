@@ -14,6 +14,7 @@ namespace shard
 	{
 		SyntaxToken m_ifKeywordToken;
 		ExpressionSyntax* m_condition = nullptr;
+		SyntaxToken m_thenKeywordToken;
 		ExpressionSyntax* m_thenExpression = nullptr;
 		SyntaxToken m_elseKeywordToken;
 		ExpressionSyntax* m_elseExpression = nullptr;
@@ -24,12 +25,14 @@ namespace shard
 
 		SyntaxToken get_if_keyword() const;
 		const ExpressionSyntax* get_condition() const;
+		SyntaxToken get_then_keyword() const;
 		const ExpressionSyntax* get_then_expression() const;
 		SyntaxToken get_else_keyword() const;
 		const ExpressionSyntax* get_else_expression() const;
 
 		void set_if_keyword(const SyntaxToken& token);
 		void set_condition(ExpressionSyntax* condition);
+		void set_then_keyword(const SyntaxToken& token);
 		void set_then_expression(ExpressionSyntax* thenExpression);
 		void set_else_keyword(const SyntaxToken& token);
 		void set_else_expression(ExpressionSyntax* elseExpression);

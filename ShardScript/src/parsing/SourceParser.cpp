@@ -3038,6 +3038,7 @@ IfExpressionSyntax* SourceParser::read_if_expression(SourceProvider& reader, Syn
 	reader.consume(); // consume 'if'
 
 	syntax->set_condition(read_expression(reader, syntax, 0));
+	syntax->set_then_keyword(expect(reader, TokenType::ThenKeyword, L"Expected 'then'"));
 	syntax->set_then_expression(read_expression(reader, syntax, 0));
 
 	if (reader.can_consume() && reader.current().get_type() == TokenType::ElseKeyword)

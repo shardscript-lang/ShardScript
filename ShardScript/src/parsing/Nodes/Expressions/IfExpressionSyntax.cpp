@@ -18,6 +18,11 @@ const ExpressionSyntax* IfExpressionSyntax::get_condition() const
 	return m_condition;
 }
 
+SyntaxToken IfExpressionSyntax::get_then_keyword() const
+{
+	return m_thenKeywordToken;
+}
+
 const ExpressionSyntax* IfExpressionSyntax::get_then_expression() const
 {
 	return m_thenExpression;
@@ -41,6 +46,11 @@ void IfExpressionSyntax::set_if_keyword(const SyntaxToken& token)
 void IfExpressionSyntax::set_condition(ExpressionSyntax* condition)
 {
 	m_condition = condition;
+}
+
+void IfExpressionSyntax::set_then_keyword(const SyntaxToken& token)
+{
+	m_thenKeywordToken = token;
 }
 
 void IfExpressionSyntax::set_then_expression(ExpressionSyntax* thenExpression)

@@ -524,6 +524,7 @@ bool shard::is_conditional_keyword(shard::TokenType type)
 	{
 		case TokenType::IfKeyword:
 		case TokenType::UnlessKeyword:
+		case TokenType::ThenKeyword:
 		case TokenType::ElseKeyword:
 		case TokenType::SwitchKeyword:
 			return true;
