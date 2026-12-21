@@ -458,8 +458,7 @@ MethodSymbol* ByteCodeEmitter::resolve_call_target(const SyntaxNode* node, Metho
 		return method;
 
 	CallingConvention convention = method->get_calling_convention();
-	if (convention == CallingConvention::NativeSync || convention == CallingConvention::NativeAsync)
-		return method;
+	const bool nativeMethod = convention == CallingConvention::NativeSync || convention == CallingConvention::NativeAsync;
 
 	StructSymbol* ownerType = owner_type_of(method);
 	const bool ownerGeneric = ownerType != nullptr && !ownerType->type_parameters.empty();
@@ -522,6 +521,9 @@ MethodSymbol* ByteCodeEmitter::resolve_call_target(const SyntaxNode* node, Metho
 	GenericMethodSymbol* instantiation = get_symbol_table().find_or_create_generic_method(method, argumentsSpan, returnType);
 	if (instantiation == nullptr)
 		return nullptr;
+
+	if (nativeMethod)
+		return instantiation;
 
 	m_pragmatic.get_or_create_frame_layout(get_model(), instantiation);
 	if (!enqueue_instantiation(instantiation))

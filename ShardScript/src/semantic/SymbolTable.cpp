@@ -207,10 +207,13 @@ GenericMethodSymbol* SymbolTable::find_or_create_generic_method(MethodSymbol* un
 	GenericMethodSymbol* symbol = m_arena.emplace_obj<GenericMethodSymbol>(underlaying, const_cast<SyntaxSymbol*>(parent));
 	symbol->set_type_arguments(typeArguments);
 	symbol->set_return_type(returnType);
+	symbol->set_calling_convention(underlaying->get_calling_convention());
+	symbol->set_function_pointer(underlaying->get_function_pointer());
 	symbol->set_is_virtual(underlaying->get_is_virtual());
 	symbol->set_is_async(underlaying->get_is_async());
 	symbol->set_linking(underlaying->get_linking());
 	symbol->set_accesibility(underlaying->get_accesibility());
+	symbol->set_effects_computed(underlaying->get_effects_computed());
 
 	// the instance escape contract is the declaration's own: an instantiation runs the
 	// same code, so the analysis has to see the same promise through it
