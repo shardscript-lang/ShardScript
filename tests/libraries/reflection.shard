@@ -1,0 +1,461 @@
+using stdio;
+using reflection;
+using collections;
+
+namespace demo;
+
+struct Point
+{
+    public X: int;
+    public Y: int;
+    public Label: string;
+    public Maybe: int?;
+    public Items: int[];
+
+    public new(x: int, y: int)
+    {
+        this.X = x;
+        this.Y = y;
+        this.Label = "";
+        this.Maybe = null;
+        this.Items = new int[0];
+    }
+
+    public func Sum() -> int
+    {
+        return this.X + this.Y;
+    }
+
+    public static func Origin() -> Point
+    {
+        return new Point(0, 0);
+    }
+}
+
+interface IShape
+{
+    func Area() -> int;
+}
+
+struct Square : IShape
+{
+    public Side: int;
+
+    public new(side: int)
+    {
+        this.Side = side;
+    }
+
+    public func Area() -> int
+    {
+        return this.Side * this.Side;
+    }
+}
+
+enum Color
+{
+    Red,
+    Green,
+    Blue
+}
+
+delegate IntOp(value: int) -> int;
+
+struct Box<T>
+{
+    public Value: T;
+
+    public new(value: T)
+    {
+        this.Value = value;
+    }
+
+    public func Get() -> T
+    {
+        return this.Value;
+    }
+}
+
+func assert_true(cond: bool, label: string) -> void
+{
+    if (!cond)
+    {
+        println("FAIL: " + label);
+    }
+}
+
+func find_method(info: Type, name: string) -> MethodInfo?
+{
+    methods: ReflectionEnumerable<MethodInfo> = info.get_methods();
+    i: int = 0;
+    while i < methods.Count
+    {
+        if (methods[i].name == name)
+        {
+            return methods[i];
+        }
+        i = i + 1;
+    }
+    return null;
+}
+
+func find_field(info: Type, name: string) -> FieldInfo?
+{
+    fields: ReflectionEnumerable<FieldInfo> = info.get_fields();
+    i: int = 0;
+    while i < fields.Count
+    {
+        if (fields[i].name == name)
+        {
+            return fields[i];
+        }
+        i = i + 1;
+    }
+    return null;
+}
+
+func find_property(info: Type, name: string) -> PropertyInfo?
+{
+    props: ReflectionEnumerable<PropertyInfo> = info.get_properties();
+    i: int = 0;
+    while i < props.Count
+    {
+        if (props[i].name == name)
+        {
+            return props[i];
+        }
+        i = i + 1;
+    }
+    return null;
+}
+
+func test_primitives() -> void
+{
+    intType: Type? = typeof<int>(42);
+    assert_true(intType != null, "of int");
+    if (intType != null)
+    {
+        println("int: " + intType.name + " / " + intType.fullName + " / [" + intType.namespaceName + "]");
+        assert_true(intType.kind == TypeKind.Primitive, "int kind");
+        assert_true(intType.get_element_type() == null, "int element");
+        assert_true(intType.get_underlying_type() == null, "int underlying");
+    }
+
+    boolType: Type? = typeof(true);
+    assert_true(boolType != null, "of bool");
+    if (boolType != null)
+    {
+        assert_true(boolType.name == "bool", "bool name");
+    }
+
+    textType: Type? = typeof<string>("hello");
+    assert_true(textType != null, "of string");
+    if (textType != null)
+    {
+        assert_true(textType.name == "string", "string name");
+        assert_true(textType.kind == TypeKind.Primitive, "string kind");
+    }
+
+    floatType: Type = Type.get_type("float");
+    assert_true(floatType.name == "float" and floatType.kind == TypeKind.Primitive, "get_type float");
+
+    voidType: Type = Type.get_type("void");
+    assert_true(voidType.name == "void" and voidType.kind == TypeKind.Primitive, "get_type void");
+
+    nullType: Type = Type.get_type("null");
+    assert_true(nullType.name == "null" and nullType.kind == TypeKind.Primitive, "get_type null");
+
+    runtimeExceptionType: Type = Type.get_type("RuntimeException");
+    assert_true(runtimeExceptionType.kind == TypeKind.Struct, "get_type RuntimeException");
+
+    disposableType: Type = Type.get_type("IDisposable");
+    assert_true(disposableType.kind == TypeKind.Interface, "get_type IDisposable");
+
+    intOnly: Type = typeof<int>();
+    assert_true(intOnly.name == "int" and intOnly.kind == TypeKind.Primitive, "typeof<int>()");
+
+    nullableOnly: Type = typeof<int?>();
+    assert_true(nullableOnly.kind == TypeKind.Nullable, "typeof<int?>() kind");
+    nullableUnderlying: Type? = nullableOnly.get_underlying_type();
+    assert_true(nullableUnderlying != null, "typeof<int?>() underlying");
+    if (nullableUnderlying != null)
+    {
+        assert_true(nullableUnderlying.name == "int", "typeof<int?>() underlying name");
+    }
+
+    pointOnly: Type = typeof<Point>();
+    assert_true(pointOnly.name == "Point" and pointOnly.kind == TypeKind.Struct, "typeof<Point>()");
+
+    nullableText: string? = null;
+    missing: Type? = typeof(nullableText);
+    assert_true(missing == null, "of null variable");
+
+    try
+    {
+        notFound: Type = Type.get_type("NoSuchTypeAnywhere");
+        println("FAIL: missing type did not throw " + notFound.name);
+    }
+    catch error: RuntimeException
+    {
+        println("missing type threw");
+    }
+}
+
+func test_composites() -> void
+{
+    values: int[] = [1, 2, 3];
+    arrayType: Type? = typeof<int[]>(values);
+    assert_true(arrayType != null, "of array");
+    if (arrayType != null)
+    {
+        println("array: " + arrayType.name);
+        assert_true(arrayType.kind == TypeKind.Array, "array kind");
+        element: Type? = arrayType.get_element_type();
+        assert_true(element != null, "array element");
+        if (element != null)
+        {
+            assert_true(element.name == "int", "array element name");
+        }
+        assert_true(arrayType.get_underlying_type() == null, "array underlying");
+    }
+
+    pointType: Type = Type.get_type("Point");
+    assert_true(pointType.kind == TypeKind.Struct, "point kind");
+    assert_true(pointType.namespaceName == "demo", "point namespace");
+    assert_true(pointType.fullName == "demo.Point", "point fullName");
+    assert_true(Type.get_type("demo.Point").fullName == "demo.Point", "qualified lookup");
+
+    squareType: Type = Type.get_type("Square");
+    assert_true(squareType.kind == TypeKind.Struct, "square kind");
+    shapeType: Type = Type.get_type("IShape");
+    assert_true(shapeType.kind == TypeKind.Interface, "shape kind");
+    assert_true(shapeType.is_assignable_from(squareType), "IShape <- Square");
+    assert_true(!shapeType.is_assignable_from(pointType), "IShape <- Point false");
+
+    squareInterfaces: ReflectionEnumerable<Type> = squareType.get_interfaces();
+    assert_true(squareInterfaces.Count == 1, "Square interface count");
+    if (squareInterfaces.Count == 1)
+    {
+        assert_true(squareInterfaces[0].fullName == "demo.IShape", "Square interface name");
+    }
+
+    loopedInterfaces: int = 0;
+    for iface in squareType.get_interfaces()
+    {
+        loopedInterfaces = loopedInterfaces + 1;
+    }
+    assert_true(loopedInterfaces == 1, "for-in interfaces");
+
+    colorType: Type = Type.get_type("Color");
+    assert_true(colorType.kind == TypeKind.Enum, "color kind");
+
+    opType: Type = Type.get_type("IntOp");
+    assert_true(opType.kind == TypeKind.Delegate, "delegate kind");
+
+    asRuntime: Square = new Square(3);
+    asShape: IShape = asRuntime;
+    runtimeType: Type? = typeof<IShape>(asShape);
+    assert_true(runtimeType != null, "concrete shape");
+    if (runtimeType != null)
+    {
+        assert_true(runtimeType.name == "Square", "concrete shape name");
+    }
+}
+
+func test_nullable_and_array_fields() -> void
+{
+    pointType: Type = Type.get_type("Point");
+
+    maybeField: FieldInfo? = find_field(pointType, "Maybe");
+    assert_true(maybeField != null, "find Maybe field");
+    if (maybeField != null)
+    {
+        maybeType: Type = maybeField.fieldType;
+        assert_true(maybeType.kind == TypeKind.Nullable, "nullable field kind");
+        underlying: Type? = maybeType.get_underlying_type();
+        assert_true(underlying != null, "nullable underlying");
+        if (underlying != null)
+        {
+            assert_true(underlying.name == "int", "nullable underlying name");
+            assert_true(underlying.kind == TypeKind.Primitive, "nullable underlying kind");
+        }
+    }
+
+    itemsField: FieldInfo? = find_field(pointType, "Items");
+    assert_true(itemsField != null, "find Items field");
+    if (itemsField != null)
+    {
+        itemsType: Type = itemsField.fieldType;
+        assert_true(itemsType.kind == TypeKind.Array, "array field kind");
+        element: Type? = itemsType.get_element_type();
+        assert_true(element != null, "array field element");
+        if (element != null)
+        {
+            assert_true(element.name == "int", "array field element name");
+        }
+    }
+}
+
+func test_members() -> void
+{
+    pointType: Type = Type.get_type("Point");
+
+    loopedFields: int = 0;
+    for f in pointType.get_fields()
+    {
+        if (f.name != "")
+        {
+            loopedFields = loopedFields + 1;
+        }
+    }
+    assert_true(loopedFields == pointType.get_fields().Count, "for-in fields");
+    assert_true(loopedFields == 5, "Point field count");
+
+    sumMethod: MethodInfo? = find_method(pointType, "Sum");
+    assert_true(sumMethod != null, "find Sum");
+    if (sumMethod != null)
+    {
+        assert_true(!sumMethod.isStatic, "Sum not static");
+        assert_true(sumMethod.returnType.name == "int", "Sum return");
+        assert_true(sumMethod.get_parameters().Count == 0, "Sum params");
+    }
+
+    originMethod: MethodInfo? = find_method(pointType, "Origin");
+    assert_true(originMethod != null, "find Origin");
+    if (originMethod != null)
+    {
+        assert_true(originMethod.isStatic, "Origin static");
+        assert_true(originMethod.returnType.name == "Point", "Origin return");
+    }
+
+    xField: FieldInfo? = find_field(pointType, "X");
+    assert_true(xField != null, "find X");
+    if (xField != null)
+    {
+        assert_true(!xField.isStatic, "X not static");
+        assert_true(xField.fieldType.name == "int", "X type");
+    }
+
+    listType: Type = typeof<List<int>>();
+    assert_true(listType != null, "of List<int>");
+    if (listType != null)
+    {
+        assert_true(listType.kind == TypeKind.Generic, "List<int> kind");
+        println("list: " + listType.name + " / " + listType.fullName + " / [" + listType.namespaceName + "]");
+        assert_true(listType.name == "List<int>", "List<int> name");
+        assert_true(listType.fullName == "collections.List<int>", "List<int> fullName");
+        assert_true(listType.namespaceName == "collections", "List<int> namespace");
+
+        addMethod: MethodInfo? = find_method(listType, "Add");
+        assert_true(addMethod != null, "find Add");
+        if (addMethod != null)
+        {
+            params: ReflectionEnumerable<ParameterInfo> = addMethod.get_parameters();
+            assert_true(params.Count == 1, "Add param count");
+            if (params.Count == 1)
+            {
+                println("Add param: " + params[0].name + " : " + params[0].parameterType.name);
+                assert_true(params[0].parameterType.name == "int", "Add param substituted");
+            }
+
+            loopedParameters: int = 0;
+            for parameter in addMethod.get_parameters()
+            {
+                if (parameter.parameterType.name == "int")
+                {
+                    loopedParameters = loopedParameters + 1;
+                }
+            }
+            assert_true(loopedParameters == 1, "for-in parameters");
+        }
+
+        countProp: PropertyInfo? = find_property(listType, "Count");
+        assert_true(countProp != null, "find Count");
+        if (countProp != null)
+        {
+            assert_true(!countProp.isStatic, "Count not static");
+            assert_true(countProp.propertyType.name == "int", "Count type");
+        }
+
+        interfaces: ReflectionEnumerable<Type> = listType.get_interfaces();
+        println("List<int> interface count: " + interfaces.Count);
+        i: int = 0;
+        while i < interfaces.Count
+        {
+            println("  iface: " + interfaces[i].fullName);
+            i = i + 1;
+        }
+
+        loopedMethods: int = 0;
+        for m in listType.get_methods()
+        {
+            loopedMethods = loopedMethods + 1;
+        }
+        assert_true(loopedMethods == listType.get_methods().Count, "for-in methods");
+
+        loopedProperties: int = 0;
+        for prop in listType.get_properties()
+        {
+            if (prop.name != "")
+            {
+                loopedProperties = loopedProperties + 1;
+            }
+        }
+        assert_true(loopedProperties == listType.get_properties().Count, "for-in properties");
+    }
+
+    listDef: Type = Type.get_type("collections.List");
+    assert_true(listDef.kind == TypeKind.Generic, "List definition kind");
+    assert_true(listDef.name == "List", "List definition name");
+    assert_true(listDef.fullName == "collections.List", "List definition fullName");
+    assert_true(listDef.namespaceName == "collections", "List definition namespace");
+
+    boxDef: Type = Type.get_type("Box");
+    assert_true(boxDef.kind == TypeKind.Generic, "Box definition kind");
+    valueField: FieldInfo? = find_field(boxDef, "Value");
+    assert_true(valueField != null, "find Box.Value");
+    if (valueField != null)
+    {
+        println("Box.Value : " + valueField.fieldType.name);
+        assert_true(valueField.fieldType.kind == TypeKind.TypeParameter, "Box.Value type parameter");
+        assert_true(valueField.fieldType.name == "T", "Box.Value name T");
+    }
+
+    boxInt: Type = typeof<Box<int>>();
+    assert_true(boxInt != null, "of Box<int>");
+    if (boxInt != null)
+    {
+        assert_true(boxInt.kind == TypeKind.Generic, "Box<int> kind");
+        intValue: FieldInfo? = find_field(boxInt, "Value");
+        assert_true(intValue != null, "find Box<int>.Value");
+        if (intValue != null)
+        {
+            assert_true(intValue.fieldType.name == "int", "Box<int>.Value int");
+        }
+        getMethod: MethodInfo? = find_method(boxInt, "Get");
+        assert_true(getMethod != null, "find Box<int>.Get");
+        if (getMethod != null)
+        {
+            assert_true(getMethod.returnType.name == "int", "Box<int>.Get int");
+        }
+    }
+}
+
+func test_assignability() -> void
+{
+    intType: Type = Type.get_type("int");
+    byteType: Type = Type.get_type("byte");
+    assert_true(intType.is_assignable_from(byteType), "int <- byte");
+    assert_true(!byteType.is_assignable_from(intType), "byte <- int false");
+    assert_true(intType.is_assignable_from(intType), "int <- int");
+}
+
+func Main() -> void
+{
+    test_primitives();
+    test_composites();
+    test_nullable_and_array_fields();
+    test_members();
+    test_assignability();
+    println("reflection tests done");
+}

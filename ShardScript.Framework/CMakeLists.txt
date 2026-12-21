@@ -1,4 +1,4 @@
-option(SHARD_BUILD_FRAMEWORK "Build all Framework libraries" OFF)
+option(SHARD_BUILD_FRAMEWORK "Build all Framework libraries" ON)
 
 option(SHARD_BUILD_MATHLIB "Build Mathlib framework library" OFF)
 option(SHARD_BUILD_COLLECTIONS "Build Collections framework library" OFF)
@@ -7,6 +7,7 @@ option(SHARD_BUILD_STREAMS "Build Streams framework library" OFF)
 option(SHARD_BUILD_FILESYSTEM "Build FileSystem framework library" OFF)
 option(SHARD_BUILD_SOCKETS "Build Sockets framework library" OFF)
 option(SHARD_BUILD_HTTPLIB "Build HttpLib framework library" OFF)
+option(SHARD_BUILD_REFLECTION "Build Reflection framework library" OFF)
 
 if(SHARD_BUILD_FRAMEWORK)
     set(SHARD_BUILD_MATHLIB ON)
@@ -16,6 +17,7 @@ if(SHARD_BUILD_FRAMEWORK)
     set(SHARD_BUILD_FILESYSTEM ON)
     set(SHARD_BUILD_SOCKETS ON)
     set(SHARD_BUILD_HTTPLIB ON)
+    set(SHARD_BUILD_REFLECTION ON)
 endif()
 
 if(SHARD_BUILD_MATHLIB)
@@ -44,4 +46,8 @@ endif()
 
 if(SHARD_BUILD_HTTPLIB)
     add_subdirectory(HttpLib)
+endif()
+
+if(SHARD_BUILD_REFLECTION)
+    add_subdirectory(Reflection)
 endif()

@@ -74,7 +74,7 @@ else
 fi
 
 libraries=()
-for name in Mathlib Streams Collections Linq FileSystem; do
+for name in Mathlib Streams Collections Linq FileSystem Reflection; do
 	lib_file="$abs_bin/lib$name.$lib_ext"
 	if [ -f "$lib_file" ]; then
 		if [ "$use_win_paths" -eq 1 ] && command -v cygpath >/dev/null 2>&1; then
