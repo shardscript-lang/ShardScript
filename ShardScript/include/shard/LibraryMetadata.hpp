@@ -6,7 +6,6 @@
 
 namespace shard
 {
-
 	struct SHARD_API ShardLibDependencyInfo
 	{
 	public:

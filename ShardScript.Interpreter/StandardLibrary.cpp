@@ -297,11 +297,6 @@ namespace
 		std::wcout.flush();
 	}
 
-	void native_the_factory_mut_grow(FuncCallState& state)
-	{
-		state.set_return_boolean(true);
-	}
-
 	template<bool Stderr>
 	void register_output_family(
 		SymbolBuilder<NamespaceSymbol>& stdio,
@@ -399,6 +394,6 @@ namespace shard::interpreter
 
 		// What did you expect? Im a Factorio player.
 		stdio.add_method(L"the_factory_mut_grow", boolType, LINK_STATIC)
-			.set_callback(&native_the_factory_mut_grow);
+			.set_callback([](FuncCallState& state) { state.set_return_boolean(true); });
 	}
 }
