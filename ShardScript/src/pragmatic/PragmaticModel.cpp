@@ -370,7 +370,7 @@ FrameLayout& PragmaticModel::get_or_create_frame_layout(SemanticModel& model, Me
 	if (open == nullptr)
 		return get_or_create_frame_layout(method);
 
-	const gmt::vector<StructSymbol*>& arguments = instantiation->get_type_arguments();
+	const std::span<StructSymbol* const> arguments = instantiation->get_type_arguments();
 	FrameLayout& layout = get_or_create_frame_layout(method);
 
 	const auto& openArgs = open->get_argument_types();
@@ -424,16 +424,16 @@ FrameLayout& PragmaticModel::get_or_create_native_layout(SemanticModel& model, M
 		? static_cast<GenericMethodSymbol*>(method)->get_underlaying_method()
 		: method;
 
-	const gmt::vector<StructSymbol*>* typeArguments = instantiation
-		? &static_cast<GenericMethodSymbol*>(method)->get_type_arguments()
-		: nullptr;
+	const std::span<StructSymbol* const> typeArguments = instantiation
+		? static_cast<GenericMethodSymbol*>(method)->get_type_arguments()
+		: std::span<StructSymbol* const>();
 
 	auto substitute = [&](StructSymbol* type) -> StructSymbol*
 	{
-		if (type == nullptr || typeArguments == nullptr)
+		if (type == nullptr || typeArguments.empty())
 			return type;
 
-		return model.substitute_type(type, *typeArguments);
+		return model.substitute_type(type, typeArguments);
 	};
 
 	const std::size_t expectedArgs = declaration->get_parameters().size() + (declaration->get_linking() == LINK_INSTANCE ? 1 : 0);

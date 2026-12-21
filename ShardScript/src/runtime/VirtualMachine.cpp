@@ -186,11 +186,11 @@ const TypeShape* VirtualMachine::resolve_static_shape(CallStackFrame* frame, Fie
 	if ((method == nullptr) || !method->get_is_generic_instantiation())
 		return nullptr;
 
-	const gmt::vector<StructSymbol*>& arguments = static_cast<GenericMethodSymbol*>(method)->get_type_arguments();
+	const std::span<StructSymbol* const> arguments = static_cast<GenericMethodSymbol*>(method)->get_type_arguments();
 	if (arguments.empty())
 		return nullptr;
 
-	declared = m_model.substitute_type(declared, std::span<StructSymbol* const>(arguments.data(), arguments.size()));
+	declared = m_model.substitute_type(declared, arguments);
 	if (m_model.contains_type_parameter(declared))
 		return nullptr;
 

@@ -5,10 +5,10 @@
 #include <shard/semantic/symbols/StructSymbol.hpp>
 
 #include <gmt/Arena.hpp>
-#include <gmt/FlatMap.hpp>
-#include <gmt/Interner.hpp>
 #include <gmt/Ref.hpp>
 #include <gmt/SmallVector.hpp>
+
+#include <span>
 
 namespace shard
 {
@@ -17,7 +17,6 @@ namespace shard
 	class SHARD_API GenericTypeSymbol final : public StructSymbol
 	{
 		StructSymbol* m_underlayingType = nullptr;
-		gmt::FlatMap<gmt::StringReference, StructSymbol*> m_typeArguments;
 		gmt::small_vector<StructSymbol*, 4> m_indexedArguments;
 
 	public:
@@ -32,7 +31,7 @@ namespace shard
 
 		StructSymbol* get_underlaying_type() const;
 
-		const gmt::FlatMap<gmt::StringReference, StructSymbol*>& get_type_arguments() const;
+		std::span<StructSymbol* const> get_type_arguments() const;
 
 		bool add_type_parameter(TypeParameterSymbol* type_parameter, StructSymbol* argument_type);
 		StructSymbol* substitute_type_parameter(TypeParameterSymbol* type_parameter) const;

@@ -357,8 +357,8 @@ bool FuncCallState::is_nullable_argument(std::size_t index) const
 	StructSymbol* type = parameters[parameterIndex]->get_type();
 	if (type != nullptr && m_method->get_is_generic_instantiation())
 	{
-		const gmt::vector<StructSymbol*>& arguments = static_cast<GenericMethodSymbol*>(m_method)->get_type_arguments();
-		type = m_vm.get_model().substitute_type(type, std::span<StructSymbol* const>(arguments.data(), arguments.size()));
+		const std::span<StructSymbol* const> arguments = static_cast<GenericMethodSymbol*>(m_method)->get_type_arguments();
+		type = m_vm.get_model().substitute_type(type, arguments);
 	}
 
 	return type != nullptr && type->get_kind() == SyntaxKind::NullableType;

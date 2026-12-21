@@ -1238,14 +1238,15 @@ bool SemanticModel::contains_type_parameter(const StructSymbol* type) const
 				return false;
 
 			// a construction is open while any stored argument still names a parameter
-			for (const auto& argument : generic->get_type_arguments())
+			const std::span<StructSymbol* const> arguments = generic->get_type_arguments();
+			for (StructSymbol* argument : arguments)
 			{
-				if (contains_type_parameter(argument.second))
+				if (contains_type_parameter(argument))
 					return true;
 			}
 
 			// a construction missing arguments for its own definition is still open
-			return generic->get_type_arguments().length() < underlaying->type_parameters.size();
+			return arguments.size() < underlaying->type_parameters.size();
 		}
 
 		// a generic definition used before construction still names its parameters

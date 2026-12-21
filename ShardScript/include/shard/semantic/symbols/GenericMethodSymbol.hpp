@@ -5,11 +5,10 @@
 #include <shard/semantic/symbols/MethodSymbol.hpp>
 
 #include <gmt/Arena.hpp>
-#include <gmt/Containers.hpp>
 #include <gmt/Ref.hpp>
+#include <gmt/SmallVector.hpp>
 
 #include <span>
-#include <vector>
 
 namespace shard
 {
@@ -18,7 +17,7 @@ namespace shard
 	class SHARD_API GenericMethodSymbol final : public MethodSymbol
 	{
 		MethodSymbol* m_underlayingMethod = nullptr;
-		gmt::vector<StructSymbol*> m_typeArguments;
+		gmt::small_vector<StructSymbol*, 4> m_typeArguments;
 
 	public:
 		GenericMethodSymbol(MethodSymbol* underlaying_method, SyntaxSymbol* parent);
@@ -33,8 +32,9 @@ namespace shard
 		MethodSymbol* get_underlaying_method() const;
 
 		bool get_is_generic_instantiation() const override;
+		const gmt::vector<ParameterSymbol*>& get_parameters() const override;
 
-		const gmt::vector<StructSymbol*>& get_type_arguments() const;
+		std::span<StructSymbol* const> get_type_arguments() const;
 		void set_type_arguments(std::span<StructSymbol* const> type_arguments);
 	};
 }

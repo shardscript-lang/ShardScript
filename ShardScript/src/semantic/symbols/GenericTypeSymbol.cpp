@@ -15,26 +15,45 @@ StructSymbol* GenericTypeSymbol::get_underlaying_type() const
 	return m_underlayingType;
 }
 
-const gmt::FlatMap<gmt::StringReference, StructSymbol*>& GenericTypeSymbol::get_type_arguments() const
+std::span<StructSymbol* const> GenericTypeSymbol::get_type_arguments() const
 {
-	return m_typeArguments;
+	return m_indexedArguments.span();
 }
 
 bool GenericTypeSymbol::add_type_parameter(TypeParameterSymbol* typeParameter, StructSymbol* argumentType)
 {
-	const bool inserted = m_typeArguments.try_emplace(typeParameter->get_name_reference(), argumentType);
-	if (!inserted)
+	if (typeParameter == nullptr || m_underlayingType == nullptr)
 		return false;
 
+	const auto& parameters = m_underlayingType->type_parameters;
+	std::size_t slot = parameters.size();
 	const std::uint16_t index = typeParameter->get_type_argument_index();
-	if (index < m_underlayingType->type_parameters.size() && m_underlayingType->type_parameters[index] == typeParameter)
+	if (index < parameters.size() && parameters[index] == typeParameter)
 	{
-		while (m_indexedArguments.size() <= index)
-			m_indexedArguments.push_back(nullptr);
-
-		m_indexedArguments[index] = argumentType;
+		slot = index;
+	}
+	else
+	{
+		for (std::size_t i = 0; i < parameters.size(); ++i)
+		{
+			if (parameters[i] == typeParameter)
+			{
+				slot = i;
+				break;
+			}
+		}
 	}
 
+	if (slot >= parameters.size())
+		return false;
+
+	while (m_indexedArguments.size() <= slot)
+		m_indexedArguments.push_back(nullptr);
+
+	if (m_indexedArguments[slot] != nullptr)
+		return false;
+
+	m_indexedArguments[slot] = argumentType;
 	return true;
 }
 
@@ -46,33 +65,16 @@ StructSymbol* GenericTypeSymbol::substitute_type_parameter(TypeParameterSymbol* 
 	const auto& parameters = m_underlayingType->type_parameters;
 	const std::uint16_t index = typeParameter->get_type_argument_index();
 	if (index < parameters.size() && parameters[index] == typeParameter)
-	{
-		if (index < m_indexedArguments.size())
-			return m_indexedArguments[index];
+		return index < m_indexedArguments.size() ? m_indexedArguments[index] : nullptr;
 
-		StructSymbol* const* argument = m_typeArguments.find(typeParameter->get_name_reference());
-		return argument != nullptr ? *argument : nullptr;
-	}
-
-	// type parameters substitute by name, so a foreign parameter that happens
+	// type parameters substitute by identity, so a foreign parameter that happens
 	// to share a name with one of this type's own (a method's T against the
 	// receiver's T) must not resolve through this construction
-	bool owned = false;
-	for (TypeParameterSymbol* parameter : parameters)
+	for (std::size_t i = 0; i < parameters.size(); ++i)
 	{
-		if (parameter == typeParameter)
-		{
-			owned = true;
-			break;
-		}
+		if (parameters[i] == typeParameter)
+			return i < m_indexedArguments.size() ? m_indexedArguments[i] : nullptr;
 	}
 
-	if (!owned)
-		return nullptr;
-
-	StructSymbol* const* argument = m_typeArguments.find(typeParameter->get_name_reference());
-	if (argument == nullptr)
-		return nullptr;
-
-	return *argument;
+	return nullptr;
 }

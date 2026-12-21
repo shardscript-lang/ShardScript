@@ -219,10 +219,7 @@ GenericMethodSymbol* SymbolTable::find_or_create_generic_method(MethodSymbol* un
 	// same code, so the analysis has to see the same promise through it
 	symbol->set_instance_escape_contract(underlaying->get_instance_escape_contract());
 
-	// parameter symbols stay shared with the open method: the call protocol
-	// only needs their count and order, types substitute per instantiation
-	for (ParameterSymbol* parameter : underlaying->get_parameters())
-		symbol->on_symbol_declared(parameter);
+	// parameter symbols stay shared with the open method via GenericMethodSymbol::get_parameters()
 
 	m_interner.insert(key.data(), static_cast<std::uint16_t>(key.size()), symbol);
 	return symbol;

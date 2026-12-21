@@ -40026,8 +40026,8 @@ extern "C"
 	}
 	try
 	{
-		auto&& result = self->get_type_arguments();
-		*out_len = result.length();
+		auto result = self->get_type_arguments();
+		*out_len = result.size();
 		return SHARD_STATUS_OK;
 	}
 	catch (...)
@@ -40044,16 +40044,16 @@ extern "C"
 	}
 	try
 	{
-		auto&& result = self->get_type_arguments();
-		if (result.length() > buffer_len)
+		auto result = self->get_type_arguments();
+		if (result.size() > buffer_len)
 		{
 			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
 		}
-		for (size_t i = 0; i < result.length(); ++i)
+		for (size_t i = 0; i < result.size(); ++i)
 		{
-			buffer[i] = static_cast<shard_StructSymbol_t>(result.at(i).second);
+			buffer[i] = static_cast<shard_StructSymbol_t>(result[i]);
 		}
-		*out_len = result.length();
+		*out_len = result.size();
 		return SHARD_STATUS_OK;
 	}
 	catch (...)
