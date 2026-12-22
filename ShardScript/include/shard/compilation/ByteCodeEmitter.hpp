@@ -59,6 +59,8 @@ namespace shard
 		std::size_t m_maxEvalPayload = 0;
 		bool m_evalPoisoned = false;
 		const ExpressionSyntax* m_discardedCall = nullptr;
+		const ExpressionSyntax* m_discardedAssignment = nullptr;
+		bool m_assignmentResultDiscarded = false;
 
 		gmt::vector<MethodSymbol*> m_entryPointCandidates;
 		gmt::vector<std::pair<FieldSymbol*, const ExpressionSyntax*>> m_staticInitializers;

@@ -37,6 +37,9 @@ namespace
 
 void ByteCodeEmitter::emit_assignment(const BinaryExpressionSyntax* node)
 {
+	const bool discardResult = (m_discardedAssignment == node);
+	m_discardedAssignment = nullptr;
+
 	const ExpressionSyntax* target = node->get_left();
 
 	if (target->get_kind() == SyntaxKind::IndexatorExpression)
@@ -58,8 +61,11 @@ void ByteCodeEmitter::emit_assignment(const BinaryExpressionSyntax* node)
 				: nullptr;
 
 			emit_converted(node->get_right());
-			m_encoder.emit_duplicate();
-			eval_push(sizeof(void*));
+			if (!discardResult)
+			{
+				m_encoder.emit_duplicate();
+				eval_push(sizeof(void*));
+			}
 
 			emit_arguments_reversed(indexator->get_arguments());
 			if (!(indexator->get_previous() == nullptr))
@@ -72,6 +78,8 @@ void ByteCodeEmitter::emit_assignment(const BinaryExpressionSyntax* node)
 
 			emit_call_method(setter, ReturnSlotSentinel, nullptr, node, receiverType);
 			eval_pop(symbol->get_parameters().size() + 2);
+			if (discardResult)
+				m_assignmentResultDiscarded = true;
 			return;
 		}
 
@@ -82,6 +90,14 @@ void ByteCodeEmitter::emit_assignment(const BinaryExpressionSyntax* node)
 			arguments.front()->get_expression()->accept(*this);
 
 		emit_converted(node->get_right());
+
+		if (discardResult)
+		{
+			m_encoder.emit_store_array_element();
+			eval_pop(3);
+			m_assignmentResultDiscarded = true;
+			return;
+		}
 
 		StructSymbol* elementType = nullptr;
 		if (!(indexator->get_previous() == nullptr))
@@ -132,6 +148,13 @@ void ByteCodeEmitter::emit_assignment(const BinaryExpressionSyntax* node)
 			emit_release_before_store(*slot, slotType);
 
 			emit_converted(node->get_right());
+			if (discardResult)
+			{
+				m_encoder.emit_store_local(*slot);
+				eval_pop();
+				m_assignmentResultDiscarded = true;
+				return;
+			}
 			m_encoder.emit_duplicate();
 			eval_push(sizeof(void*));
 			m_encoder.emit_store_local(*slot);
@@ -147,6 +170,13 @@ void ByteCodeEmitter::emit_assignment(const BinaryExpressionSyntax* node)
 			eval_push(sizeof(void*));
 
 			emit_converted(node->get_right());
+			if (discardResult)
+			{
+				m_encoder.emit_store_field(field_slot_index(captureField));
+				eval_pop(2);
+				m_assignmentResultDiscarded = true;
+				return;
+			}
 
 			std::uint16_t temp = allocate_temporary(
 				captureField->get_return_type(),
@@ -178,6 +208,13 @@ void ByteCodeEmitter::emit_assignment(const BinaryExpressionSyntax* node)
 		if (field->get_linking() == LINK_STATIC)
 		{
 			emit_converted(node->get_right());
+			if (discardResult)
+			{
+				m_encoder.emit_store_static_field(field);
+				eval_pop();
+				m_assignmentResultDiscarded = true;
+				return;
+			}
 			m_encoder.emit_duplicate();
 			eval_push(sizeof(void*));
 			m_encoder.emit_store_static_field(field);
@@ -194,6 +231,14 @@ void ByteCodeEmitter::emit_assignment(const BinaryExpressionSyntax* node)
 		}
 
 		emit_converted(node->get_right());
+		if (discardResult)
+		{
+			m_encoder.emit_store_field(field_slot_index(field),
+				classify_field_store(field, node->get_right(), false));
+			eval_pop(2);
+			m_assignmentResultDiscarded = true;
+			return;
+		}
 
 		std::uint16_t temp = allocate_temporary(
 			field->get_return_type(),
@@ -227,14 +272,18 @@ void ByteCodeEmitter::emit_assignment(const BinaryExpressionSyntax* node)
 
 		emit_converted(node->get_right());
 
-		std::uint16_t temp = allocate_temporary(
-			property->get_return_type(),
-			assignment_temp_verdict(shape_of(property->get_return_type())));
-		
-		m_encoder.emit_duplicate();
-		eval_push(sizeof(void*));
-		m_encoder.emit_store_local(temp);
-		eval_pop();
+		std::uint16_t temp = 0;
+		if (!discardResult)
+		{
+			temp = allocate_temporary(
+				property->get_return_type(),
+				assignment_temp_verdict(shape_of(property->get_return_type())));
+			
+			m_encoder.emit_duplicate();
+			eval_push(sizeof(void*));
+			m_encoder.emit_store_local(temp);
+			eval_pop();
+		}
 
 		bool isStatic = (setter->get_linking() == LINK_STATIC) || (property->get_linking() == LINK_STATIC);
 		if (!isStatic)
@@ -252,6 +301,12 @@ void ByteCodeEmitter::emit_assignment(const BinaryExpressionSyntax* node)
 
 		eval_pop(isStatic ? 1 : 2);
 
+		if (discardResult)
+		{
+			m_assignmentResultDiscarded = true;
+			return;
+		}
+
 		m_encoder.emit_load_local(temp);
 		eval_push(sizeof(void*));
 		return;
@@ -262,6 +317,9 @@ void ByteCodeEmitter::emit_assignment(const BinaryExpressionSyntax* node)
 
 void ByteCodeEmitter::emit_compound_assignment(const BinaryExpressionSyntax* node, TokenType arithmetic)
 {
+	const bool discardResult = (m_discardedAssignment == node);
+	m_discardedAssignment = nullptr;
+
 	const ExpressionSyntax* target = node->get_left();
 	if (!is_identifier_target(target))
 	{
@@ -290,6 +348,14 @@ void ByteCodeEmitter::emit_compound_assignment(const BinaryExpressionSyntax* nod
 			emit_arithmetic_op(arithmetic);
 			eval_pop();
 
+			if (discardResult)
+			{
+				m_encoder.emit_store_local(*slot);
+				eval_pop();
+				m_assignmentResultDiscarded = true;
+				return;
+			}
+
 			m_encoder.emit_duplicate();
 			eval_push(sizeof(void*));
 			m_encoder.emit_store_local(*slot);
@@ -312,6 +378,14 @@ void ByteCodeEmitter::emit_compound_assignment(const BinaryExpressionSyntax* nod
 			emit_converted(node->get_right());
 			emit_arithmetic_op(arithmetic);
 			eval_pop();
+
+			if (discardResult)
+			{
+				m_encoder.emit_store_field(field_slot_index(captureField));
+				eval_pop(2);
+				m_assignmentResultDiscarded = true;
+				return;
+			}
 
 			std::uint16_t temp = allocate_temporary(
 				captureField->get_return_type(),
@@ -346,6 +420,14 @@ void ByteCodeEmitter::emit_compound_assignment(const BinaryExpressionSyntax* nod
 			emit_arithmetic_op(arithmetic);
 			eval_pop();
 
+			if (discardResult)
+			{
+				m_encoder.emit_store_static_field(field);
+				eval_pop();
+				m_assignmentResultDiscarded = true;
+				return;
+			}
+
 			m_encoder.emit_duplicate();
 			eval_push(sizeof(void*));
 			m_encoder.emit_store_static_field(field);
@@ -371,6 +453,14 @@ void ByteCodeEmitter::emit_compound_assignment(const BinaryExpressionSyntax* nod
 		emit_converted(node->get_right());
 		emit_arithmetic_op(arithmetic);
 		eval_pop();
+
+		if (discardResult)
+		{
+			m_encoder.emit_store_field(field_slot_index(field));
+			eval_pop(2);
+			m_assignmentResultDiscarded = true;
+			return;
+		}
 
 		std::uint16_t temp = allocate_temporary(
 			field->get_return_type(),

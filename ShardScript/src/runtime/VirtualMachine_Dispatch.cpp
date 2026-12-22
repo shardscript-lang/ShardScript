@@ -132,6 +132,34 @@ namespace
 			return IntMathStatus::Ok;
 		}
 	};
+	struct FloatAdd
+	{
+		static constexpr bool supported = true;
+		static SHARD_FORCE_INLINE double apply(double left, double right) { return left + right; }
+	};
+
+	struct FloatSub
+	{
+		static constexpr bool supported = true;
+		static SHARD_FORCE_INLINE double apply(double left, double right) { return left - right; }
+	};
+
+	struct FloatMul
+	{
+		static constexpr bool supported = true;
+		static SHARD_FORCE_INLINE double apply(double left, double right) { return left * right; }
+	};
+
+	struct FloatDiv
+	{
+		static constexpr bool supported = true;
+		static SHARD_FORCE_INLINE double apply(double left, double right) { return left / right; }
+	};
+
+	struct NoFloatOp
+	{
+		static constexpr bool supported = false;
+	};
 }
 
 struct VirtualMachine::Dispatch
@@ -474,7 +502,7 @@ struct VirtualMachine::Dispatch
 
 	// ---- arithmetic, comparisons & logic -----------------------------------
 
-	template <OpCode Op, typename ComputeFn>
+	template <OpCode Op, typename ComputeFn, typename FloatFn = NoFloatOp>
 	[[clang::preserve_none, clang::no_stack_protector]] static void op_int_binary(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
@@ -507,6 +535,24 @@ struct VirtualMachine::Dispatch
 				frame->m_evalTop = leftEntry;
 				vm->raise_runtime_exception(status == IntMathStatus::DivideByZero ? L"DivideByZeroException" : L"OverflowException");
 				[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+			}
+
+			if constexpr (FloatFn::supported)
+			{
+				const TypeShape* const floatShape = vm->m_primitiveShapes.floatReal;
+				if ((leftHeader->shape == floatShape) & (rightHeader->shape == floatShape)
+					& ((leftHeader->control | rightHeader->control) == ObjectHeader::STACK_PINNED)) [[likely]]
+				{
+					double leftVal;
+					double rightVal;
+					std::memcpy(&leftVal, leftEntry + CallStackFrame::EntryHeaderSize, sizeof(double));
+					std::memcpy(&rightVal, rightEntry + CallStackFrame::EntryHeaderSize, sizeof(double));
+
+					const double computed = FloatFn::apply(leftVal, rightVal);
+					std::memcpy(leftEntry + CallStackFrame::EntryHeaderSize, &computed, sizeof(double));
+					frame->m_evalTop = rightEntry;
+					[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+				}
 			}
 		}
 
@@ -546,6 +592,16 @@ struct VirtualMachine::Dispatch
 				std::memcpy(topEntry + CallStackFrame::EntryHeaderSize, &computed, sizeof(std::int64_t));
 				[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 			}
+
+			const TypeShape* const floatShape = vm->m_primitiveShapes.floatReal;
+			if ((topHeader->shape == floatShape) & (topHeader->control == ObjectHeader::STACK_PINNED)) [[likely]]
+			{
+				double val;
+				std::memcpy(&val, topEntry + CallStackFrame::EntryHeaderSize, sizeof(double));
+				const double computed = -val;
+				std::memcpy(topEntry + CallStackFrame::EntryHeaderSize, &computed, sizeof(double));
+				[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+			}
 		}
 
 		vm->handle_negate_slow(frame);
@@ -572,6 +628,23 @@ struct VirtualMachine::Dispatch
 				std::int64_t rightVal;
 				std::memcpy(&leftVal, leftEntry + CallStackFrame::EntryHeaderSize, sizeof(std::int64_t));
 				std::memcpy(&rightVal, rightEntry + CallStackFrame::EntryHeaderSize, sizeof(std::int64_t));
+
+				const bool outcome = CompareFn{}(leftVal, rightVal);
+				leftHeader->shape = boolShape;
+				leftHeader->payloadBytes = sizeof(bool);
+				std::memcpy(leftEntry + CallStackFrame::EntryHeaderSize, &outcome, sizeof(bool));
+				frame->m_evalTop = rightEntry;
+				[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+			}
+
+			const TypeShape* const floatShape = vm->m_primitiveShapes.floatReal;
+			if ((leftHeader->shape == floatShape) & (rightHeader->shape == floatShape)
+				& ((leftHeader->control | rightHeader->control) == ObjectHeader::STACK_PINNED)) [[likely]]
+			{
+				double leftVal;
+				double rightVal;
+				std::memcpy(&leftVal, leftEntry + CallStackFrame::EntryHeaderSize, sizeof(double));
+				std::memcpy(&rightVal, rightEntry + CallStackFrame::EntryHeaderSize, sizeof(double));
 
 				const bool outcome = CompareFn{}(leftVal, rightVal);
 				leftHeader->shape = boolShape;
@@ -953,10 +1026,10 @@ struct VirtualMachine::Dispatch
 		table[idx(OpCode::RETURN_PLACED)] = &op_return<true>;
 		table[idx(OpCode::RETHROW)] = &op_rethrow;
 
-		table[idx(OpCode::MATH_ADDITION)] = &op_int_binary<OpCode::MATH_ADDITION, IntAdd>;
-		table[idx(OpCode::MATH_SUBTRACT)] = &op_int_binary<OpCode::MATH_SUBTRACT, IntSub>;
-		table[idx(OpCode::MATH_MULTIPLY)] = &op_int_binary<OpCode::MATH_MULTIPLY, IntMul>;
-		table[idx(OpCode::MATH_DIVISION)] = &op_int_binary<OpCode::MATH_DIVISION, IntDiv>;
+		table[idx(OpCode::MATH_ADDITION)] = &op_int_binary<OpCode::MATH_ADDITION, IntAdd, FloatAdd>;
+		table[idx(OpCode::MATH_SUBTRACT)] = &op_int_binary<OpCode::MATH_SUBTRACT, IntSub, FloatSub>;
+		table[idx(OpCode::MATH_MULTIPLY)] = &op_int_binary<OpCode::MATH_MULTIPLY, IntMul, FloatMul>;
+		table[idx(OpCode::MATH_DIVISION)] = &op_int_binary<OpCode::MATH_DIVISION, IntDiv, FloatDiv>;
 		table[idx(OpCode::MATH_MODULO)] = &op_int_binary<OpCode::MATH_MODULO, IntMod>;
 		table[idx(OpCode::MATH_POWER)] = &op_math_power;
 		table[idx(OpCode::MATH_NEGATIVE)] = &op_math_negative;

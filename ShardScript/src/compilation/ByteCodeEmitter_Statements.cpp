@@ -223,16 +223,29 @@ void ByteCodeEmitter::visit_expression_statement(const ExpressionStatementSyntax
 
 	const ExpressionSyntax* expressionRef = node->get_expression();
 	const ExpressionSyntax* previousDiscardedCall = m_discardedCall;
-	if ((expressionRef != nullptr) && (expressionRef->get_kind() == SyntaxKind::InvokationExpression))
-		m_discardedCall = expressionRef;
+	const ExpressionSyntax* previousDiscardedAssignment = m_discardedAssignment;
+	const bool previousAssignmentResultDiscarded = m_assignmentResultDiscarded;
+	m_assignmentResultDiscarded = false;
+
+	if (expressionRef != nullptr)
+	{
+		if (expressionRef->get_kind() == SyntaxKind::InvokationExpression)
+			m_discardedCall = expressionRef;
+		else if (expressionRef->get_kind() == SyntaxKind::BinaryExpression)
+			m_discardedAssignment = expressionRef;
+	}
 
 	node->get_expression()->accept(*this);
+	const bool assignmentDiscarded = m_assignmentResultDiscarded;
 	m_discardedCall = previousDiscardedCall;
+	m_discardedAssignment = previousDiscardedAssignment;
+	m_assignmentResultDiscarded = previousAssignmentResultDiscarded;
+
 	StructSymbol* type = expressionRef != nullptr
 		? get_model().get_expression_type(expressionRef)
 		: nullptr;
 
-	bool discardable = type != nullptr && type != get_symbol_table().get_void_primitive();
+	bool discardable = !assignmentDiscarded && type != nullptr && type != get_symbol_table().get_void_primitive();
 	if (discardable)
 	{
 		m_encoder.emit_pop();
