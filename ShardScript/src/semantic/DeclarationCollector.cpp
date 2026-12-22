@@ -27,6 +27,7 @@
 #include <shard/parsing/nodes/directives/NamespaceDirectiveSyntax.hpp>
 #include <shard/parsing/nodes/expressions/LambdaExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/LiteralExpressionsSyntax.hpp>
+#include <shard/parsing/nodes/lists/AttributesListSyntax.hpp>
 #include <shard/parsing/nodes/lists/ParametersListSyntax.hpp>
 #include <shard/parsing/nodes/lists/TypeParametersListSyntax.hpp>
 #include <shard/parsing/nodes/loops/ForInStatementSyntax.hpp>
@@ -187,6 +188,44 @@ SyntaxSymbol* DeclarationCollector::get_declaration_parent()
 	return nullptr;
 }
 
+void DeclarationCollector::collect_attributes(MemberSymbol* symbol, const AttributesListSyntax* list)
+{
+	if (symbol == nullptr || list == nullptr || !symbol->get_attributes().empty())
+		return;
+
+	const std::span<AttributeSyntax* const> attributes = list->get_attributes();
+	if (attributes.empty())
+		return;
+
+	SymbolTable& table = get_symbol_table();
+	std::span<AttributeMetadata> stored = table.emplace_array<AttributeMetadata>(attributes.size());
+
+	for (std::size_t i = 0; i < attributes.size(); ++i)
+	{
+		const AttributeSyntax* attribute = attributes[i];
+		if (attribute == nullptr)
+			continue;
+
+		stored[i].name = gmt::intern(attribute->get_name().get_lexeme());
+
+		const std::span<const SyntaxToken> rawArgs = attribute->get_arguments();
+		if (!rawArgs.empty())
+		{
+			std::span<gmt::StringReference> internedArgs = table.emplace_array<gmt::StringReference>(rawArgs.size());
+			for (std::size_t argIndex = 0; argIndex < rawArgs.size(); ++argIndex)
+				internedArgs[argIndex] = gmt::intern(rawArgs[argIndex].get_lexeme());
+
+			stored[i].arguments = internedArgs;
+		}
+		else
+		{
+			stored[i].arguments = {};
+		}
+	}
+
+	symbol->set_attributes(stored);
+}
+
 void DeclarationCollector::collect_type_parameters(StructSymbol* owner, const TypeParametersListSyntax* list, std::uint16_t ownerParameterOffset)
 {
 	if (list == nullptr)
@@ -302,6 +341,7 @@ void DeclarationCollector::visit_struct_declaration(const StructDeclarationSynta
 	if (isNewDeclaration)
 	{
 		symbol = m_factory.create_struct(node, get_declaration_parent());
+		collect_attributes(symbol, node->get_attributes());
 		declare(symbol);
 
 		const SyntaxSymbol* parent = symbol->get_parent();
@@ -332,6 +372,7 @@ void DeclarationCollector::visit_interface_declaration(const InterfaceDeclaratio
 	if (symbol == nullptr)
 	{
 		symbol = m_factory.create_interface(node, get_declaration_parent());
+		collect_attributes(symbol, node->get_attributes());
 		declare(symbol);
 
 		const SyntaxSymbol* parent = symbol->get_parent();
@@ -397,6 +438,7 @@ void DeclarationCollector::visit_delegate_declaration(const DelegateDeclarationS
 	if (symbol == nullptr)
 	{
 		symbol = m_factory.create_delegate(node, get_declaration_parent());
+		collect_attributes(symbol, node->get_attributes());
 		declare(symbol);
 
 		const SyntaxSymbol* parent = symbol->get_parent();
@@ -427,6 +469,7 @@ void DeclarationCollector::visit_enum_declaration(const EnumDeclarationSyntax* n
 	if (symbol == nullptr)
 	{
 		symbol = m_factory.create_enum(node, get_declaration_parent());
+		collect_attributes(symbol, node->get_attributes());
 		declare(symbol);
 
 		const SyntaxSymbol* parent = symbol->get_parent();
@@ -491,6 +534,7 @@ void DeclarationCollector::visit_field_declaration(const FieldDeclarationSyntax*
 	if (symbol == nullptr)
 	{
 		symbol = m_factory.create_field(node, get_declaration_parent());
+		collect_attributes(symbol, node->get_attributes());
 		declare(symbol);
 
 		const SyntaxSymbol* parent = symbol->get_parent();
@@ -535,6 +579,7 @@ void DeclarationCollector::visit_function_declaration(const FunctionDeclarationS
 	{
 		symbol = m_factory.create_method(node, get_declaration_parent());
 		symbol->set_calling_convention(CallingConvention::Managed);
+		collect_attributes(symbol, node->get_attributes());
 		declare(symbol);
 
 		for (const SyntaxToken& modifier : node->get_modifiers())
@@ -624,6 +669,7 @@ void DeclarationCollector::visit_operator_declaration(const OperatorDeclarationS
 	if (symbol == nullptr)
 	{
 		symbol = m_factory.create_operator(node, get_declaration_parent());
+		collect_attributes(symbol, node->get_attributes());
 		declare(symbol);
 
 		if (symbol->get_accesibility() != ACS_PUBLIC)
@@ -718,6 +764,7 @@ void DeclarationCollector::visit_constructor_declaration(const ConstructorDeclar
 	if (symbol == nullptr)
 	{
 		symbol = m_factory.create_constructor(node, get_declaration_parent());
+		collect_attributes(symbol, node->get_attributes());
 		declare(symbol);
 	}
 
@@ -767,6 +814,7 @@ void DeclarationCollector::visit_property_declaration(const PropertyDeclarationS
 	if (symbol == nullptr)
 	{
 		symbol = m_factory.create_property(node, get_declaration_parent());
+		collect_attributes(symbol, node->get_attributes());
 		declare(symbol);
 
 		bool isInterfaceProperty = is_interface_scope(symbol->get_parent());
@@ -825,6 +873,7 @@ void DeclarationCollector::visit_indexator_declaration(const IndexatorDeclaratio
 	if (symbol == nullptr)
 	{
 		symbol = m_factory.create_indexator(node, get_declaration_parent());
+		collect_attributes(symbol, node->get_attributes());
 		declare(symbol);
 	}
 
@@ -898,6 +947,7 @@ void DeclarationCollector::visit_accessor_declaration(const AccessorDeclarationS
 	if (symbol == nullptr)
 	{
 		symbol = m_factory.create_accessor(node, propertySymbol);
+		collect_attributes(symbol, node->get_attributes());
 		declare(symbol);
 
 		if ((symbol->get_parent() == nullptr))

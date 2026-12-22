@@ -28,6 +28,32 @@ void MemberSymbol::set_accesibility(SymbolAccesibility accesibility)
 	m_accesibility = accesibility;
 }
 
+std::span<const AttributeMetadata> MemberSymbol::get_attributes() const
+{
+	return m_attributes;
+}
+
+void MemberSymbol::set_attributes(std::span<const AttributeMetadata> attributes)
+{
+	m_attributes = attributes;
+}
+
+const AttributeMetadata* MemberSymbol::find_attribute(std::wstring_view name) const
+{
+	for (const AttributeMetadata& attribute : m_attributes)
+	{
+		if (attribute.get_name() == name)
+			return &attribute;
+	}
+
+	return nullptr;
+}
+
+bool MemberSymbol::has_attribute(std::wstring_view name) const
+{
+	return find_attribute(name) != nullptr;
+}
+
 bool MemberSymbol::is_member() const
 {
 	return true;

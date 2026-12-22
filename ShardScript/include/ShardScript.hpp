@@ -152,6 +152,7 @@
 #include <shard/parsing/SourceParser.hpp>
 
 // --- Semantic ---
+#include <shard/semantic/AttributeMetadata.hpp>
 #include <shard/semantic/SyntaxSymbol.hpp>
 #include <shard/semantic/StandardTypes.hpp>
 #include <shard/semantic/symbols/MemberSymbol.hpp>

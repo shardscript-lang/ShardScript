@@ -24,6 +24,34 @@ namespace
 		summary.hasUnknownSideEffects = !value;
 		symbol->set_effects_computed(true);
 	}
+
+	void append_attribute(SymbolTable& table, MemberSymbol* symbol, std::wstring_view name, std::span<const std::wstring_view> arguments)
+	{
+		if (symbol == nullptr)
+			return;
+
+		const std::span<const AttributeMetadata> existing = symbol->get_attributes();
+		std::span<AttributeMetadata> updated = table.emplace_array<AttributeMetadata>(existing.size() + 1);
+		for (std::size_t i = 0; i < existing.size(); ++i)
+			updated[i] = existing[i];
+
+		AttributeMetadata& added = updated[existing.size()];
+		added.name = gmt::intern(name);
+		if (!arguments.empty())
+		{
+			std::span<gmt::StringReference> internedArgs = table.emplace_array<gmt::StringReference>(arguments.size());
+			for (std::size_t i = 0; i < arguments.size(); ++i)
+				internedArgs[i] = gmt::intern(arguments[i]);
+
+			added.arguments = internedArgs;
+		}
+		else
+		{
+			added.arguments = {};
+		}
+
+		symbol->set_attributes(updated);
+	}
 }
 
 // =========================================================================
@@ -161,6 +189,12 @@ SymbolBuilder<StructSymbol>& SymbolBuilder<StructSymbol>::implements(StructSymbo
 	return *this;
 }
 
+SymbolBuilder<StructSymbol>& SymbolBuilder<StructSymbol>::add_attribute(std::wstring_view name, std::span<const std::wstring_view> arguments)
+{
+	append_attribute(*m_table, m_symbol, name, arguments);
+	return *this;
+}
+
 SymbolBuilder<StructSymbol>& SymbolBuilder<StructSymbol>::declare_global()
 {
 	m_table->get_root_namespace()->on_symbol_declared(m_symbol);
@@ -209,6 +243,12 @@ SymbolBuilder<InterfaceSymbol>& SymbolBuilder<InterfaceSymbol>::implements(Struc
 	return *this;
 }
 
+SymbolBuilder<InterfaceSymbol>& SymbolBuilder<InterfaceSymbol>::add_attribute(std::wstring_view name, std::span<const std::wstring_view> arguments)
+{
+	append_attribute(*m_table, m_symbol, name, arguments);
+	return *this;
+}
+
 SymbolBuilder<InterfaceSymbol>& SymbolBuilder<InterfaceSymbol>::declare_global()
 {
 	m_table->get_root_namespace()->on_symbol_declared(m_symbol);
@@ -235,6 +275,12 @@ SymbolBuilder<EnumSymbol>::SymbolBuilder(CompilationContext& context, std::wstri
 SymbolBuilder<EnumSymbol>& SymbolBuilder<EnumSymbol>::set_flags(bool value)
 {
 	m_symbol->set_is_flags(value);
+	return *this;
+}
+
+SymbolBuilder<EnumSymbol>& SymbolBuilder<EnumSymbol>::add_attribute(std::wstring_view name, std::span<const std::wstring_view> arguments)
+{
+	append_attribute(*m_table, m_symbol, name, arguments);
 	return *this;
 }
 
@@ -281,6 +327,12 @@ SymbolBuilder<DelegateTypeSymbol>& SymbolBuilder<DelegateTypeSymbol>::set_is_asy
 	return *this;
 }
 
+SymbolBuilder<DelegateTypeSymbol>& SymbolBuilder<DelegateTypeSymbol>::add_attribute(std::wstring_view name, std::span<const std::wstring_view> arguments)
+{
+	append_attribute(*m_table, m_symbol, name, arguments);
+	return *this;
+}
+
 SymbolBuilder<DelegateTypeSymbol>& SymbolBuilder<DelegateTypeSymbol>::declare_global()
 {
 	m_table->get_root_namespace()->on_symbol_declared(m_symbol);
@@ -312,6 +364,12 @@ SymbolBuilder<FieldSymbol>::SymbolBuilder(SymbolTable& table, std::wstring_view 
 
 SymbolBuilder<FieldSymbol>::SymbolBuilder(CompilationContext& context, std::wstring_view name, StructSymbol* type, SymbolLinking linking, SymbolAccesibility access, SyntaxSymbol* parent)
 	: SymbolBuilder(context.get_semantic_model().get_table(), name, type, linking, access, parent) { }
+
+SymbolBuilder<FieldSymbol>& SymbolBuilder<FieldSymbol>::add_attribute(std::wstring_view name, std::span<const std::wstring_view> arguments)
+{
+	append_attribute(*m_table, m_symbol, name, arguments);
+	return *this;
+}
 
 // =========================================================================
 // MethodSymbol
@@ -382,6 +440,12 @@ SymbolBuilder<MethodSymbol>& SymbolBuilder<MethodSymbol>::set_async_handler(Asyn
 SymbolBuilder<TypeParameterSymbol> SymbolBuilder<MethodSymbol>::add_type_parameter(std::wstring_view name)
 {
 	return SymbolBuilder<TypeParameterSymbol>(*m_table, name, m_symbol);
+}
+
+SymbolBuilder<MethodSymbol>& SymbolBuilder<MethodSymbol>::add_attribute(std::wstring_view name, std::span<const std::wstring_view> arguments)
+{
+	append_attribute(*m_table, m_symbol, name, arguments);
+	return *this;
 }
 
 SymbolBuilder<MethodSymbol>& SymbolBuilder<MethodSymbol>::declare_global()
@@ -464,6 +528,12 @@ SymbolBuilder<ConstructorSymbol>& SymbolBuilder<ConstructorSymbol>::add_paramete
 {
 	ParameterSymbol* parameter = m_factory.create_parameter(name, m_symbol, type, escapeContract);
 	m_symbol->on_symbol_declared(parameter);
+	return *this;
+}
+
+SymbolBuilder<ConstructorSymbol>& SymbolBuilder<ConstructorSymbol>::add_attribute(std::wstring_view name, std::span<const std::wstring_view> arguments)
+{
+	append_attribute(*m_table, m_symbol, name, arguments);
 	return *this;
 }
 
@@ -555,6 +625,12 @@ SymbolBuilder<OperatorSymbol>& SymbolBuilder<OperatorSymbol>::add_parameter(std:
 {
 	ParameterSymbol* parameter = m_factory.create_parameter(name, m_symbol, type, escapeContract);
 	m_symbol->on_symbol_declared(parameter);
+	return *this;
+}
+
+SymbolBuilder<OperatorSymbol>& SymbolBuilder<OperatorSymbol>::add_attribute(std::wstring_view name, std::span<const std::wstring_view> arguments)
+{
+	append_attribute(*m_table, m_symbol, name, arguments);
 	return *this;
 }
 
@@ -651,6 +727,12 @@ SymbolBuilder<FieldSymbol> SymbolBuilder<PropertySymbol>::add_backing_field()
 	return SymbolBuilder<FieldSymbol>(*m_table, field);
 }
 
+SymbolBuilder<PropertySymbol>& SymbolBuilder<PropertySymbol>::add_attribute(std::wstring_view name, std::span<const std::wstring_view> arguments)
+{
+	append_attribute(*m_table, m_symbol, name, arguments);
+	return *this;
+}
+
 SymbolBuilder<AccessorSymbol> SymbolBuilder<PropertySymbol>::add_getter(SymbolAccesibility access)
 {
 	return SymbolBuilder<AccessorSymbol>(*m_table, true, access, m_symbol);
@@ -683,6 +765,12 @@ SymbolBuilder<IndexatorSymbol>& SymbolBuilder<IndexatorSymbol>::add_parameter(st
 {
 	ParameterSymbol* parameter = m_factory.create_parameter(name, m_symbol, type, escapeContract);
 	m_symbol->on_symbol_declared(parameter);
+	return *this;
+}
+
+SymbolBuilder<IndexatorSymbol>& SymbolBuilder<IndexatorSymbol>::add_attribute(std::wstring_view name, std::span<const std::wstring_view> arguments)
+{
+	append_attribute(*m_table, m_symbol, name, arguments);
 	return *this;
 }
 
@@ -753,6 +841,12 @@ SymbolBuilder<AccessorSymbol>& SymbolBuilder<AccessorSymbol>::add_parameter(std:
 {
 	ParameterSymbol* parameter = m_factory.create_parameter(name, m_symbol, type, escapeContract);
 	m_symbol->on_symbol_declared(parameter);
+	return *this;
+}
+
+SymbolBuilder<AccessorSymbol>& SymbolBuilder<AccessorSymbol>::add_attribute(std::wstring_view name, std::span<const std::wstring_view> arguments)
+{
+	append_attribute(*m_table, m_symbol, name, arguments);
 	return *this;
 }
 

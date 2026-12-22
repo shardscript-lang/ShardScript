@@ -2,8 +2,10 @@
 #include <shard/Definitions.hpp>
 
 #include <shard/parsing/SyntaxKind.hpp>
+#include <shard/semantic/AttributeMetadata.hpp>
 #include <shard/semantic/SyntaxSymbol.hpp>
 
+#include <span>
 #include <string_view>
 
 namespace shard
@@ -22,6 +24,7 @@ namespace shard
 
 	class SHARD_API MemberSymbol : public SyntaxSymbol
 	{
+		std::span<const AttributeMetadata> m_attributes;
 		SymbolLinking m_linking = SymbolLinking::Instance;
 		SymbolAccesibility m_accesibility = SymbolAccesibility::Private;
 
@@ -41,6 +44,11 @@ namespace shard
 
 		SymbolAccesibility get_accesibility() const;
 		void set_accesibility(SymbolAccesibility accesibility);
+
+		std::span<const AttributeMetadata> get_attributes() const;
+		void set_attributes(std::span<const AttributeMetadata> attributes);
+		const AttributeMetadata* find_attribute(std::wstring_view name) const;
+		bool has_attribute(std::wstring_view name) const;
 
 		bool is_member() const override;
 	};

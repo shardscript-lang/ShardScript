@@ -15,6 +15,7 @@ namespace shard
 	{
 		SymbolFactory m_factory;
 
+		void collect_attributes(MemberSymbol* symbol, const AttributesListSyntax* list);
 		void collect_type_parameters(StructSymbol* owner, const TypeParametersListSyntax* list, std::uint16_t ownerParameterOffset = 0);
 		void collect_type_parameters(MethodSymbol* owner, const TypeParametersListSyntax* list, std::uint16_t ownerParameterOffset = 0);
 
