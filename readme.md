@@ -52,6 +52,18 @@ func Main() -> void
 }
 ```
 
+## Installation
+
+**Windows (PowerShell):**
+```powershell
+irm https://shardscript-lang.github.io/shardscript-info/install-shardscript.ps1 | iex
+```
+
+**Linux / macOS:**
+```bash
+curl -fsSL https://shardscript-lang.github.io/shardscript-info/install-shardscript.sh | sh
+```
+
 ## Usage
 
 ```bash
