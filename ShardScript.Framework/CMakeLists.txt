@@ -1,4 +1,4 @@
-option(SHARD_BUILD_FRAMEWORK "Build all Framework libraries" ON)
+option(SHARD_BUILD_FRAMEWORK "Build all Framework libraries" OFF)
 
 option(SHARD_BUILD_MATHLIB "Build Mathlib framework library" OFF)
 option(SHARD_BUILD_COLLECTIONS "Build Collections framework library" OFF)
@@ -8,6 +8,10 @@ option(SHARD_BUILD_FILESYSTEM "Build FileSystem framework library" OFF)
 option(SHARD_BUILD_SOCKETS "Build Sockets framework library" OFF)
 option(SHARD_BUILD_HTTPLIB "Build HttpLib framework library" OFF)
 option(SHARD_BUILD_REFLECTION "Build Reflection framework library" OFF)
+
+if(DEFINED ENV{SHARD_BUILD_FRAMEWORK})
+    set(SHARD_BUILD_FRAMEWORK ON)
+endif()
 
 if(SHARD_BUILD_FRAMEWORK)
     set(SHARD_BUILD_MATHLIB ON)
