@@ -7,12 +7,15 @@
 
 #include <shard/parsing/SyntaxKind.hpp>
 #include <shard/semantic/SemanticModel.hpp>
+#include <shard/semantic/SymbolTable.hpp>
 #include <shard/semantic/symbols/MethodSymbol.hpp>
 #include <shard/semantic/symbols/StructSymbol.hpp>
+#include <shard/semantic/symbols/TypeParameterSymbol.hpp>
 
 #include <gmt/Alignment.hpp>
 #include <gmt/Allocator.hpp>
 #include <gmt/Containers.hpp>
+#include <gmt/SmallVector.hpp>
 
 #include <algorithm>
 #include <bit>
@@ -110,7 +113,7 @@ std::byte* CallStackFrame::allocate_local_cell(std::uint16_t slot)
 	return cell.get_memory();
 }
 
-CallStackFrame* CallStackFrame::create(MethodSymbol* method, const FrameLayout* layout, SemanticModel& model, PragmaticModel& pragmatic, CallStackFrame* previous, GarbageCollector* collector, std::byte* externalReturnDestination, std::size_t externalReturnPayload, FrameBlockPool* pool)
+CallStackFrame* CallStackFrame::create(MethodSymbol* method, const FrameLayout* layout, SemanticModel& model, PragmaticModel& pragmatic, CallStackFrame* previous, GarbageCollector* collector, std::byte* externalReturnDestination, std::size_t externalReturnPayload, FrameBlockPool* pool, std::span<const RuntimeTypeArgument> typeArguments)
 {
 	(void)externalReturnPayload;
 	const TypeShape* returnShape = nullptr;
@@ -118,17 +121,35 @@ CallStackFrame* CallStackFrame::create(MethodSymbol* method, const FrameLayout* 
 	{
 		returnShape = layout->get_return_shape();
 	}
-	else
+	else if (method != nullptr && method->get_return_type() != nullptr)
 	{
-		if (method != nullptr && method->get_return_type() != nullptr)
+		StructSymbol* declaredReturn = method->get_return_type();
+		if (!model.contains_type_parameter(declaredReturn))
 		{
-			// an open return type has no shape; the returned value carries its own
-			if (!model.contains_type_parameter(method->get_return_type()))
-				returnShape = pragmatic.find_or_create_type_shape(model, method->get_return_type());
+			returnShape = pragmatic.find_or_create_type_shape(model, declaredReturn);
+			if (layout != nullptr)
+				layout->set_return_shape(returnShape);
 		}
+		else if (!typeArguments.empty())
+		{
+			if (declaredReturn->get_kind() == SyntaxKind::TypeParameter)
+			{
+				const std::uint16_t index = static_cast<TypeParameterSymbol*>(declaredReturn)->get_type_argument_index();
+				if (index < typeArguments.size())
+					returnShape = typeArguments[index].shape();
+			}
+			else
+			{
+				SymbolTable& table = model.get_table();
+				gmt::small_vector<StructSymbol*, 8> argSymbols;
+				for (const RuntimeTypeArgument& arg : typeArguments)
+					argSymbols.push_back(arg.to_symbol(table));
 
-		if (layout != nullptr)
-			layout->set_return_shape(returnShape);
+				StructSymbol* resolved = model.substitute_type(declaredReturn, argSymbols.span());
+				if (resolved != nullptr && !model.contains_type_parameter(resolved))
+					returnShape = pragmatic.find_or_create_type_shape(model, resolved);
+			}
+		}
 	}
 
 	const std::uint16_t argumentCount = layout != nullptr ? layout->get_argument_count() : 0;
@@ -249,7 +270,8 @@ CallStackFrame* CallStackFrame::create(MethodSymbol* method, const FrameLayout* 
 
 	const std::size_t objectBytes = gmt::align_up(sizeof(CallStackFrame), alignof(CallStackFrame::LocalSlot));
 	const std::size_t metadataBytes = static_cast<std::size_t>(localCount) * sizeof(CallStackFrame::LocalSlot);
-	const std::size_t totalBytes = objectBytes + metadataBytes + localsBytes + evalStride * evalCapacity;
+	const std::size_t typeArgsBytes = gmt::align_up(typeArguments.size() * sizeof(RuntimeTypeArgument), alignof(void*));
+	const std::size_t totalBytes = objectBytes + metadataBytes + typeArgsBytes + localsBytes + evalStride * evalCapacity;
 
 	std::byte* block = pool != nullptr
 		? pool->acquire(totalBytes)
@@ -268,7 +290,14 @@ CallStackFrame* CallStackFrame::create(MethodSymbol* method, const FrameLayout* 
 	frame->m_returnSlot = ObjectInstance(returnShape, nullptr, collector);
 
 	frame->m_localSlots = reinterpret_cast<LocalSlot*>(block + objectBytes);
-	frame->m_localsRegion = reinterpret_cast<std::byte*>(frame->m_localSlots) + metadataBytes;
+	frame->m_typeArguments = !typeArguments.empty()
+		? reinterpret_cast<RuntimeTypeArgument*>(reinterpret_cast<std::byte*>(frame->m_localSlots) + metadataBytes)
+		: nullptr;
+	frame->m_typeArgumentCount = static_cast<std::uint16_t>(typeArguments.size());
+	if (!typeArguments.empty())
+		std::memcpy(frame->m_typeArguments, typeArguments.data(), typeArguments.size() * sizeof(RuntimeTypeArgument));
+
+	frame->m_localsRegion = reinterpret_cast<std::byte*>(frame->m_localSlots) + metadataBytes + typeArgsBytes;
 	frame->m_evalRegion = frame->m_localsRegion + localsBytes;
 	frame->m_evalTop = frame->m_evalRegion;
 	frame->m_evalEnd = frame->m_evalRegion + evalStride * evalCapacity;
@@ -556,8 +585,27 @@ void CallStackFrame::complete_return(ObjectInstance value)
 		return;
 	}
 
-	// an open return type has no declared shape: the value carries its own
+	// an open return type has no declared shape: the value carries its own.
+	// A stack-pinned scalar must be copied out before this frame's block is released.
 	const TypeShape* shape = m_returnShape != nullptr ? m_returnShape : value.get_shape();
+	if (shape != nullptr && !shape->is_reference() && header_of(value.get_memory())->is_stack_pinned())
+	{
+		if (m_returnEntry != nullptr)
+		{
+			std::memcpy(m_returnEntry, value.get_memory(), shape->get_size());
+			m_returnSlot = ObjectInstance(shape, m_returnEntry, m_collector);
+			return;
+		}
+
+		if (m_collector != nullptr)
+		{
+			ObjectInstance cell = m_collector->allocate_instance(shape);
+			std::memcpy(cell.get_memory(), value.get_memory(), shape->get_size());
+			m_returnSlot = cell;
+			return;
+		}
+	}
+
 	m_returnSlot = ObjectInstance(shape, value.get_memory(), m_collector);
 }
 

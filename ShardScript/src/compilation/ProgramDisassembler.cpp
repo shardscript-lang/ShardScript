@@ -462,6 +462,13 @@ namespace
 				break;
 			}
 
+			case OpCode::LOAD_DEFAULT:
+			{
+				opcode = L"load_default";
+				write_symbol_name(args, decoder.absorb_type_symbol());
+				break;
+			}
+
 			default:
 			{
 				opcode = L"unknown";

@@ -27,6 +27,7 @@
 #include <shard/semantic/symbols/NullableTypeSymbol.hpp>
 #include <shard/semantic/symbols/PropertySymbol.hpp>
 #include <shard/semantic/symbols/StructSymbol.hpp>
+#include <shard/semantic/symbols/TypeParameterSymbol.hpp>
 
 #include <gmt/Allocator.hpp>
 #include <gmt/Concat.hpp>
@@ -166,6 +167,121 @@ const TypeShape* VirtualMachine::resolve_shape(StructSymbol* type)
 	return m_pragmatic.find_or_create_type_shape(m_model, type);
 }
 
+StructSymbol* VirtualMachine::substitute_type_arguments(StructSymbol* type, std::span<const RuntimeTypeArgument> typeArguments)
+{
+	if (type == nullptr || typeArguments.empty())
+		return type;
+
+	if (type->get_kind() == SyntaxKind::TypeParameter)
+	{
+		const std::uint16_t index = static_cast<TypeParameterSymbol*>(type)->get_type_argument_index();
+		if (index < typeArguments.size())
+		{
+			StructSymbol* resolved = typeArguments[index].to_symbol(m_model.get_table());
+			if (resolved != nullptr)
+				return resolved;
+		}
+		return type;
+	}
+
+	if (!m_model.contains_type_parameter(type))
+		return type;
+
+	SymbolTable& table = m_model.get_table();
+	gmt::small_vector<StructSymbol*, 8> argSymbols;
+	for (const RuntimeTypeArgument& arg : typeArguments)
+		argSymbols.push_back(arg.to_symbol(table));
+
+	return m_model.substitute_type(type, argSymbols.span());
+}
+
+StructSymbol* VirtualMachine::substitute_in_frame(CallStackFrame* frame, StructSymbol* type)
+{
+	if (frame == nullptr || type == nullptr)
+		return type;
+
+	const std::span<const RuntimeTypeArgument> typeArguments = frame->get_type_arguments();
+	if (typeArguments.empty())
+		return type;
+
+	return substitute_type_arguments(type, typeArguments);
+}
+
+RuntimeTypeArgument VirtualMachine::resolve_runtime_type(std::span<const RuntimeTypeArgument> typeArguments, StructSymbol* type)
+{
+	if (type == nullptr)
+		return RuntimeTypeArgument();
+
+	const SyntaxKind kind = type->get_kind();
+	if (kind != SyntaxKind::TypeParameter && kind != SyntaxKind::NullableType && kind != SyntaxKind::GenericType && kind != SyntaxKind::ArrayType && type->type_parameters.empty()) [[likely]]
+		return RuntimeTypeArgument(resolve_shape(type), false);
+
+	if (!typeArguments.empty())
+	{
+		if (kind == SyntaxKind::TypeParameter)
+		{
+			const std::uint16_t index = static_cast<TypeParameterSymbol*>(type)->get_type_argument_index();
+			if (index < typeArguments.size())
+				return typeArguments[index];
+		}
+		else if (kind == SyntaxKind::NullableType)
+		{
+			StructSymbol* inner = static_cast<NullableTypeSymbol*>(type)->get_underlaying_type();
+			if (inner != nullptr && inner->get_kind() == SyntaxKind::TypeParameter)
+			{
+				const std::uint16_t index = static_cast<TypeParameterSymbol*>(inner)->get_type_argument_index();
+				if (index < typeArguments.size())
+					return RuntimeTypeArgument(typeArguments[index].shape(), true);
+			}
+		}
+
+		type = substitute_type_arguments(type, typeArguments);
+	}
+
+	if (type == nullptr || m_model.contains_type_parameter(type))
+		return RuntimeTypeArgument();
+
+	const bool isNullable = type->get_kind() == SyntaxKind::NullableType;
+	return RuntimeTypeArgument(resolve_shape(type), isNullable);
+}
+
+RuntimeTypeArgument VirtualMachine::resolve_runtime_type(CallStackFrame* frame, StructSymbol* type)
+{
+	if (frame == nullptr)
+		return resolve_runtime_type(std::span<const RuntimeTypeArgument>(), type);
+
+	return resolve_runtime_type(frame->get_type_arguments(), type);
+}
+
+const TypeShape* VirtualMachine::resolve_shape(CallStackFrame* frame, StructSymbol* type)
+{
+	if (type == nullptr)
+		return nullptr;
+
+	if (frame == nullptr || frame->get_type_arguments().empty())
+		return resolve_shape(type);
+
+	return resolve_runtime_type(frame->get_type_arguments(), type).shape();
+}
+
+void VirtualMachine::collect_owner_type_arguments(const TypeShape* receiverShape, gmt::small_vector<RuntimeTypeArgument, 8>& out)
+{
+	if (receiverShape == nullptr)
+		return;
+
+	for (StructSymbol* arg : receiverShape->get_generic_arguments())
+	{
+		if (arg == nullptr)
+		{
+			out.push_back(RuntimeTypeArgument());
+			continue;
+		}
+
+		const bool isNullable = arg->get_kind() == SyntaxKind::NullableType;
+		out.push_back(RuntimeTypeArgument(resolve_shape(arg), isNullable));
+	}
+}
+
 const TypeShape* VirtualMachine::resolve_static_shape(CallStackFrame* frame, FieldSymbol* field, bool& outIsNullable)
 {
 	outIsNullable = false;
@@ -179,33 +295,25 @@ const TypeShape* VirtualMachine::resolve_static_shape(CallStackFrame* frame, Fie
 		return resolve_shape(declared);
 	}
 
-	// the field names a parameter of the type that declares it. The instantiation this
-	// frame belongs to carries that type's arguments in declaration order, so the shape
-	// is a property of the running instantiation, not of the emission context.
-	MethodSymbol* method = (frame != nullptr) ? frame->get_method() : nullptr;
-	if ((method == nullptr) || !method->get_is_generic_instantiation())
+	if (frame == nullptr || frame->get_type_arguments().empty())
 		return nullptr;
 
-	const std::span<StructSymbol* const> arguments = static_cast<GenericMethodSymbol*>(method)->get_type_arguments();
-	if (arguments.empty())
+	const RuntimeTypeArgument resolved = resolve_runtime_type(frame->get_type_arguments(), declared);
+	if (resolved.is_null())
 		return nullptr;
 
-	declared = m_model.substitute_type(declared, arguments);
-	if (m_model.contains_type_parameter(declared))
-		return nullptr;
-
-	outIsNullable = declared->get_kind() == SyntaxKind::NullableType;
-	return resolve_shape(declared);
+	outIsNullable = resolved.is_nullable();
+	return resolved.shape();
 }
 
-CallStackFrame* VirtualMachine::push_frame(MethodSymbol* method, const FrameLayout* layout, std::byte* externalReturnEntry, std::size_t externalReturnPayload)
+CallStackFrame* VirtualMachine::push_frame(MethodSymbol* method, const FrameLayout* layout, std::byte* externalReturnEntry, std::size_t externalReturnPayload, std::span<const RuntimeTypeArgument> typeArguments)
 {
 	// call opcodes already fetched the layout to size their argument stack;
 	// only host-initiated invocations pay for the lookup here
 	if (layout == nullptr)
 		layout = m_pragmatic.find_frame_layout(method);
 
-	CallStackFrame* frame = CallStackFrame::create(method, layout, m_model, m_pragmatic, m_currentFrame, &m_collector, externalReturnEntry, externalReturnPayload, &m_framePool);
+	CallStackFrame* frame = CallStackFrame::create(method, layout, m_model, m_pragmatic, m_currentFrame, &m_collector, externalReturnEntry, externalReturnPayload, &m_framePool, typeArguments);
 	frame->m_isVoid = (method == nullptr) || is_void_method(method, layout);
 	m_collector.register_frame(frame);
 	m_currentFrame = frame;
@@ -654,12 +762,14 @@ void VirtualMachine::finalize_instance(ObjectInstance instance)
 
 	m_collector.pin(instance);
 	const ObjectInstance arguments[1] = { instance };
+	gmt::small_vector<RuntimeTypeArgument, 8> ownerTypeArgs;
+	collect_owner_type_arguments(shape, ownerTypeArgs);
 	ObjectInstance ignored = ObjectInstance::null();
-	try_invoke(dropMethod, std::span<const ObjectInstance>(arguments, 1), ignored);
+	try_invoke(dropMethod, std::span<const ObjectInstance>(arguments, 1), ignored, nullptr, 0, ownerTypeArgs.span());
 	m_collector.unpin(1);
 }
 
-ObjectInstance VirtualMachine::invoke(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes, const FrameLayout* layout, std::uint32_t interfaceSlot)
+ObjectInstance VirtualMachine::invoke(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes, const FrameLayout* layout, std::uint32_t interfaceSlot, std::span<const RuntimeTypeArgument> typeArguments)
 {
 	if (!m_staticInitialized) [[unlikely]]
 	{
@@ -674,22 +784,22 @@ ObjectInstance VirtualMachine::invoke(MethodSymbol* method, std::span<const Obje
 	}
 
 	if (method->get_is_virtual())
-		return invoke_virtual(method, arguments, interfaceSlot, destination, destinationBytes);
+		return invoke_virtual(method, arguments, interfaceSlot, destination, destinationBytes, typeArguments);
 
 	const CallingConvention convention = method->get_calling_convention();
 	if (method->get_is_async() && convention == CallingConvention::Managed)
-		return invoke_async_method(method, arguments, layout);
+		return invoke_async_method(method, arguments, layout, typeArguments);
 
 	switch (convention)
 	{
 		case CallingConvention::Managed:
-			return invoke_managed(method, arguments, destination, destinationBytes, layout);
+			return invoke_managed(method, arguments, destination, destinationBytes, layout, typeArguments);
 
 		case CallingConvention::NativeSync:
-			return invoke_native(method, arguments, destination, destinationBytes);
+			return invoke_native(method, arguments, destination, destinationBytes, typeArguments);
 
 		case CallingConvention::NativeAsync:
-			return invoke_native_async(method, arguments, destination, destinationBytes);
+			return invoke_native_async(method, arguments, destination, destinationBytes, typeArguments);
 
 		default:
 			break;
@@ -698,20 +808,20 @@ ObjectInstance VirtualMachine::invoke(MethodSymbol* method, std::span<const Obje
 	throw std::runtime_error(("Method calling convention was 'None': " + std::string(method->get_name().begin(), method->get_name().end())).c_str());
 }
 
-ObjectInstance VirtualMachine::try_invoke(MethodSymbol* method, std::span<const ObjectInstance> arguments, ObjectInstance& outException, std::byte* destination, std::size_t destinationBytes)
+ObjectInstance VirtualMachine::try_invoke(MethodSymbol* method, std::span<const ObjectInstance> arguments, ObjectInstance& outException, std::byte* destination, std::size_t destinationBytes, std::span<const RuntimeTypeArgument> typeArguments)
 {
 	ObjectInstance capture = ObjectInstance::null();
 	ObjectInstance* previousCapture = m_exceptionCapture;
 	m_exceptionCapture = &capture;
 
-	ObjectInstance result = invoke(method, arguments, destination, destinationBytes);
+	ObjectInstance result = invoke(method, arguments, destination, destinationBytes, nullptr, DirectCallSlot, typeArguments);
 
 	m_exceptionCapture = previousCapture;
 	outException = capture;
 	return capture != nullptr ? ObjectInstance::null() : result;
 }
 
-ObjectInstance VirtualMachine::invoke_managed(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes, const FrameLayout* layout)
+ObjectInstance VirtualMachine::invoke_managed(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes, const FrameLayout* layout, std::span<const RuntimeTypeArgument> typeArguments)
 {
 	const bool isVoid = is_void_method(method, layout);
 	const TypeShape* returnShape = nullptr;
@@ -724,11 +834,18 @@ ObjectInstance VirtualMachine::invoke_managed(MethodSymbol* method, std::span<co
 		else
 		{
 			StructSymbol* declaredReturn = method->get_return_type();
-			if ((declaredReturn != nullptr) && !m_model.contains_type_parameter(declaredReturn))
+			if (declaredReturn != nullptr)
 			{
-				returnShape = resolve_shape(declaredReturn);
-				if (layout != nullptr)
-					layout->set_return_shape(returnShape);
+				if (!m_model.contains_type_parameter(declaredReturn))
+				{
+					returnShape = resolve_shape(declaredReturn);
+					if (layout != nullptr)
+						layout->set_return_shape(returnShape);
+				}
+				else if (!typeArguments.empty())
+				{
+					returnShape = resolve_runtime_type(typeArguments, declaredReturn).shape();
+				}
 			}
 		}
 	}
@@ -753,7 +870,7 @@ ObjectInstance VirtualMachine::invoke_managed(MethodSymbol* method, std::span<co
 		returnBytes = payloadBytes;
 	}
 
-	CallStackFrame* frame = push_frame(method, layout, returnEntry, returnBytes);
+	CallStackFrame* frame = push_frame(method, layout, returnEntry, returnBytes, typeArguments);
 	for (std::size_t i = 0; i < arguments.size(); ++i)
 		frame->set_local(static_cast<std::uint16_t>(i), arguments[i]);
 
@@ -789,7 +906,7 @@ ObjectInstance VirtualMachine::invoke_managed(MethodSymbol* method, std::span<co
 	return result;
 }
 
-ObjectInstance VirtualMachine::invoke_native_callback(FuncHandler callback, MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes)
+ObjectInstance VirtualMachine::invoke_native_callback(FuncHandler callback, MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes, std::span<const RuntimeTypeArgument> typeArguments)
 {
 	// the arguments only need pinning until the frame's own slots hold them
 	for (const ObjectInstance& argument : arguments)
@@ -803,13 +920,16 @@ ObjectInstance VirtualMachine::invoke_native_callback(FuncHandler callback, Meth
 	// the frame writes value results straight into the caller's storage, so a
 	// destination that cannot hold the declared shape is left to the frame
 	const TypeShape* returnShape = layout.has_return_shape() ? layout.get_return_shape() : nullptr;
+	if (returnShape == nullptr && destination != nullptr && method != nullptr && !typeArguments.empty() && method->get_return_type() != nullptr)
+		returnShape = resolve_runtime_type(typeArguments, method->get_return_type()).shape();
+
 	if (returnShape != nullptr && returnShape->get_size() > destinationBytes)
 	{
 		destination = nullptr;
 		destinationBytes = 0;
 	}
 
-	CallStackFrame* frame = push_frame(method, &layout, destination, destinationBytes);
+	CallStackFrame* frame = push_frame(method, &layout, destination, destinationBytes, typeArguments);
 	for (std::size_t i = 0; i < arguments.size(); ++i)
 		frame->set_argument(static_cast<std::uint16_t>(i), arguments[i]);
 
@@ -845,10 +965,10 @@ ObjectInstance VirtualMachine::invoke_native_callback(FuncHandler callback, Meth
 	return ObjectInstance::null();
 }
 
-ObjectInstance VirtualMachine::invoke_native(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes)
+ObjectInstance VirtualMachine::invoke_native(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes, std::span<const RuntimeTypeArgument> typeArguments)
 {
 	FuncHandler callback = reinterpret_cast<FuncHandler>(method->get_function_pointer());
-	return invoke_native_callback(callback, method, arguments, destination, destinationBytes);
+	return invoke_native_callback(callback, method, arguments, destination, destinationBytes, typeArguments);
 }
 
 ObjectInstance VirtualMachine::invoke_native_handler(FuncHandler handler, std::span<const ObjectInstance> arguments)
@@ -856,7 +976,7 @@ ObjectInstance VirtualMachine::invoke_native_handler(FuncHandler handler, std::s
 	return invoke_native_callback(handler, nullptr, arguments, nullptr, 0);
 }
 
-ObjectInstance VirtualMachine::invoke_virtual(MethodSymbol* interfaceMethod, std::span<const ObjectInstance> arguments, std::uint32_t interfaceSlot, std::byte* destination, std::size_t destinationBytes)
+ObjectInstance VirtualMachine::invoke_virtual(MethodSymbol* interfaceMethod, std::span<const ObjectInstance> arguments, std::uint32_t interfaceSlot, std::byte* destination, std::size_t destinationBytes, std::span<const RuntimeTypeArgument> typeArguments)
 {
 	if (arguments.empty())
 	{
@@ -884,15 +1004,20 @@ ObjectInstance VirtualMachine::invoke_virtual(MethodSymbol* interfaceMethod, std
 	if (implementation == nullptr)
 		return ObjectInstance::null();
 
+	gmt::small_vector<RuntimeTypeArgument, 8> effectiveTypeArgs;
+	collect_owner_type_arguments(receiver.get_shape(), effectiveTypeArgs);
+	for (const RuntimeTypeArgument& arg : typeArguments)
+		effectiveTypeArgs.push_back(arg);
+
 	if (receiver.get_shape() == arguments.front().get_shape())
-		return invoke(implementation, arguments, destination, destinationBytes);
+		return invoke(implementation, arguments, destination, destinationBytes, nullptr, DirectCallSlot, effectiveTypeArgs.span());
 
 	gmt::small_vector<ObjectInstance, 8> swapped;
 	swapped.push_back(receiver);
 	for (std::size_t i = 1; i < arguments.size(); ++i)
 		swapped.push_back(arguments[i]);
 
-	return invoke(implementation, swapped.span(), destination, destinationBytes);
+	return invoke(implementation, swapped.span(), destination, destinationBytes, nullptr, DirectCallSlot, effectiveTypeArgs.span());
 }
 
 MethodSymbol* VirtualMachine::resolve_interface_target(std::span<const ObjectInstance> arguments, MethodSymbol* interfaceMethod, std::uint32_t interfaceSlot, ObjectInstance& outReceiver)
@@ -1253,6 +1378,17 @@ bool VirtualMachine::handle_return_async_slow(CallStackFrame* frame, ByteCodeDec
 
 void VirtualMachine::handle_call_method(CallStackFrame* frame, MethodSymbol* method, std::uint32_t interfaceSlot, std::uint16_t returnSlot)
 {
+	// Consume pending type arguments immediately so nested calls or exceptions
+	// cannot observe stale entries.
+	gmt::small_vector<RuntimeTypeArgument, 8> pendingTypeArgs;
+	if (!m_pendingTypeArguments.empty()) [[unlikely]]
+	{
+		for (std::size_t i = 0; i < m_pendingTypeArguments.size(); ++i)
+			pendingTypeArgs.push_back(m_pendingTypeArguments[i]);
+
+		m_pendingTypeArguments.clear();
+	}
+
 	std::size_t argumentCount;
 	FrameLayout* layout = m_pragmatic.find_frame_layout(method);
 	if (layout != nullptr) [[likely]]
@@ -1267,6 +1403,9 @@ void VirtualMachine::handle_call_method(CallStackFrame* frame, MethodSymbol* met
 	std::span<const ObjectInstance> span = arguments.span();
 
 	MethodSymbol* target = method;
+	gmt::small_vector<RuntimeTypeArgument, 8> effectiveTypeArgs;
+	std::span<const RuntimeTypeArgument> callTypeArgs = pendingTypeArgs.span();
+
 	if (interfaceSlot != DirectCallSlot) [[unlikely]]
 	{
 		ObjectInstance receiver;
@@ -1276,6 +1415,11 @@ void VirtualMachine::handle_call_method(CallStackFrame* frame, MethodSymbol* met
 
 		arguments[0] = receiver;
 		layout = m_pragmatic.find_frame_layout(target);
+
+		collect_owner_type_arguments(receiver.get_shape(), effectiveTypeArgs);
+		for (const RuntimeTypeArgument& arg : pendingTypeArgs.span())
+			effectiveTypeArgs.push_back(arg);
+		callTypeArgs = effectiveTypeArgs.span();
 	}
 
 	const bool hasResult = method->get_is_async() || !is_void_method(method, layout);
@@ -1292,8 +1436,8 @@ void VirtualMachine::handle_call_method(CallStackFrame* frame, MethodSymbol* met
 	const std::size_t destinationBytes = destinationShape != nullptr ? destinationShape->get_size() : 0;
 
 	ObjectInstance result = (isManagedTarget && !target->get_is_async() && !target->get_is_virtual())
-		? invoke_managed(target, span, destination.get_memory(), destinationBytes, layout)
-		: invoke(target, span, destination.get_memory(), destinationBytes, layout, interfaceSlot);
+		? invoke_managed(target, span, destination.get_memory(), destinationBytes, layout, callTypeArgs)
+		: invoke(target, span, destination.get_memory(), destinationBytes, layout, DirectCallSlot, callTypeArgs);
 
 	if (destination != nullptr)
 		m_collector.unpin(1);
@@ -1310,6 +1454,15 @@ void VirtualMachine::handle_call_method(CallStackFrame* frame, MethodSymbol* met
 
 void VirtualMachine::handle_call_method_into(CallStackFrame* frame, MethodSymbol* method, std::uint16_t slot)
 {
+	gmt::small_vector<RuntimeTypeArgument, 8> pendingTypeArgs;
+	if (!m_pendingTypeArguments.empty()) [[unlikely]]
+	{
+		for (std::size_t i = 0; i < m_pendingTypeArguments.size(); ++i)
+			pendingTypeArgs.push_back(m_pendingTypeArguments[i]);
+
+		m_pendingTypeArguments.clear();
+	}
+
 	std::size_t argumentCount;
 	FrameLayout* layout = m_pragmatic.find_frame_layout(method);
 	if (layout != nullptr) [[likely]]
@@ -1331,7 +1484,7 @@ void VirtualMachine::handle_call_method_into(CallStackFrame* frame, MethodSymbol
 
 	const TypeShape* destinationShape = destination != nullptr ? destination.get_shape() : nullptr;
 	const std::size_t destinationBytes = destinationShape != nullptr ? destinationShape->get_size() : 0;
-	ObjectInstance result = invoke(method, span, destination.get_memory(), destinationBytes, layout);
+	ObjectInstance result = invoke(method, span, destination.get_memory(), destinationBytes, layout, DirectCallSlot, pendingTypeArgs.span());
 
 	if (destination != nullptr)
 		m_collector.unpin(1);
@@ -1714,7 +1867,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 		case OpCode::ALLOC_HEAP:
 		{
 			StructSymbol* type = decoder.absorb_symbol_fast<StructSymbol>();
-			const TypeShape* shape = resolve_shape(type);
+			const TypeShape* shape = resolve_shape(frame, type);
 			ObjectInstance instance = m_collector.allocate_instance(shape);
 			push_instance(frame, instance);
 			break;
@@ -1796,7 +1949,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		case OpCode::NEWARRAY:
 		{
-			ArrayTypeSymbol* arrayType = decoder.absorb_symbol_fast<ArrayTypeSymbol>();
+			ArrayTypeSymbol* arrayType = static_cast<ArrayTypeSymbol*>(substitute_in_frame(frame, decoder.absorb_symbol_fast<ArrayTypeSymbol>()));
 			const TypeShape* arrayShape = resolve_shape(arrayType);
 			const TypeShape* elementShape = resolve_shape(arrayType->get_underlaying_type());
 
@@ -1836,7 +1989,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		case OpCode::NEWARRAY_DYNAMIC:
 		{
-			ArrayTypeSymbol* arrayType = decoder.absorb_symbol_fast<ArrayTypeSymbol>();
+			ArrayTypeSymbol* arrayType = static_cast<ArrayTypeSymbol*>(substitute_in_frame(frame, decoder.absorb_symbol_fast<ArrayTypeSymbol>()));
 			const TypeShape* arrayShape = resolve_shape(arrayType);
 			const TypeShape* elementShape = resolve_shape(arrayType->get_underlaying_type());
 
@@ -2009,6 +2162,74 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 			break;
 		}
 
+		case OpCode::LOAD_TYPEARGUMENT:
+		{
+			const std::uint16_t index = decoder.absorb_uint16();
+			StructSymbol* type = decoder.absorb_symbol_fast<StructSymbol>();
+			const RuntimeTypeArgument resolved = resolve_runtime_type(frame, type);
+
+			while (m_pendingTypeArguments.size() <= index)
+				m_pendingTypeArguments.push_back(RuntimeTypeArgument());
+
+			m_pendingTypeArguments[index] = resolved;
+			break;
+		}
+
+		case OpCode::LOAD_DEFAULT:
+		{
+			StructSymbol* type = decoder.absorb_symbol_fast<StructSymbol>();
+			const RuntimeTypeArgument resolved = resolve_runtime_type(frame, type);
+			const TypeShape* shape = resolved.shape();
+
+			if (resolved.is_nullable() || shape == nullptr)
+			{
+				std::byte* pointer = nullptr;
+				frame->push_entry(nullptr, true, &pointer, sizeof(std::byte*));
+				break;
+			}
+
+			if (!shape->is_reference())
+			{
+				const std::size_t size = shape->get_size();
+				std::uint64_t zero = 0;
+				frame->push_entry(shape, false, &zero, size);
+				break;
+			}
+
+			ObjectInstance instance = m_collector.allocate_instance(shape);
+			StructSymbol* owner = shape->get_base_type();
+			if (owner != nullptr && owner->get_kind() == SyntaxKind::GenericType)
+				owner = static_cast<GenericTypeSymbol*>(owner)->get_underlaying_type();
+
+			ConstructorSymbol* defaultCtor = nullptr;
+			if (owner != nullptr)
+			{
+				for (ConstructorSymbol* candidate : owner->constructors)
+				{
+					if (candidate != nullptr && candidate->get_parameters().empty())
+					{
+						defaultCtor = candidate;
+						break;
+					}
+				}
+			}
+
+			if (defaultCtor != nullptr)
+			{
+				m_collector.pin(instance);
+				const ObjectInstance ctorArgs[1] = { instance };
+				gmt::small_vector<RuntimeTypeArgument, 8> ownerTypeArgs;
+				collect_owner_type_arguments(shape, ownerTypeArgs);
+				invoke(defaultCtor, std::span<const ObjectInstance>(ctorArgs, 1), nullptr, 0, nullptr, DirectCallSlot, ownerTypeArgs.span());
+				m_collector.unpin(1);
+				if (frame->get_interruption() == InterruptionReason::ExceptionRaised)
+					break;
+			}
+
+			push_instance(frame, instance);
+			break;
+		}
+
 		case OpCode::CALLMETHODSYMBOL:
 		{
 			MethodSymbol* method = decoder.absorb_symbol_fast<MethodSymbol>();
@@ -2032,7 +2253,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 			DelegateTypeSymbol* delegateType = decoder.absorb_symbol_fast<DelegateTypeSymbol>();
 			MethodSymbol* method = decoder.absorb_symbol_fast<MethodSymbol>();
 
-			const TypeShape* shape = resolve_shape(delegateType);
+			const TypeShape* shape = resolve_shape(frame, delegateType);
 			ObjectInstance instance = m_collector.allocate_instance(shape, sizeof(void*) * 2);
 
 			MethodSymbol* target = method;
@@ -2054,7 +2275,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		case OpCode::ISINSTANCE:
 		{
-			StructSymbol* type = decoder.absorb_symbol_fast<StructSymbol>();
+			StructSymbol* type = substitute_in_frame(frame, decoder.absorb_symbol_fast<StructSymbol>());
 			ObjectInstance instance = frame->pop_entry();
 
 			bool outcome = instance != nullptr && is_instance_of(instance.get_concrete_shape(), type);
@@ -2064,7 +2285,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		case OpCode::CAST_AS:
 		{
-			StructSymbol* type = decoder.absorb_symbol_fast<StructSymbol>();
+			StructSymbol* type = substitute_in_frame(frame, decoder.absorb_symbol_fast<StructSymbol>());
 			ObjectInstance instance = frame->pop_entry();
 
 			if (instance != nullptr)
@@ -2084,7 +2305,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		case OpCode::CAST:
 		{
-			StructSymbol* type = decoder.absorb_symbol_fast<StructSymbol>();
+			StructSymbol* type = substitute_in_frame(frame, decoder.absorb_symbol_fast<StructSymbol>());
 			ObjectInstance instance = frame->pop_entry();
 
 			if (instance != nullptr)
@@ -2103,7 +2324,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		case OpCode::CASTPRIMITIVE:
 		{
-			StructSymbol* type = decoder.absorb_symbol_fast<StructSymbol>();
+			StructSymbol* type = substitute_in_frame(frame, decoder.absorb_symbol_fast<StructSymbol>());
 			ObjectInstance value = frame->pop_entry();
 
 			const TypeShape* targetShape = resolve_shape(type);

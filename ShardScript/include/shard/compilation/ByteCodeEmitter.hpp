@@ -23,7 +23,6 @@ namespace shard
 	class AccessorSymbol;
 	class FieldSymbol;
 	class FrameLayout;
-	class GenericMethodSymbol;
 	class PragmaticModel;
 	class TypeShape;
 	class VariableSymbol;
@@ -67,16 +66,6 @@ namespace shard
 		gmt::vector<std::pair<const LambdaExpressionSyntax*, MethodSymbol*>> m_pendingLambdaBodies;
 		bool m_drainingLambdas = false;
 
-		/// <summary>
-		/// Generic instantiations are monomorphized: each (open method, concrete type arguments)
-		/// pair gets its own emitted body and materialized layout.
-		/// </summary>
-		gmt::vector<GenericMethodSymbol*> m_pendingInstantiations;
-		gmt::unordered_set<std::size_t> m_enqueuedInstantiations;
-		GenericMethodSymbol* m_currentInstantiation = nullptr;
-		std::size_t m_instantiationsCreated = 0;
-		bool m_instantiationLimitReported = false;
-
 		const TypeShape* shape_of(StructSymbol* type);
 		std::size_t payload_of(StructSymbol* type);
 
@@ -108,13 +97,8 @@ namespace shard
 		void emit_body(const BlockSyntax* body);
 		void emit_accessor_body(AccessorSymbol* symbol);
 
-		StructSymbol* substitute_type(StructSymbol* type);
 		static StructSymbol* owner_type_of(MethodSymbol* method);
-		static bool is_generic_definition(MethodSymbol* method);
-		MethodSymbol* resolve_call_target(const SyntaxNode* node, MethodSymbol* method, StructSymbol* receiverType);
-		bool enqueue_instantiation(GenericMethodSymbol* instantiation);
-		void emit_pending_instantiations();
-		void emit_instantiation_body(GenericMethodSymbol* instantiation);
+		bool emit_type_arguments_for_call(const SyntaxNode* node, MethodSymbol* method, StructSymbol* receiverType);
 
 		void emit_defer_drain(std::size_t count);
 		void emit_scope_defers();
@@ -157,8 +141,8 @@ namespace shard
 		void emit_dynamic_access(const SyntaxNode* node, const ExpressionSyntax* previous, SyntaxToken memberName);
 		FieldSymbol* capture_field_of(SyntaxSymbol* bound) const;
 		void emit_method_call(MethodSymbol* method, const ExpressionSyntax* receiver, const ArgumentsListSyntax* arguments, bool receiverFirst, const InvokationExpressionSyntax* callSite = nullptr);
-		void emit_method_call_into(MethodSymbol* method, const ExpressionSyntax* receiver, const ArgumentsListSyntax* arguments, std::uint16_t slot);
-		void emit_call_method(MethodSymbol* method, std::uint16_t returnSlot = ReturnSlotSentinel, StructSymbol* resultTypeOverride = nullptr);
+		void emit_method_call_into(MethodSymbol* method, const ExpressionSyntax* receiver, const ArgumentsListSyntax* arguments, std::uint16_t slot, const InvokationExpressionSyntax* callSite = nullptr);
+		void emit_call_method(MethodSymbol* method, std::uint16_t returnSlot = ReturnSlotSentinel, StructSymbol* resultTypeOverride = nullptr, const SyntaxNode* callSite = nullptr, StructSymbol* receiverType = nullptr);
 		bool is_extension_call(MethodSymbol* method, const ExpressionSyntax* receiver, const ArgumentsListSyntax* arguments);
 		MethodSymbol* into_call_method(const ExpressionSyntax* expression);
 		void emit_arguments_reversed(const ArgumentsListSyntax* arguments);

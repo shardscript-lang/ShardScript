@@ -35,7 +35,6 @@
 #include <shard/semantic/symbols/ConstructorSymbol.hpp>
 #include <shard/semantic/symbols/DelegateTypeSymbol.hpp>
 #include <shard/semantic/symbols/FieldSymbol.hpp>
-#include <shard/semantic/symbols/GenericMethodSymbol.hpp>
 #include <shard/semantic/symbols/GenericTypeSymbol.hpp>
 #include <shard/semantic/symbols/IndexatorSymbol.hpp>
 #include <shard/semantic/symbols/LiteralSymbol.hpp>
@@ -290,7 +289,7 @@ void ByteCodeEmitter::visit_null_expression(const NullExpressionSyntax* node)
 	if (node == nullptr)
 		return;
 
-	StructSymbol* type = substitute_type(get_model().get_expression_type(node));
+	StructSymbol* type = get_model().get_expression_type(node);
 	m_encoder.emit_load_const_null();
 	eval_push_type(type);
 }
@@ -300,9 +299,16 @@ void ByteCodeEmitter::visit_default_expression(const DefaultExpressionSyntax* no
 	if (node == nullptr)
 		return;
 
-	StructSymbol* type = substitute_type(get_model().get_expression_type(node));
+	StructSymbol* type = get_model().get_expression_type(node);
 	if (type == nullptr)
 		return;
+
+	if (get_model().contains_type_parameter(type))
+	{
+		m_encoder.emit_load_default(type);
+		eval_push_type(type);
+		return;
+	}
 
 	if (type->get_kind() == SyntaxKind::NullableType)
 	{
@@ -382,10 +388,6 @@ void ByteCodeEmitter::visit_default_expression(const DefaultExpressionSyntax* no
 		}
 	}
 
-	MethodSymbol* constructorCall = nullptr;
-	if (constructor != nullptr)
-		constructorCall = resolve_call_target(node, constructor, type);
-
 	std::uint16_t temp = allocate_temporary(type, PlacementVerdict::Heap);
 
 	m_encoder.emit_alloc_heap(type);
@@ -393,12 +395,12 @@ void ByteCodeEmitter::visit_default_expression(const DefaultExpressionSyntax* no
 	m_encoder.emit_store_local(temp);
 	eval_pop();
 
-	if (constructorCall != nullptr)
+	if (constructor != nullptr)
 	{
 		m_encoder.emit_load_local(temp);
 		eval_push(sizeof(void*));
-		emit_call_method(constructorCall);
-		eval_pop(constructorCall->get_parameters().size() + 1);
+		emit_call_method(constructor, ReturnSlotSentinel, nullptr, node, type);
+		eval_pop(constructor->get_parameters().size() + 1);
 	}
 
 	m_encoder.emit_load_local(temp);
@@ -411,11 +413,11 @@ void ByteCodeEmitter::emit_nullable_coalesce(const BinaryExpressionSyntax* node)
 	const ExpressionSyntax* left = node->get_left();
 	const ExpressionSyntax* right = node->get_right();
 
-	StructSymbol* leftType = substitute_type(model.get_expression_type(left));
+	StructSymbol* leftType = model.get_expression_type(left);
 	if ((leftType == nullptr) || leftType->get_kind() != SyntaxKind::NullableType)
 		return;
 
-	StructSymbol* underlaying = substitute_type(static_cast<NullableTypeSymbol*>(leftType)->get_underlaying_type());
+	StructSymbol* underlaying = static_cast<NullableTypeSymbol*>(leftType)->get_underlaying_type();
 
 	std::int32_t entryDepth = m_evalDepth;
 
@@ -455,8 +457,8 @@ bool ByteCodeEmitter::emit_nullable_comparison(const BinaryExpressionSyntax* nod
 	const ExpressionSyntax* left = node->get_left();
 	const ExpressionSyntax* right = node->get_right();
 
-	StructSymbol* leftType = substitute_type(model.get_expression_type(left));
-	StructSymbol* rightType = substitute_type(model.get_expression_type(right));
+	StructSymbol* leftType = model.get_expression_type(left);
+	StructSymbol* rightType = model.get_expression_type(right);
 	bool leftIsNull = model.is_null_type(leftType);
 	bool rightIsNull = model.is_null_type(rightType);
 
@@ -543,8 +545,8 @@ bool ByteCodeEmitter::emit_lifted_operator(const BinaryExpressionSyntax* node, T
 	const ExpressionSyntax* left = node->get_left();
 	const ExpressionSyntax* right = node->get_right();
 
-	StructSymbol* leftType = substitute_type(model.get_expression_type(left));
-	StructSymbol* rightType = substitute_type(model.get_expression_type(right));
+	StructSymbol* leftType = model.get_expression_type(left);
+	StructSymbol* rightType = model.get_expression_type(right);
 
 	bool leftNullable = leftType != nullptr && leftType->get_kind() == SyntaxKind::NullableType;
 	bool rightNullable = rightType != nullptr && rightType->get_kind() == SyntaxKind::NullableType;
@@ -553,8 +555,8 @@ bool ByteCodeEmitter::emit_lifted_operator(const BinaryExpressionSyntax* node, T
 		return false;
 
 	StructSymbol* nullableType = leftNullable ? leftType : rightType;
-	StructSymbol* underlaying = substitute_type(static_cast<NullableTypeSymbol*>(nullableType)->get_underlaying_type());
-	StructSymbol* resultType = substitute_type(model.get_expression_type(node));
+	StructSymbol* underlaying = static_cast<NullableTypeSymbol*>(nullableType)->get_underlaying_type();
+	StructSymbol* resultType = model.get_expression_type(node);
 
 	bool arithmetic = is_binary_arithmetic_operator(op) || is_binary_bit_operator(op);
 	bool relational = op == TokenType::GreaterOperator || op == TokenType::GreaterOrEqualsOperator;
@@ -659,17 +661,27 @@ void ByteCodeEmitter::visit_binary_expression(const BinaryExpressionSyntax* node
 	OperatorSymbol* overload = lookup_symbol<OperatorSymbol>(node);
 	if (overload != nullptr)
 	{
-		StructSymbol* receiverType = owner_type_of(overload);
-		MethodSymbol* target = resolve_call_target(node, overload, receiverType);
-		if (target == nullptr)
-			return;
+		StructSymbol* ownerType = owner_type_of(overload);
+		StructSymbol* leftType = get_model().get_expression_type(node->get_left());
+		StructSymbol* rightType = get_model().get_expression_type(node->get_right());
+		StructSymbol* receiverType = ownerType;
+		if (leftType != nullptr && leftType->get_kind() == SyntaxKind::GenericType
+			&& static_cast<GenericTypeSymbol*>(leftType)->get_underlaying_type() == ownerType)
+			receiverType = leftType;
+		else if (rightType != nullptr && rightType->get_kind() == SyntaxKind::GenericType
+			&& static_cast<GenericTypeSymbol*>(rightType)->get_underlaying_type() == ownerType)
+			receiverType = rightType;
+
+		StructSymbol* resultType = get_model().get_expression_type(node);
+		if (resultType == nullptr)
+			resultType = overload->get_return_type();
 
 		node->get_right()->accept(*this);
 		node->get_left()->accept(*this);
 
-		emit_call_method(target);
+		emit_call_method(overload, ReturnSlotSentinel, resultType, node, receiverType);
 		eval_pop(2);
-		eval_push_type(target->get_return_type());
+		eval_push_type(resultType);
 		return;
 	}
 
@@ -696,7 +708,7 @@ void ByteCodeEmitter::visit_binary_expression(const BinaryExpressionSyntax* node
 	if (emit_lifted_operator(node, op))
 		return;
 
-	StructSymbol* leftExprType = substitute_type(get_model().get_expression_type(node->get_left()));
+	StructSymbol* leftExprType = get_model().get_expression_type(node->get_left());
 	bool isBoolean = leftExprType == get_symbol_table().get_boolean_primitive();
 
 	if ((op == TokenType::AndOperator || op == TokenType::OrOperator) && isBoolean)
@@ -722,7 +734,7 @@ void ByteCodeEmitter::visit_binary_expression(const BinaryExpressionSyntax* node
 
 	if ((op == TokenType::PowOperator) && leftExprType != nullptr && leftExprType->get_kind() == SyntaxKind::EnumDeclaration)
 	{
-		StructSymbol* rightExprType = substitute_type(get_model().get_expression_type(node->get_right()));
+		StructSymbol* rightExprType = get_model().get_expression_type(node->get_right());
 
 		node->get_left()->accept(*this);
 		node->get_right()->accept(*this);
@@ -818,20 +830,16 @@ void ByteCodeEmitter::visit_unary_expression(const UnaryExpressionSyntax* node)
 	OperatorSymbol* overload = lookup_symbol<OperatorSymbol>(node);
 	if (overload != nullptr)
 	{
-		StructSymbol* operandType = substitute_type(get_model().get_expression_type(node->get_operand()));
+		StructSymbol* operandType = get_model().get_expression_type(node->get_operand());
 		StructSymbol* ownerType = owner_type_of(overload);
 		StructSymbol* receiverType = (operandType != nullptr && operandType->get_kind() == SyntaxKind::GenericType
 			&& static_cast<GenericTypeSymbol*>(operandType)->get_underlaying_type() == ownerType)
 			? operandType
 			: ownerType;
 
-		MethodSymbol* target = resolve_call_target(node, overload, receiverType);
-		if (target == nullptr)
-			return;
-
-		StructSymbol* resultType = substitute_type(get_model().get_expression_type(node));
+		StructSymbol* resultType = get_model().get_expression_type(node);
 		if (resultType == nullptr)
-			resultType = target->get_return_type();
+			resultType = overload->get_return_type();
 
 		if (op == TokenType::IncrementOperator || op == TokenType::DecrementOperator)
 		{
@@ -853,7 +861,7 @@ void ByteCodeEmitter::visit_unary_expression(const UnaryExpressionSyntax* node)
 					eval_push_type(operandType);
 				}
 
-				emit_call_method(target, ReturnSlotSentinel, resultType);
+				emit_call_method(overload, ReturnSlotSentinel, resultType, node, receiverType);
 				eval_pop(1);
 				eval_push_type(resultType);
 
@@ -870,7 +878,7 @@ void ByteCodeEmitter::visit_unary_expression(const UnaryExpressionSyntax* node)
 		}
 
 		node->get_operand()->accept(*this);
-		emit_call_method(target, ReturnSlotSentinel, resultType);
+		emit_call_method(overload, ReturnSlotSentinel, resultType, node, receiverType);
 		eval_pop(1);
 		eval_push_type(resultType);
 		return;
@@ -1120,9 +1128,6 @@ void ByteCodeEmitter::emit_identifier_load(const SyntaxNode* node, const Express
 			}
 
 			StructSymbol* receiverType = (previous == nullptr) ? nullptr : get_model().get_expression_type(previous);
-			getter = resolve_call_target(node, getter, receiverType);
-			if (getter == nullptr)
-				return;
 
 			bool isStatic = (getter->get_linking() == LINK_STATIC) || (property->get_linking() == LINK_STATIC);
 			if (!isStatic)
@@ -1140,7 +1145,7 @@ void ByteCodeEmitter::emit_identifier_load(const SyntaxNode* node, const Express
 			// the open declared type can still be a type parameter
 			StructSymbol* valueType = get_model().get_expression_type(static_cast<const ExpressionSyntax*>(node));
 
-			emit_call_method(getter, ReturnSlotSentinel, valueType);
+			emit_call_method(getter, ReturnSlotSentinel, valueType, node, receiverType);
 
 			if (!isStatic)
 				eval_pop();
@@ -1234,14 +1239,14 @@ void ByteCodeEmitter::emit_receiver(const ExpressionSyntax* receiver)
 
 	receiver->accept(*this);
 
-	StructSymbol* receiverType = substitute_type(get_model().get_expression_type(receiver));
+	StructSymbol* receiverType = get_model().get_expression_type(receiver);
 	if (receiverType == nullptr)
 		return;
 
 	if (receiverType->get_kind() != SyntaxKind::NullableType)
 		return;
 
-	StructSymbol* underlaying = substitute_type(static_cast<NullableTypeSymbol*>(receiverType)->get_underlaying_type());
+	StructSymbol* underlaying = static_cast<NullableTypeSymbol*>(receiverType)->get_underlaying_type();
 	m_encoder.emit_assert_nonnull();
 	eval_pop();
 	eval_push_type(underlaying);
@@ -1255,7 +1260,7 @@ void ByteCodeEmitter::emit_converted(const ExpressionSyntax* expression)
 	expression->accept(*this);
 
 	NullableConversion conversion = get_model().get_nullable_conversion(expression);
-	StructSymbol* targetType = substitute_type(conversion.targetType);
+	StructSymbol* targetType = conversion.targetType;
 
 	switch (conversion.kind)
 	{
@@ -1338,19 +1343,25 @@ void ByteCodeEmitter::emit_method_call(MethodSymbol* method, const ExpressionSyn
 	}
 
 	bool isAsync = method->get_is_async();
-	StructSymbol* resultType = method->get_return_type();
+	StructSymbol* receiverType = (receiver != nullptr) ? get_model().get_expression_type(receiver) : nullptr;
+	StructSymbol* resultType = (callSite != nullptr) ? get_model().get_expression_type(callSite) : nullptr;
 
-	// a member declared on a generic type keeps the open return type on its
-	// symbol; the receiver construction supplies the arguments for this call
-	if (receiver != nullptr && resultType != nullptr && get_model().contains_type_parameter(resultType))
+	if (resultType == nullptr)
 	{
-		StructSymbol* receiverType = get_model().get_expression_type(receiver);
-		if (receiverType != nullptr && receiverType->get_kind() == SyntaxKind::GenericType)
-			resultType = get_model().substitute_type(resultType, static_cast<GenericTypeSymbol*>(receiverType));
-	}
+		resultType = method->get_return_type();
+		if (receiverType != nullptr && resultType != nullptr && get_model().contains_type_parameter(resultType))
+		{
+			StructSymbol* unwrappedReceiver = receiverType;
+			while (unwrappedReceiver != nullptr && unwrappedReceiver->get_kind() == SyntaxKind::NullableType)
+				unwrappedReceiver = static_cast<NullableTypeSymbol*>(unwrappedReceiver)->get_underlaying_type();
 
-	if (isAsync)
-		resultType = get_model().get_async_call_type(resultType);
+			if (unwrappedReceiver != nullptr && unwrappedReceiver->get_kind() == SyntaxKind::GenericType)
+				resultType = get_model().substitute_type(resultType, static_cast<GenericTypeSymbol*>(unwrappedReceiver));
+		}
+
+		if (isAsync)
+			resultType = get_model().get_async_call_type(resultType);
+	}
 
 	bool hasResult = isAsync || (resultType != nullptr && resultType != get_symbol_table().get_void_primitive());
 	std::uint16_t returnSlot = ReturnSlotSentinel;
@@ -1365,7 +1376,7 @@ void ByteCodeEmitter::emit_method_call(MethodSymbol* method, const ExpressionSyn
 		emit_temp_release(returnSlot, resultType);
 	}
 
-	emit_call_method(method, returnSlot);
+	emit_call_method(method, returnSlot, resultType, callSite, receiverType);
 
 	std::size_t argumentCount = method->get_parameters().size() + (extension ? 0 : receiverEval);
 	eval_pop(argumentCount);
@@ -1374,7 +1385,7 @@ void ByteCodeEmitter::emit_method_call(MethodSymbol* method, const ExpressionSyn
 		eval_push_type(resultType);
 }
 
-void ByteCodeEmitter::emit_method_call_into(MethodSymbol* method, const ExpressionSyntax* receiver, const ArgumentsListSyntax* arguments, std::uint16_t slot)
+void ByteCodeEmitter::emit_method_call_into(MethodSymbol* method, const ExpressionSyntax* receiver, const ArgumentsListSyntax* arguments, std::uint16_t slot, const InvokationExpressionSyntax* callSite)
 {
 	bool isStatic = method->get_linking() == LINK_STATIC;
 	bool extension = is_extension_call(method, receiver, arguments);
@@ -1395,6 +1406,8 @@ void ByteCodeEmitter::emit_method_call_into(MethodSymbol* method, const Expressi
 		receiverEval = 1;
 	}
 
+	StructSymbol* receiverType = (receiver != nullptr) ? get_model().get_expression_type(receiver) : nullptr;
+	emit_type_arguments_for_call(callSite, method, receiverType);
 	m_encoder.emit_call_method_into(method, slot);
 	eval_pop(method->get_parameters().size() + (extension ? 0 : receiverEval));
 }
@@ -1412,20 +1425,15 @@ MethodSymbol* ByteCodeEmitter::into_call_method(const ExpressionSyntax* expressi
 
 	MethodSymbol* method = static_cast<MethodSymbol*>(bound);
 
-	StructSymbol* receiverType = nullptr;
-	if (!(invokation->get_previous() == nullptr))
-		receiverType = get_model().get_expression_type(invokation->get_previous());
-
-	method = resolve_call_target(invokation, method, receiverType);
-	if (method == nullptr)
-		return nullptr;
-
 	const SyntaxSymbol* parent = method->get_parent();
 	if (parent != nullptr && parent->get_kind() == SyntaxKind::InterfaceDeclaration)
 		return nullptr;
 
-	StructSymbol* returnType = method->get_return_type();
+	StructSymbol* returnType = get_model().get_expression_type(invokation);
 	if (returnType == nullptr)
+		returnType = method->get_return_type();
+
+	if (returnType == nullptr || get_model().contains_type_parameter(returnType))
 		return nullptr;
 
 	// async calls hand back a Task wrapper, never the plain declared result,
@@ -1479,15 +1487,6 @@ void ByteCodeEmitter::visit_invokation_expression(const InvokationExpressionSynt
 	if (bound->is_method())
 	{
 		MethodSymbol* method = static_cast<MethodSymbol*>(bound);
-
-		StructSymbol* receiverType = nullptr;
-		if (!(node->get_previous() == nullptr))
-			receiverType = get_model().get_expression_type(node->get_previous());
-
-		method = resolve_call_target(node, method, receiverType);
-		if (method == nullptr)
-			return;
-
 		emit_method_call(method, node->get_previous(), node->get_arguments(), false, node);
 		return;
 	}
@@ -1577,9 +1576,6 @@ void ByteCodeEmitter::visit_indexator_expression(const IndexatorExpressionSyntax
 		}
 
 		StructSymbol* receiverType = (node->get_previous() == nullptr) ? nullptr : get_model().get_expression_type(node->get_previous());
-		getter = resolve_call_target(node, getter, receiverType);
-		if (getter == nullptr)
-			return;
 
 		emit_arguments_reversed(node->get_arguments());
 		if (!(node->get_previous() == nullptr))
@@ -1592,7 +1588,7 @@ void ByteCodeEmitter::visit_indexator_expression(const IndexatorExpressionSyntax
 
 		StructSymbol* valueType = get_model().get_expression_type(node);
 
-		emit_call_method(getter, ReturnSlotSentinel, valueType);
+		emit_call_method(getter, ReturnSlotSentinel, valueType, node, receiverType);
 
 		std::size_t argumentCount = indexator->get_parameters().size() + 1;
 		eval_pop(argumentCount);
@@ -1628,8 +1624,6 @@ void ByteCodeEmitter::visit_is_expression(const IsExpressionSyntax* node)
 	if (targetType == nullptr)
 		targetType = get_model().get_expression_type(node);
 
-	targetType = substitute_type(targetType);
-
 	node->get_expression()->accept(*this);
 	m_encoder.emit_is_instance(targetType);
 	eval_pop();
@@ -1649,9 +1643,7 @@ void ByteCodeEmitter::visit_cast_expression(const CastExpressionSyntax* node)
 			targetType = static_cast<StructSymbol*>(bound);
 	}
 
-	targetType = substitute_type(targetType);
-
-	StructSymbol* sourceType = substitute_type(get_model().get_expression_type(node->get_expression()));
+	StructSymbol* sourceType = get_model().get_expression_type(node->get_expression());
 
 	OperatorSymbol* conversion = lookup_symbol<OperatorSymbol>(node);
 	if (conversion != nullptr)
@@ -1663,14 +1655,10 @@ void ByteCodeEmitter::visit_cast_expression(const CastExpressionSyntax* node)
 		else if (targetType != nullptr && targetType->get_kind() == SyntaxKind::GenericType && static_cast<GenericTypeSymbol*>(targetType)->get_underlaying_type() == ownerType)
 			receiverType = targetType;
 
-		MethodSymbol* target = resolve_call_target(node, conversion, receiverType);
-		if (target == nullptr)
-			return;
-
 		emit_converted(node->get_expression());
-		emit_call_method(target, ReturnSlotSentinel, targetType);
+		emit_call_method(conversion, ReturnSlotSentinel, targetType, node, receiverType);
 		eval_pop(1);
-		eval_push_type(targetType != nullptr ? targetType : target->get_return_type());
+		eval_push_type(targetType != nullptr ? targetType : conversion->get_return_type());
 		return;
 	}
 
@@ -1807,8 +1795,6 @@ void ByteCodeEmitter::visit_collection_expression(const CollectionExpressionSynt
 
 	ArrayTypeSymbol* boundArray = lookup_symbol<ArrayTypeSymbol>(node);
 	StructSymbol* elementType = (boundArray == nullptr) ? nullptr : boundArray->get_underlaying_type();
-
-	elementType = substitute_type(elementType);
 	if (elementType == nullptr)
 	{
 		unsupported(node, L"collection literal without an inferred element type");
@@ -1841,10 +1827,6 @@ void ByteCodeEmitter::visit_object_creation_expression(const ObjectExpressionSyn
 			return;
 		}
 
-		StructSymbol* elementType = substitute_type(arrayType->get_underlaying_type());
-		if (elementType != arrayType->get_underlaying_type())
-			arrayType = get_symbol_table().find_or_create_array_type(elementType, arrayType->get_length());
-
 		node->get_array_size()->accept(*this);
 		m_encoder.emit_new_array_dynamic(arrayType);
 		eval_pop();
@@ -1869,25 +1851,17 @@ void ByteCodeEmitter::emit_object_construction(const ObjectExpressionSyntax* nod
 	if ((type == nullptr) && constructor != nullptr)
 		type = gmt::as<StructSymbol>(constructor->get_parent());
 
-	type = substitute_type(type);
 	if (type == nullptr)
 	{
 		unsupported(node, L"object creation without a resolved type");
 		return;
 	}
 
-	MethodSymbol* constructorCall = nullptr;
-	if (constructor != nullptr)
-	{
-		constructorCall = resolve_call_target(node, constructor, type);
-		if (constructorCall == nullptr)
-			return;
-	}
-
 	PlacementVerdict verdict = site_verdict(node);
-	bool direct = directSlot.has_value() && is_frame_storage(verdict);
+	const bool openType = get_model().contains_type_parameter(type);
+	bool direct = directSlot.has_value() && is_frame_storage(verdict) && !openType;
 
-	if (is_frame_storage(verdict))
+	if (is_frame_storage(verdict) && !openType)
 	{
 		std::uint16_t slot = direct ? *directSlot : allocate_temporary(type, verdict);
 		if (!direct)
@@ -1898,10 +1872,10 @@ void ByteCodeEmitter::emit_object_construction(const ObjectExpressionSyntax* nod
 		m_encoder.emit_load_slot_addr(slot);
 		eval_push(sizeof(void*));
 
-		if (constructorCall != nullptr)
+		if (constructor != nullptr)
 		{
-			emit_call_method(constructorCall);
-			eval_pop(constructorCall->get_parameters().size() + 1);
+			emit_call_method(constructor, ReturnSlotSentinel, nullptr, node, type);
+			eval_pop(constructor->get_parameters().size() + 1);
 		}
 
 		if (!direct)
@@ -1925,10 +1899,10 @@ void ByteCodeEmitter::emit_object_construction(const ObjectExpressionSyntax* nod
 	m_encoder.emit_load_local(temp);
 	eval_push(sizeof(void*));
 
-	if (constructorCall != nullptr)
+	if (constructor != nullptr)
 	{
-		emit_call_method(constructorCall);
-		eval_pop(constructorCall->get_parameters().size() + 1);
+		emit_call_method(constructor, ReturnSlotSentinel, nullptr, node, type);
+		eval_pop(constructor->get_parameters().size() + 1);
 	}
 
 	m_encoder.emit_load_local(temp);
@@ -1956,18 +1930,16 @@ void ByteCodeEmitter::visit_lambda_expression(const LambdaExpressionSyntax* node
 	if (captureBox == nullptr)
 		return;
 
-	// capture boxes are synthesized once for the open body: a lambda whose
-	// signature or captures mention a type parameter would need its own box
-	// per instantiation, which is out of scope for monomorphization
-	if (m_currentInstantiation != nullptr)
+	// capture boxes are concrete structs: a lambda whose signature or captures
+	// mention a type parameter would need a generic capture box, which is not yet supported
 	{
-		bool typeParameterBound = substitute_type(anonymousMethod->get_return_type()) != anonymousMethod->get_return_type();
+		bool typeParameterBound = get_model().contains_type_parameter(anonymousMethod->get_return_type());
 
 		if (!typeParameterBound)
 		{
 			for (ParameterSymbol* parameter : anonymousMethod->get_parameters())
 			{
-				if (substitute_type(parameter->get_type()) != parameter->get_type())
+				if (get_model().contains_type_parameter(parameter->get_type()))
 				{
 					typeParameterBound = true;
 					break;
@@ -1979,7 +1951,7 @@ void ByteCodeEmitter::visit_lambda_expression(const LambdaExpressionSyntax* node
 		{
 			for (FieldSymbol* field : captureBox->fields)
 			{
-				if (substitute_type(field->get_return_type()) != field->get_return_type())
+				if (get_model().contains_type_parameter(field->get_return_type()))
 				{
 					typeParameterBound = true;
 					break;

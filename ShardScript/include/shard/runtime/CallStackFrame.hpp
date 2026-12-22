@@ -173,6 +173,8 @@ namespace shard
 		// ---- cold return, unwinding and async state ----------------------------
 
 		ObjectInstance m_returnSlot;
+		RuntimeTypeArgument* m_typeArguments = nullptr;
+		std::uint16_t m_typeArgumentCount = 0;
 		std::size_t m_instructionPointer = 0;
 		std::byte* m_asyncState = nullptr;
 		std::byte* m_awaitedState = nullptr;
@@ -297,13 +299,25 @@ namespace shard
 
 		// ---- lifetime ----------------------------------------------------------
 
-		static CallStackFrame* create(MethodSymbol* method, const FrameLayout* layout, SemanticModel& model, PragmaticModel& pragmatic, CallStackFrame* previous, GarbageCollector* collector = nullptr, std::byte* externalReturnDestination = nullptr, std::size_t externalReturnPayload = 0, FrameBlockPool* pool = nullptr);
+		static CallStackFrame* create(MethodSymbol* method, const FrameLayout* layout, SemanticModel& model, PragmaticModel& pragmatic, CallStackFrame* previous, GarbageCollector* collector = nullptr, std::byte* externalReturnDestination = nullptr, std::size_t externalReturnPayload = 0, FrameBlockPool* pool = nullptr, std::span<const RuntimeTypeArgument> typeArguments = {});
 		static void destroy(CallStackFrame* frame, FrameBlockPool* pool = nullptr);
 
 		// ---- links -------------------------------------------------------------
 
 		SHARD_FORCE_INLINE MethodSymbol* get_method() const { return m_method; }
 		SHARD_FORCE_INLINE CallStackFrame* get_previous() const { return m_previous; }
+
+		// ---- type arguments ----------------------------------------------------
+
+		SHARD_FORCE_INLINE std::span<const RuntimeTypeArgument> get_type_arguments() const
+		{
+			return std::span<const RuntimeTypeArgument>(m_typeArguments, m_typeArgumentCount);
+		}
+
+		SHARD_FORCE_INLINE RuntimeTypeArgument get_type_argument(std::size_t index) const
+		{
+			return index < m_typeArgumentCount ? m_typeArguments[index] : RuntimeTypeArgument();
+		}
 
 		SHARD_FORCE_INLINE CallStackFrame* get_active_previous() const { return m_activePrevious; }
 		SHARD_FORCE_INLINE CallStackFrame* get_active_next() const { return m_activeNext; }

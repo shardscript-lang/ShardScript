@@ -32,9 +32,9 @@
 #include <shard/semantic/symbols/AccessorSymbol.hpp>
 #include <shard/semantic/symbols/ConstructorSymbol.hpp>
 #include <shard/semantic/symbols/FieldSymbol.hpp>
-#include <shard/semantic/symbols/GenericMethodSymbol.hpp>
 #include <shard/semantic/symbols/GenericTypeSymbol.hpp>
 #include <shard/semantic/symbols/MethodSymbol.hpp>
+#include <shard/semantic/symbols/NullableTypeSymbol.hpp>
 #include <shard/semantic/symbols/ParameterSymbol.hpp>
 #include <shard/semantic/symbols/PropertySymbol.hpp>
 #include <shard/semantic/symbols/StructSymbol.hpp>
@@ -77,17 +77,15 @@ const TypeShape* ByteCodeEmitter::shape_of(StructSymbol* type)
 {
 	if (type == nullptr)
 		return nullptr;
-	
-	// an open declaration may still name a type parameter: it resolves to a
-	// concrete shape only in an instantiation, so leave it unshaped here
-	type = substitute_type(type);
+
+	// an open type names a type parameter, so it resolves to a concrete shape at runtime
 	if (get_model().contains_type_parameter(type))
 		return nullptr;
 
 	return m_pragmatic.find_or_create_type_shape(get_model(), type);
 }
 
-void ByteCodeEmitter::emit_call_method(MethodSymbol* method, std::uint16_t returnSlot, StructSymbol* resultTypeOverride)
+void ByteCodeEmitter::emit_call_method(MethodSymbol* method, std::uint16_t returnSlot, StructSymbol* resultTypeOverride, const SyntaxNode* callSite, StructSymbol* receiverType)
 {
 	std::uint32_t interfaceSlot = DirectCallSlot;
 
@@ -117,6 +115,7 @@ void ByteCodeEmitter::emit_call_method(MethodSymbol* method, std::uint16_t retur
 		returnSlot = allocate_temporary(resultType, verdict);
 	}
 
+	emit_type_arguments_for_call(callSite, method, receiverType);
 	m_encoder.emit_call_method_symbol(method, interfaceSlot, returnSlot);
 }
 
@@ -215,11 +214,9 @@ std::optional<std::uint16_t> ByteCodeEmitter::slot_of(SyntaxSymbol* symbol) cons
 
 std::uint16_t ByteCodeEmitter::allocate_temporary(StructSymbol* type, PlacementVerdict verdict)
 {
-	type = substitute_type(type);
-
 	// nothing owns a temporary by name, so no scope would ever run its finalizer where
 	// it lives: a droppable value always travels as a heap object instead
-	if (verdict == PlacementVerdict::Stack && resolve_drop_method(type) != nullptr)
+	if (verdict == PlacementVerdict::Stack && (get_model().contains_type_parameter(type) || resolve_drop_method(type) != nullptr))
 	{
 		verdict = PlacementVerdict::Heap;
 	}
@@ -285,7 +282,7 @@ ByteCodeEncoder::FieldStoreKind ByteCodeEmitter::classify_field_store(FieldSymbo
 	if (field == nullptr)
 		return ByteCodeEncoder::FieldStoreKind::Generic;
 
-	StructSymbol* fieldType = substitute_type(field->get_return_type());
+	StructSymbol* fieldType = field->get_return_type();
 	if (fieldType == nullptr)
 		return ByteCodeEncoder::FieldStoreKind::Generic;
 
@@ -398,7 +395,7 @@ void ByteCodeEmitter::emit_body(const BlockSyntax* body)
 				if (intoMethod != nullptr)
 				{
 					const InvokationExpressionSyntax* invokation = static_cast<const InvokationExpressionSyntax*>(expression);
-					emit_method_call_into(intoMethod, invokation->get_previous(), invokation->get_arguments(), ReturnSlotSentinel);
+					emit_method_call_into(intoMethod, invokation->get_previous(), invokation->get_arguments(), ReturnSlotSentinel, invokation);
 					m_encoder.emit_return_placed();
 					return;
 				}
@@ -417,14 +414,6 @@ void ByteCodeEmitter::emit_body(const BlockSyntax* body)
 	visit_statements_block(gmt::as<StatementsBlockSyntax>(body));
 }
 
-StructSymbol* ByteCodeEmitter::substitute_type(StructSymbol* type)
-{
-	if ((type == nullptr) || (m_currentInstantiation == nullptr))
-		return type;
-
-	return get_model().substitute_type(type, m_currentInstantiation->get_type_arguments());
-}
-
 StructSymbol* ByteCodeEmitter::owner_type_of(MethodSymbol* method)
 {
 	// accessors are parented to their property, so walk to the enclosing type
@@ -440,59 +429,61 @@ StructSymbol* ByteCodeEmitter::owner_type_of(MethodSymbol* method)
 	return nullptr;
 }
 
-bool ByteCodeEmitter::is_generic_definition(MethodSymbol* method)
+bool ByteCodeEmitter::emit_type_arguments_for_call(const SyntaxNode* node, MethodSymbol* method, StructSymbol* receiverType)
 {
 	if (method == nullptr)
-		return false;
-
-	if (!method->get_type_parameters().empty())
 		return true;
-
-	StructSymbol* ownerType = owner_type_of(method);
-	return ownerType != nullptr && !ownerType->type_parameters.empty();
-}
-
-MethodSymbol* ByteCodeEmitter::resolve_call_target(const SyntaxNode* node, MethodSymbol* method, StructSymbol* receiverType)
-{
-	if ((method == nullptr) || method->get_is_generic_instantiation())
-		return method;
-
-	CallingConvention convention = method->get_calling_convention();
-	const bool nativeMethod = convention == CallingConvention::NativeSync || convention == CallingConvention::NativeAsync;
 
 	StructSymbol* ownerType = owner_type_of(method);
 	const bool ownerGeneric = ownerType != nullptr && !ownerType->type_parameters.empty();
 	const bool methodGeneric = !method->get_type_parameters().empty();
 
 	if (!ownerGeneric && !methodGeneric)
-		return method;
+		return true;
 
-	bool interfaceOwner = ownerType != nullptr && ownerType->get_kind() == SyntaxKind::InterfaceDeclaration;
+	while (receiverType != nullptr && receiverType->get_kind() == SyntaxKind::NullableType)
+		receiverType = static_cast<NullableTypeSymbol*>(receiverType)->get_underlaying_type();
+
+	const bool interfaceOwner = ownerType != nullptr && ownerType->get_kind() == SyntaxKind::InterfaceDeclaration;
 	if (interfaceOwner || method->get_is_virtual())
 	{
-		// a virtual member needs no instantiation of its own: the interface slot
-		// and the receiver's type resolve the implementation at run time
+		// Virtual dispatch supplies owner type arguments from the concrete
+		// receiver's TypeShape at runtime; only method-level type arguments
+		// (if any) travel via LOAD_TYPEARGUMENT.
 		if (!methodGeneric)
-			return method;
+			return true;
 
-		unsupported(node, L"virtual generic method invocations");
-		return nullptr;
+		std::span<StructSymbol* const> boundArguments = node != nullptr
+			? get_symbol_table().lookup_type_arguments(node)
+			: std::span<StructSymbol* const>();
+		const std::size_t ownerCount = ownerGeneric ? ownerType->type_parameters.size() : 0;
+		const std::size_t methodCount = method->get_type_parameters().size();
+
+		std::size_t start = 0;
+		if (boundArguments.size() == ownerCount + methodCount)
+			start = ownerCount;
+
+		for (std::size_t i = start; i < boundArguments.size(); ++i)
+			m_encoder.emit_load_type_argument(static_cast<std::uint16_t>(i - start), boundArguments[i]);
+
+		return true;
 	}
 
-	// combined index space: owner type arguments first, then the method's own;
-	// matches TypeParameterSymbol::get_type_argument_index
+	// Combined index space: owner type arguments first, then the method's own;
+	// matches TypeParameterSymbol::get_type_argument_index.
 	gmt::inline_vector<StructSymbol*, 8> combinedStorage;
 	std::pmr::vector<StructSymbol*>& combined = combinedStorage.get_vector();
 
-	std::span<StructSymbol* const> boundArguments = get_symbol_table().lookup_type_arguments(node);
+	std::span<StructSymbol* const> boundArguments = node != nullptr
+		? get_symbol_table().lookup_type_arguments(node)
+		: std::span<StructSymbol* const>();
 	if (!boundArguments.empty())
 	{
 		combined.assign(boundArguments.begin(), boundArguments.end());
 	}
 	else if (methodGeneric)
 	{
-		// no inference site reached the emitter; the binder already reported it
-		return nullptr;
+		return false;
 	}
 	else if (receiverType != nullptr && receiverType->get_kind() == SyntaxKind::GenericType)
 	{
@@ -502,153 +493,19 @@ MethodSymbol* ByteCodeEmitter::resolve_call_target(const SyntaxNode* node, Metho
 	}
 	else
 	{
-		// this-routed call inside a generic body: identity arguments that the
-		// enclosing instantiation context resolves below
+		// this-routed call inside a generic body: identity parameters that
+		// LOAD_TYPEARGUMENT resolves against the active frame at runtime.
 		for (TypeParameterSymbol* parameter : ownerType->type_parameters)
 			combined.push_back(parameter);
 	}
 
-	for (StructSymbol*& argument : combined)
+	for (std::size_t i = 0; i < combined.size(); ++i)
 	{
-		argument = substitute_type(argument);
-		if ((argument == nullptr) || argument->get_kind() == SyntaxKind::TypeParameter)
-			return nullptr;
+		if (combined[i] != nullptr)
+			m_encoder.emit_load_type_argument(static_cast<std::uint16_t>(i), combined[i]);
 	}
 
-	std::span<StructSymbol* const> argumentsSpan(combined.data(), combined.size());
-	StructSymbol* returnType = get_model().substitute_type(method->get_return_type(), argumentsSpan);
-
-	GenericMethodSymbol* instantiation = get_symbol_table().find_or_create_generic_method(method, argumentsSpan, returnType);
-	if (instantiation == nullptr)
-		return nullptr;
-
-	if (nativeMethod)
-		return instantiation;
-
-	m_pragmatic.get_or_create_frame_layout(get_model(), instantiation);
-	if (!enqueue_instantiation(instantiation))
-		return nullptr;
-
-	return instantiation;
-}
-
-bool ByteCodeEmitter::enqueue_instantiation(GenericMethodSymbol* instantiation)
-{
-	if (!m_enqueuedInstantiations.insert(reinterpret_cast<std::size_t>(instantiation)).second)
-		return true;
-
-	constexpr std::size_t InstantiationLimit = 256;
-	if (m_instantiationsCreated >= InstantiationLimit)
-	{
-		// recursive generic expansions have no finite monomorphization; one
-		// diagnostic is enough, every affected call target resolves to null
-		if (!m_instantiationLimitReported)
-		{
-			m_instantiationLimitReported = true;
-			MethodSymbol* underlaying = (instantiation != nullptr) ? instantiation->get_underlaying_method() : nullptr;
-			const SyntaxNode* blameNode = (underlaying != nullptr) ? get_symbol_table().lookup_node(underlaying) : nullptr;
-			TextLocation location = (blameNode != nullptr) ? blameNode->get_location() : TextLocation();
-
-			if (underlaying != nullptr)
-				get_diagnostics().report_error(location, gmt::wconcat(L"Generic instantiation limit (", std::to_wstring(InstantiationLimit), L") exceeded while instantiating '", underlaying->get_name(), L"'"));
-			else
-				get_diagnostics().report_error(location, gmt::wconcat(L"Generic instantiation limit (", std::to_wstring(InstantiationLimit), L") exceeded"));
-		}
-
-		return false;
-	}
-
-	++m_instantiationsCreated;
-	m_pendingInstantiations.push_back(instantiation);
 	return true;
-}
-
-void ByteCodeEmitter::emit_pending_instantiations()
-{
-	// emitting a body may resolve further generic call targets
-	for (std::size_t i = 0; i < m_pendingInstantiations.size(); ++i)
-		emit_instantiation_body(m_pendingInstantiations[i]);
-
-	m_pendingInstantiations.clear();
-	m_enqueuedInstantiations.clear();
-}
-
-void ByteCodeEmitter::emit_instantiation_body(GenericMethodSymbol* instantiation)
-{
-	MethodSymbol* open = instantiation->get_underlaying_method();
-	const SyntaxNode* declaration = get_symbol_table().lookup_node(open);
-
-	// the symbol-to-node map keeps the first binding: declared methods map to
-	// their declaration, synthesized constructors to an arbitrary construction site
-	const SyntaxKind declarationKind = (declaration == nullptr) ? SyntaxKind::Unknown : declaration->get_kind();
-
-	// slot lookups stay keyed by the open method; only the layout and the
-	// substitution context come from the instantiation
-	begin_method(open);
-	m_layout = &m_pragmatic.get_or_create_frame_layout(get_model(), instantiation);
-	m_currentInstantiation = instantiation;
-
-	switch (declarationKind)
-	{
-		case SyntaxKind::FunctionDeclaration:
-		{
-			const FunctionDeclarationSyntax* node = gmt::as<FunctionDeclarationSyntax>(declaration);
-			emit_body(node->get_body());
-			break;
-		}
-
-		case SyntaxKind::OperatorDeclaration:
-		{
-			const OperatorDeclarationSyntax* node = gmt::as<OperatorDeclarationSyntax>(declaration);
-			emit_body(node->get_body());
-			break;
-		}
-
-		case SyntaxKind::ConstructorDeclaration:
-		{
-			const ConstructorDeclarationSyntax* node = gmt::as<ConstructorDeclarationSyntax>(declaration);
-			const SyntaxSymbol* parent = open->get_parent();
-			if (parent != nullptr && parent->is_type())
-				emit_field_initializers(gmt::as<StructSymbol>(parent));
-
-			emit_body(node->get_body());
-			break;
-		}
-
-		case SyntaxKind::AccessorDeclaration:
-		{
-			AccessorSymbol* accessor = static_cast<AccessorSymbol*>(open);
-			if (accessor != nullptr)
-			{
-				const AccessorDeclarationSyntax* accessorNode = gmt::as<AccessorDeclarationSyntax>(declaration);
-
-				// only semicolon-only accessors synthesize over the backing field
-				if (accessorNode != nullptr && !(accessorNode->get_body() == nullptr))
-					emit_body(accessorNode->get_body());
-				else
-					emit_accessor_body(accessor);
-			}
-
-			break;
-		}
-
-		default:
-		{
-			// synthesized implicit constructor: the body is field initializers only
-			if (open->get_kind() == SyntaxKind::ConstructorDeclaration)
-			{
-				const SyntaxSymbol* parent = open->get_parent();
-				if (parent != nullptr && parent->is_type())
-					emit_field_initializers(gmt::as<StructSymbol>(parent));
-			}
-
-			break;
-		}
-	}
-
-	m_generatingFor = instantiation;
-	end_method();
-	m_currentInstantiation = nullptr;
 }
 
 void ByteCodeEmitter::unsupported(const SyntaxNode* blame, const wchar_t* feature)
@@ -665,7 +522,6 @@ void ByteCodeEmitter::emit(SyntaxTree& tree)
 	m_staticInitializers.clear();
 	visit_syntax_tree(tree);
 	emit_static_initializers();
-	emit_pending_instantiations();
 	pick_entry_points();
 }
 
@@ -728,8 +584,6 @@ std::size_t ByteCodeEmitter::emit_interactive_statement(MethodSymbol* method, co
 	// nested bodies are placed after this line so its text range stays contiguous
 	drain_pending_lambdas();
 
-	emit_pending_instantiations();
-
 	// begin_method moved m_methodStart on while the nested bodies were emitted; the
 	// host resumes at this line, not at the last body placed after it
 	return lineStart;
@@ -787,10 +641,6 @@ void ByteCodeEmitter::visit_function_declaration(const FunctionDeclarationSyntax
 	if ((node->get_body() == nullptr))
 		return;
 
-	// open generic definitions are emitted per instantiation, on demand
-	if (is_generic_definition(symbol))
-		return;
-
 	begin_method(symbol);
 	emit_body(node->get_body());
 	end_method();
@@ -805,9 +655,6 @@ void ByteCodeEmitter::visit_operator_declaration(const OperatorDeclarationSyntax
 	if ((symbol == nullptr) || (node->get_body() == nullptr))
 		return;
 
-	if (is_generic_definition(symbol))
-		return;
-
 	begin_method(symbol);
 	emit_body(node->get_body());
 	end_method();
@@ -820,9 +667,6 @@ void ByteCodeEmitter::visit_constructor_declaration(const ConstructorDeclaration
 
 	ConstructorSymbol* symbol = lookup_symbol<ConstructorSymbol>(node);
 	if ((symbol == nullptr) || (node->get_body() == nullptr))
-		return;
-
-	if (is_generic_definition(symbol))
 		return;
 
 	begin_method(symbol);
@@ -846,7 +690,7 @@ void ByteCodeEmitter::visit_struct_declaration(const StructDeclarationSyntax* no
 	// own no ConstructorDeclaration node, so their body is field initializers
 	// only. The symbol-to-node map keeps the first binding, which for them is
 	// an arbitrary construction site, not a declaration
-	if (symbol != nullptr && symbol->type_parameters.empty())
+	if (symbol != nullptr)
 	{
 		for (ConstructorSymbol* constructor : symbol->constructors)
 		{
@@ -872,10 +716,7 @@ void ByteCodeEmitter::visit_accessor_declaration(const AccessorDeclarationSyntax
 		return;
 
 	AccessorSymbol* symbol = lookup_symbol<AccessorSymbol>(node);
-	if (symbol == nullptr)
-		return;
-
-	if (is_generic_definition(symbol))
+	if (symbol == nullptr || symbol->get_is_virtual())
 		return;
 
 	begin_method(symbol);

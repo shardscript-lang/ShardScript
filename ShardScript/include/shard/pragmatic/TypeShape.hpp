@@ -17,6 +17,8 @@
 
 namespace shard
 {
+	class SymbolTable;
+
 	class SHARD_API TypeShape
 	{
 	public:
@@ -238,4 +240,44 @@ namespace shard
 	{
 		return (static_cast<std::uint8_t>(value) & static_cast<std::uint8_t>(bit)) != 0;
 	}
+
+	/// <summary>
+	/// One runtime generic type argument carried across a call: a concrete TypeShape
+	/// paired with a 1-bit nullability tag so T and T? stay distinguishable without
+	/// splitting TypeShape identity in the cache.
+	/// </summary>
+	struct SHARD_API RuntimeTypeArgument
+	{
+		static constexpr std::uintptr_t NullableTag = 1u;
+
+		std::uintptr_t bits = 0;
+
+		RuntimeTypeArgument() = default;
+
+		RuntimeTypeArgument(const TypeShape* shape, bool nullable = false)
+			: bits(reinterpret_cast<std::uintptr_t>(shape) | (nullable ? NullableTag : 0u))
+		{ }
+
+		SHARD_FORCE_INLINE const TypeShape* shape() const
+		{
+			return reinterpret_cast<const TypeShape*>(bits & ~NullableTag);
+		}
+
+		SHARD_FORCE_INLINE bool is_nullable() const
+		{
+			return (bits & NullableTag) != 0;
+		}
+
+		SHARD_FORCE_INLINE bool is_null() const
+		{
+			return shape() == nullptr;
+		}
+
+		StructSymbol* to_symbol(SymbolTable& table) const;
+
+		SHARD_FORCE_INLINE bool operator==(const RuntimeTypeArgument& other) const { return bits == other.bits; }
+		SHARD_FORCE_INLINE bool operator!=(const RuntimeTypeArgument& other) const { return bits != other.bits; }
+	};
+
+	static_assert(sizeof(RuntimeTypeArgument) == sizeof(std::uintptr_t), "RuntimeTypeArgument must remain pointer-sized");
 }

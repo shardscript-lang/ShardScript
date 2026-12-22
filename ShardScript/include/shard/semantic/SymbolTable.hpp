@@ -5,7 +5,6 @@
 #include <shard/semantic/StandardTypes.hpp>
 #include <shard/semantic/SymbolInterner.hpp>
 #include <shard/semantic/symbols/ArrayTypeSymbol.hpp>
-#include <shard/semantic/symbols/GenericMethodSymbol.hpp>
 #include <shard/semantic/symbols/GenericTypeSymbol.hpp>
 #include <shard/semantic/symbols/NamespaceSymbol.hpp>
 #include <shard/semantic/symbols/NullableTypeSymbol.hpp>
@@ -127,7 +126,6 @@ namespace shard
 		ArrayTypeSymbol* find_array_type(StructSymbol* underlaying) const;
 		ArrayTypeSymbol* find_array_type(StructSymbol* underlaying, std::size_t size) const;
 		GenericTypeSymbol* find_generic_type(StructSymbol* underlaying, std::span<StructSymbol* const> typeArguments) const;
-		GenericMethodSymbol* find_generic_method(MethodSymbol* underlaying, std::span<StructSymbol* const> typeArguments) const;
 		NullableTypeSymbol* find_nullable_type(StructSymbol* underlaying) const;
 
 		ArrayTypeSymbol* find_or_create_array_type(StructSymbol* underlaying);
@@ -148,7 +146,6 @@ namespace shard
 			return find_or_create_generic_type(underlaying, std::span<StructSymbol* const>(collected, sizeof...(rest) + 1));
 		}
 
-		GenericMethodSymbol* find_or_create_generic_method(MethodSymbol* underlaying, std::span<StructSymbol* const> typeArguments, StructSymbol* returnType);
 		NullableTypeSymbol* find_or_create_nullable_type(StructSymbol* underlaying);
 
 		// ---- primitives --------------------------------------------------------

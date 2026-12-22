@@ -370,7 +370,7 @@ ObjectInstance AsyncRuntime::launch(MethodSymbol* method, std::span<const Object
 	return vm.invoke_async_method(method, arguments, nullptr);
 }
 
-ObjectInstance VirtualMachine::invoke_native_async(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes)
+ObjectInstance VirtualMachine::invoke_native_async(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes, std::span<const RuntimeTypeArgument> typeArguments)
 {
 	SymbolTable& table = m_model.get_table();
 	StructSymbol* stateType = nullptr;
@@ -382,7 +382,11 @@ ObjectInstance VirtualMachine::invoke_native_async(MethodSymbol* method, std::sp
 	else
 	{
 		StructSymbol* returnType = method->get_return_type();
-		if (!arguments.empty() && arguments.front().get_shape() != nullptr)
+		if (!typeArguments.empty() && m_model.contains_type_parameter(returnType))
+		{
+			returnType = substitute_type_arguments(returnType, typeArguments);
+		}
+		else if (!arguments.empty() && arguments.front().get_shape() != nullptr)
 		{
 			StructSymbol* receiverType = arguments.front().get_shape()->get_base_type();
 			if (receiverType != nullptr && receiverType->get_kind() == SyntaxKind::GenericType)
@@ -411,7 +415,7 @@ ObjectInstance VirtualMachine::invoke_native_async(MethodSymbol* method, std::sp
 		destinationBytes = 0;
 	}
 
-	CallStackFrame* frame = push_frame(method, &layout, destination, destinationBytes);
+	CallStackFrame* frame = push_frame(method, &layout, destination, destinationBytes, typeArguments);
 	for (std::size_t i = 0; i < arguments.size(); ++i)
 		frame->set_argument(static_cast<std::uint16_t>(i), arguments[i]);
 
@@ -512,10 +516,14 @@ ObjectInstance AsyncRuntime::continue_with(ObjectInstance task, ObjectInstance c
 	return resultTask;
 }
 
-ObjectInstance VirtualMachine::invoke_async_method(MethodSymbol* method, std::span<const ObjectInstance> arguments, const FrameLayout* layout)
+ObjectInstance VirtualMachine::invoke_async_method(MethodSymbol* method, std::span<const ObjectInstance> arguments, const FrameLayout* layout, std::span<const RuntimeTypeArgument> typeArguments)
 {
 	SymbolTable& table = m_model.get_table();
 	bool returnsVoid = is_void_method(method);
+
+	StructSymbol* resolvedReturnType = method->get_return_type();
+	if (!returnsVoid && !typeArguments.empty() && m_model.contains_type_parameter(resolvedReturnType))
+		resolvedReturnType = substitute_type_arguments(resolvedReturnType, typeArguments);
 
 	StructSymbol* stateType = nullptr;
 	StructSymbol* taskType = nullptr;
@@ -527,11 +535,10 @@ ObjectInstance VirtualMachine::invoke_async_method(MethodSymbol* method, std::sp
 	}
 	else
 	{
-		StructSymbol* returnType = method->get_return_type();
 		StructSymbol* openState = static_cast<StructSymbol*>(table.get_standard_type(StandardTypes::TaskState_T));
 		StructSymbol* openTask = static_cast<StructSymbol*>(table.get_standard_type(StandardTypes::Task_T));
 
-		StructSymbol* arguments1[1] = { returnType };
+		StructSymbol* arguments1[1] = { resolvedReturnType };
 		std::span<StructSymbol* const> stateArguments(arguments1, 1);
 
 		stateType = table.find_or_create_generic_type(openState, stateArguments);
@@ -549,13 +556,13 @@ ObjectInstance VirtualMachine::invoke_async_method(MethodSymbol* method, std::sp
 		layout = &m_pragmatic.get_or_create_frame_layout(m_model, method);
 
 	CallStackFrame* parent = m_currentFrame;
-	const TypeShape* returnShape = returnsVoid ? nullptr : resolve_shape(method->get_return_type());
+	const TypeShape* returnShape = returnsVoid ? nullptr : resolve_shape(resolvedReturnType);
 	ObjectInstance returnDestination = returnShape != nullptr
 		? m_collector.allocate_instance(returnShape)
 		: ObjectInstance::null();
 	if (returnDestination != nullptr)
 		m_collector.pin(returnDestination);
-	CallStackFrame* child = CallStackFrame::create(method, layout, m_model, m_pragmatic, parent, &m_collector, returnDestination.get_memory(), 0, &m_framePool);
+	CallStackFrame* child = CallStackFrame::create(method, layout, m_model, m_pragmatic, parent, &m_collector, returnDestination.get_memory(), 0, &m_framePool, typeArguments);
 	m_collector.register_frame(child);
 	if (returnDestination != nullptr)
 		m_collector.unpin(1);

@@ -72,7 +72,7 @@ namespace shard
 		void set_return_type(StructSymbol* return_type);
 
 		const gmt::vector<TypeParameterSymbol*>& get_type_parameters() const;
-		virtual const gmt::vector<ParameterSymbol*>& get_parameters() const;
+		const gmt::vector<ParameterSymbol*>& get_parameters() const;
 
 		bool get_is_virtual() const;
 		void set_is_virtual(bool is_virtual);
@@ -91,7 +91,6 @@ namespace shard
 		void set_effects_computed(bool effects_computed);
 
 		bool is_method() const override;
-		virtual bool get_is_generic_instantiation() const;
 		void on_symbol_declared(SyntaxSymbol* symbol) override;
 
 	protected:

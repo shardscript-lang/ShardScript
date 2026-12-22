@@ -588,6 +588,15 @@ namespace shard
 		/// header records that the finalize already ran. Null pops are ignored.
 		/// <para>Includes no additional parameters.</para>
 		/// </summary>
-		FINALIZE
+		FINALIZE,
+
+		/// <summary>
+		/// Pushes the runtime default value of a (possibly generic/open) type:
+		/// null for nullable types, zeroed scalar for value types, or a fresh
+		/// heap instance initialized via its parameterless constructor if present.
+		/// <para>Includes 1 parameter :</para>
+		/// <para>> TypeSymbol* pType - the declared type whose default is produced.</para>
+		/// </summary>
+		LOAD_DEFAULT
 	};
 }

@@ -172,6 +172,12 @@ namespace shard
 		VirtualMachine& get_vm() const;
 		CallStackFrame* get_frame() const;
 
+		// ---- type arguments ----------------------------------------------------
+
+		std::span<const RuntimeTypeArgument> get_type_arguments() const;
+		RuntimeTypeArgument get_type_argument(std::size_t index) const;
+		const TypeShape* get_type_argument_shape(std::size_t index) const;
+
 		// ---- arguments ---------------------------------------------------------
 
 		std::size_t get_argument_count() const;
@@ -289,7 +295,9 @@ namespace shard
 		// ---- invocation --------------------------------------------------------
 
 		InvokeResult try_invoke_method(MethodSymbol* method, std::span<const ObjectInstance> args);
+		InvokeResult try_invoke_method(MethodSymbol* method, std::span<const ObjectInstance> args, std::span<const RuntimeTypeArgument> typeArgs);
 		InvokeResult try_invoke_method(MethodSymbol* method, std::initializer_list<ObjectInstance> args);
+		InvokeResult try_invoke_method(MethodSymbol* method, std::initializer_list<ObjectInstance> args, std::initializer_list<RuntimeTypeArgument> typeArgs);
 
 		/// <summary>
 		/// Calls another native handler with a synthesized argument list. The handler reads those

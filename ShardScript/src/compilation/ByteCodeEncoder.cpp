@@ -494,6 +494,12 @@ void ByteCodeEncoder::emit_load_type_argument(std::uint16_t index, StructSymbol*
 	append_symbol_operand(m_image.get_text_section(), type);
 }
 
+void ByteCodeEncoder::emit_load_default(StructSymbol* type)
+{
+	append_data_value(m_image.get_text_section(), OpCode::LOAD_DEFAULT);
+	append_symbol_operand(m_image.get_text_section(), type);
+}
+
 void ByteCodeEncoder::emit_call_method_symbol(MethodSymbol* method, std::uint32_t interfaceSlot, std::uint16_t returnSlot)
 {
 	append_data_value(m_image.get_text_section(), OpCode::CALLMETHODSYMBOL);

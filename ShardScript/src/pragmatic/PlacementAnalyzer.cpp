@@ -80,14 +80,32 @@ namespace
 		if (type == nullptr)
 			return false;
 
+		if (type->get_kind() == SyntaxKind::TypeParameter)
+			return true;
+
 		if (type->get_kind() == SyntaxKind::NullableType)
-			type = static_cast<const NullableTypeSymbol*>(type)->get_underlaying_type();
+			return is_open_storage(static_cast<const NullableTypeSymbol*>(type)->get_underlaying_type());
 
-		if (type != nullptr && type->get_kind() == SyntaxKind::GenericType)
-			type = static_cast<const GenericTypeSymbol*>(type)->get_underlaying_type();
+		if (type->get_kind() == SyntaxKind::ArrayType)
+			return is_open_storage(static_cast<const ArrayTypeSymbol*>(type)->get_underlaying_type());
 
-		if (type == nullptr)
-			return false;
+		if (type->get_kind() == SyntaxKind::GenericType)
+		{
+			const auto* generic = static_cast<const GenericTypeSymbol*>(type);
+			for (StructSymbol* arg : generic->get_type_arguments())
+			{
+				if (is_open_storage(arg))
+					return true;
+			}
+
+			type = generic->get_underlaying_type();
+			if (type == nullptr)
+				return false;
+		}
+		else if (!type->type_parameters.empty())
+		{
+			return true;
+		}
 
 		const SyntaxKind kind = type->get_kind();
 		return kind == SyntaxKind::InterfaceDeclaration || kind == SyntaxKind::DelegateType;

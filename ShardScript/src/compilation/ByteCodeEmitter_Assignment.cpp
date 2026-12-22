@@ -46,10 +46,6 @@ void ByteCodeEmitter::emit_assignment(const BinaryExpressionSyntax* node)
 				? get_model().get_expression_type(indexator->get_previous())
 				: nullptr;
 
-			setter = resolve_call_target(node, setter, receiverType);
-			if (setter == nullptr)
-				return;
-
 			emit_converted(node->get_right());
 			m_encoder.emit_duplicate();
 			eval_push(sizeof(void*));
@@ -63,7 +59,7 @@ void ByteCodeEmitter::emit_assignment(const BinaryExpressionSyntax* node)
 				eval_push(sizeof(void*));
 			}
 
-			emit_call_method(setter);
+			emit_call_method(setter, ReturnSlotSentinel, nullptr, node, receiverType);
 			eval_pop(symbol->get_parameters().size() + 2);
 			return;
 		}
@@ -211,9 +207,6 @@ void ByteCodeEmitter::emit_assignment(const BinaryExpressionSyntax* node)
 		}
 
 		StructSymbol* receiverType = (previous == nullptr) ? nullptr : get_model().get_expression_type(previous);
-		setter = resolve_call_target(node, setter, receiverType);
-		if (setter == nullptr)
-			return;
 
 		emit_converted(node->get_right());
 
@@ -235,7 +228,7 @@ void ByteCodeEmitter::emit_assignment(const BinaryExpressionSyntax* node)
 			}
 		}
 
-		emit_call_method(setter);
+		emit_call_method(setter, ReturnSlotSentinel, nullptr, node, receiverType);
 
 		eval_pop(isStatic ? 1 : 2);
 

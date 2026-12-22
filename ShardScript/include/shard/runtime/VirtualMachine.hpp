@@ -21,6 +21,7 @@
 
 #include <gmt/Containers.hpp>
 #include <gmt/Ref.hpp>
+#include <gmt/SmallVector.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -74,6 +75,7 @@ namespace shard
 		ObjectInstance m_unhandledException;
 		bool m_hasUnhandledException = false;
 		bool m_staticInitialized = false;
+		gmt::small_vector<RuntimeTypeArgument, 8> m_pendingTypeArguments;
 
 		/// <summary>
 		/// The line the prompt is running, and its locals carried from one line to the next.
@@ -89,19 +91,25 @@ namespace shard
 		// ---- types and dispatch ------------------------------------------------
 
 		const TypeShape* resolve_shape(StructSymbol* type);
+		StructSymbol* substitute_type_arguments(StructSymbol* type, std::span<const RuntimeTypeArgument> typeArguments);
+		StructSymbol* substitute_in_frame(CallStackFrame* frame, StructSymbol* type);
+		RuntimeTypeArgument resolve_runtime_type(std::span<const RuntimeTypeArgument> typeArguments, StructSymbol* type);
+		RuntimeTypeArgument resolve_runtime_type(CallStackFrame* frame, StructSymbol* type);
+		const TypeShape* resolve_shape(CallStackFrame* frame, StructSymbol* type);
+		void collect_owner_type_arguments(const TypeShape* receiverShape, gmt::small_vector<RuntimeTypeArgument, 8>& out);
 
 		/// <summary>
-		/// The shape a static field's storage holds, resolved through the instantiation the frame
-		/// runs in, so a static typed by a parameter works without the emitter naming it.
+		/// The shape a static field's storage holds, resolved through the type arguments the frame
+		/// carries, so a static typed by a parameter works without monomorphization.
 		/// </summary>
 		const TypeShape* resolve_static_shape(CallStackFrame* frame, FieldSymbol* field, bool& outIsNullable);
 
 		MethodSymbol* resolve_interface_target(std::span<const ObjectInstance> arguments, MethodSymbol* interfaceMethod, std::uint32_t interfaceSlot, ObjectInstance& outReceiver);
-		ObjectInstance invoke_virtual(MethodSymbol* interfaceMethod, std::span<const ObjectInstance> arguments, std::uint32_t interfaceSlot, std::byte* destination, std::size_t destinationBytes);
+		ObjectInstance invoke_virtual(MethodSymbol* interfaceMethod, std::span<const ObjectInstance> arguments, std::uint32_t interfaceSlot, std::byte* destination, std::size_t destinationBytes, std::span<const RuntimeTypeArgument> typeArguments = {});
 
 		// ---- frames ------------------------------------------------------------
 
-		CallStackFrame* push_frame(MethodSymbol* method, const FrameLayout* layout = nullptr, std::byte* externalReturnEntry = nullptr, std::size_t externalReturnPayload = 0);
+		CallStackFrame* push_frame(MethodSymbol* method, const FrameLayout* layout = nullptr, std::byte* externalReturnEntry = nullptr, std::size_t externalReturnPayload = 0, std::span<const RuntimeTypeArgument> typeArguments = {});
 		void pop_frame();
 
 		void execute_frame(CallStackFrame* frame);
@@ -131,10 +139,10 @@ namespace shard
 
 		// ---- invocation --------------------------------------------------------
 
-		ObjectInstance invoke_managed(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes, const FrameLayout* layout);
-		ObjectInstance invoke_native(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes);
-		ObjectInstance invoke_native_callback(FuncHandler callback, MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes);
-		ObjectInstance invoke_native_async(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes);
+		ObjectInstance invoke_managed(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes, const FrameLayout* layout, std::span<const RuntimeTypeArgument> typeArguments = {});
+		ObjectInstance invoke_native(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes, std::span<const RuntimeTypeArgument> typeArguments = {});
+		ObjectInstance invoke_native_callback(FuncHandler callback, MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes, std::span<const RuntimeTypeArgument> typeArguments = {});
+		ObjectInstance invoke_native_async(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes, std::span<const RuntimeTypeArgument> typeArguments = {});
 
 		void push_scalar(CallStackFrame* frame, const ScalarResult& result);
 
@@ -194,7 +202,7 @@ namespace shard
 		/// Async execution. The task bookkeeping itself lives in the implementation-only AsyncRuntime
 		/// owned by <see cref="m_async"/>.
 		/// </summary>
-		ObjectInstance invoke_async_method(MethodSymbol* method, std::span<const ObjectInstance> arguments, const FrameLayout* layout);
+		ObjectInstance invoke_async_method(MethodSymbol* method, std::span<const ObjectInstance> arguments, const FrameLayout* layout, std::span<const RuntimeTypeArgument> typeArguments = {});
 		void finish_async_frame(CallStackFrame* frame);
 		void complete_task_status(ObjectInstance state, int status, ObjectInstance result, ObjectInstance exception);
 		void resume_frame(CallStackFrame* frame);
@@ -229,7 +237,7 @@ namespace shard
 		/// and the frame takes it, and boxed otherwise; a reference result is the object itself, so
 		/// the destination only ever receives value bytes.
 		/// </summary>
-		ObjectInstance invoke(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination = nullptr, std::size_t destinationBytes = 0, const FrameLayout* layout = nullptr, std::uint32_t interfaceSlot = DirectCallSlot);
+		ObjectInstance invoke(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination = nullptr, std::size_t destinationBytes = 0, const FrameLayout* layout = nullptr, std::uint32_t interfaceSlot = DirectCallSlot, std::span<const RuntimeTypeArgument> typeArguments = {});
 
 		/// <summary>
 		/// Runs one line of an interactive method from <paramref name="offset"/> to the RETURN
@@ -252,7 +260,7 @@ namespace shard
 		/// The same, but a raise lands in <paramref name="outException"/> instead of unwinding the
 		/// caller.
 		/// </summary>
-		ObjectInstance try_invoke(MethodSymbol* method, std::span<const ObjectInstance> arguments, ObjectInstance& outException, std::byte* destination = nullptr, std::size_t destinationBytes = 0);
+		ObjectInstance try_invoke(MethodSymbol* method, std::span<const ObjectInstance> arguments, ObjectInstance& outException, std::byte* destination = nullptr, std::size_t destinationBytes = 0, std::span<const RuntimeTypeArgument> typeArguments = {});
 
 		/// <summary>
 		/// Invokes a bare native handler with a synthesized argument list: a native calling another

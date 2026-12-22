@@ -17,7 +17,6 @@ namespace
 	constexpr std::uint64_t ArrayFamilyTag = static_cast<std::uint64_t>(SyntaxKind::ArrayType);
 	constexpr std::uint64_t GenericFamilyTag = static_cast<std::uint64_t>(SyntaxKind::GenericType);
 	constexpr std::uint64_t NullableFamilyTag = static_cast<std::uint64_t>(SyntaxKind::NullableType);
-	constexpr std::uint64_t GenericMethodFamilyTag = ~static_cast<std::uint64_t>(0);
 	constexpr std::size_t InlineKeyWords = 8;
 
 	void build_generic_key(gmt::small_vector<std::uint64_t, InlineKeyWords>& key, std::uint64_t familyTag, std::size_t underlayingOffset, std::span<StructSymbol* const> typeArguments)
@@ -144,18 +143,6 @@ GenericTypeSymbol* SymbolTable::find_generic_type(StructSymbol* underlaying, std
 	return static_cast<GenericTypeSymbol*>(symbol);
 }
 
-GenericMethodSymbol* SymbolTable::find_generic_method(MethodSymbol* underlaying, std::span<StructSymbol* const> typeArguments) const
-{
-	gmt::small_vector<std::uint64_t, InlineKeyWords> key;
-	build_generic_key(key, GenericMethodFamilyTag, reinterpret_cast<std::uint64_t>(underlaying), typeArguments);
-
-	SyntaxSymbol* symbol = m_interner.find(key.data(), static_cast<std::uint16_t>(key.size()));
-	if (symbol == nullptr)
-		return nullptr;
-
-	return static_cast<GenericMethodSymbol*>(symbol);
-}
-
 ArrayTypeSymbol* SymbolTable::find_or_create_array_type(StructSymbol* underlaying)
 {
 	return find_or_create_array_type(underlaying, 0);
@@ -189,37 +176,6 @@ GenericTypeSymbol* SymbolTable::find_or_create_generic_type(StructSymbol* underl
 	const gmt::vector<TypeParameterSymbol*>& typeParameters = underlaying->type_parameters;
 	for (std::size_t i = 0; i < typeParameters.size() && i < typeArguments.size(); ++i)
 		symbol->add_type_parameter(typeParameters[i], typeArguments[i]);
-
-	m_interner.insert(key.data(), static_cast<std::uint16_t>(key.size()), symbol);
-	return symbol;
-}
-
-GenericMethodSymbol* SymbolTable::find_or_create_generic_method(MethodSymbol* underlaying, std::span<StructSymbol* const> typeArguments, StructSymbol* returnType)
-{
-	gmt::small_vector<std::uint64_t, InlineKeyWords> key;
-	build_generic_key(key, GenericMethodFamilyTag, reinterpret_cast<std::uint64_t>(underlaying), typeArguments);
-
-	SyntaxSymbol* existing = m_interner.find(key.data(), static_cast<std::uint16_t>(key.size()));
-	if (existing != nullptr)
-		return static_cast<GenericMethodSymbol*>(existing);
-
-	const SyntaxSymbol* parent = underlaying->get_parent();
-	GenericMethodSymbol* symbol = m_arena.emplace_obj<GenericMethodSymbol>(underlaying, const_cast<SyntaxSymbol*>(parent));
-	symbol->set_type_arguments(typeArguments);
-	symbol->set_return_type(returnType);
-	symbol->set_calling_convention(underlaying->get_calling_convention());
-	symbol->set_function_pointer(underlaying->get_function_pointer());
-	symbol->set_is_virtual(underlaying->get_is_virtual());
-	symbol->set_is_async(underlaying->get_is_async());
-	symbol->set_linking(underlaying->get_linking());
-	symbol->set_accesibility(underlaying->get_accesibility());
-	symbol->set_effects_computed(underlaying->get_effects_computed());
-
-	// the instance escape contract is the declaration's own: an instantiation runs the
-	// same code, so the analysis has to see the same promise through it
-	symbol->set_instance_escape_contract(underlaying->get_instance_escape_contract());
-
-	// parameter symbols stay shared with the open method via GenericMethodSymbol::get_parameters()
 
 	m_interner.insert(key.data(), static_cast<std::uint16_t>(key.size()), symbol);
 	return symbol;

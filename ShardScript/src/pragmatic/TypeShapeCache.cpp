@@ -160,6 +160,9 @@ TypeShape* TypeShapeCache::allocate_shape(StructSymbol* keyType, std::span<Struc
 	}
 
 	ShapeBlock* block = m_shapeBlocks.back();
+	if (genericArgs.empty() && keyType != nullptr && keyType->get_kind() == SyntaxKind::GenericType)
+		genericArgs = static_cast<GenericTypeSymbol*>(keyType)->get_type_arguments();
+
 	TypeShape* slot = reinterpret_cast<TypeShape*>(block->storage) + block->count;
 	++block->count;
 	return new (slot) TypeShape(keyType, genericArgs);

@@ -23,7 +23,6 @@
 #include <shard/parsing/nodes/statements/ThrowStatementSyntax.hpp>
 #include <shard/parsing/nodes/statements/VariableStatementSyntax.hpp>
 
-#include <shard/semantic/symbols/GenericMethodSymbol.hpp>
 #include <shard/semantic/symbols/MemberSymbol.hpp>
 #include <shard/semantic/symbols/ParameterSymbol.hpp>
 #include <shard/semantic/symbols/PropertySymbol.hpp>
@@ -50,20 +49,8 @@ namespace
 		return convention == CallingConvention::NativeSync || convention == CallingConvention::NativeAsync;
 	}
 
-	// a generic instantiation shares the body (and so the summary) of its underlying
-	// declaration
 	MethodSymbol* summary_key(MethodSymbol* method)
 	{
-		while (method != nullptr && method->get_is_generic_instantiation())
-		{
-			const auto* generic = static_cast<GenericMethodSymbol*>(method);
-			MethodSymbol* underlying = generic->get_underlaying_method();
-			if (underlying == nullptr)
-				break;
-
-			method = underlying;
-		}
-
 		return method;
 	}
 }

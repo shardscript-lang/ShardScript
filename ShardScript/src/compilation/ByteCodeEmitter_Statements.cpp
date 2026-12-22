@@ -299,7 +299,7 @@ void ByteCodeEmitter::emit_local_initializer(const ExpressionSyntax* initializer
 		if (intoMethod != nullptr)
 		{
 			const InvokationExpressionSyntax* invokation = static_cast<const InvokationExpressionSyntax*>(initializer);
-			emit_method_call_into(intoMethod, invokation->get_previous(), invokation->get_arguments(), slot);
+			emit_method_call_into(intoMethod, invokation->get_previous(), invokation->get_arguments(), slot, invokation);
 			return;
 		}
 	}
@@ -326,7 +326,7 @@ void ByteCodeEmitter::visit_return_statement(const ReturnStatementSyntax* node)
 	if (expression != nullptr && intoMethod != nullptr)
 	{
 		const InvokationExpressionSyntax* invokation = static_cast<const InvokationExpressionSyntax*>(expression);
-		emit_method_call_into(intoMethod, invokation->get_previous(), invokation->get_arguments(), ReturnSlotSentinel);
+		emit_method_call_into(intoMethod, invokation->get_previous(), invokation->get_arguments(), ReturnSlotSentinel, invokation);
 
 		emit_all_defers();
 		m_encoder.emit_return_placed();
@@ -638,7 +638,7 @@ void ByteCodeEmitter::visit_for_in_statement(const ForInStatementSyntax* node)
 		emit_temp_release(rangeSlot, enumeratorType);
 
 		node->get_range_expression()->accept(*this);
-		emit_call_method(getEnumerator, rangeSlot);
+		emit_call_method(getEnumerator, rangeSlot, enumeratorType, nullptr, rangeType);
 		eval_pop();
 		eval_push(sizeof(void*));
 		m_encoder.emit_pop();
@@ -653,7 +653,7 @@ void ByteCodeEmitter::visit_for_in_statement(const ForInStatementSyntax* node)
 			rangeSlot = allocate_temporary(rangeType, PlacementVerdict::Stack);
 			emit_temp_release(rangeSlot, rangeType);
 			const InvokationExpressionSyntax* invokation = static_cast<const InvokationExpressionSyntax*>(node->get_range_expression());
-			emit_method_call_into(intoMethod, invokation->get_previous(), invokation->get_arguments(), rangeSlot);
+			emit_method_call_into(intoMethod, invokation->get_previous(), invokation->get_arguments(), rangeSlot, invokation);
 		}
 		else
 		{
@@ -706,7 +706,7 @@ void ByteCodeEmitter::visit_for_in_statement(const ForInStatementSyntax* node)
 	{
 		m_encoder.emit_load_local(rangeSlot);
 		eval_push(sizeof(void*));
-		emit_call_method(moveNext);
+		emit_call_method(moveNext, ReturnSlotSentinel, nullptr, nullptr, enumeratorType);
 		eval_pop();
 		eval_push_type(get_symbol_table().get_boolean_primitive());
 	}
@@ -720,7 +720,7 @@ void ByteCodeEmitter::visit_for_in_statement(const ForInStatementSyntax* node)
 		eval_push(sizeof(std::int64_t));
 		m_encoder.emit_load_local(rangeSlot);
 		eval_push(sizeof(void*));
-		emit_call_method(countGetter);
+		emit_call_method(countGetter, ReturnSlotSentinel, nullptr, nullptr, rangeType);
 		eval_pop();
 		eval_push(sizeof(std::int64_t));
 		m_encoder.emit_compare_less();
@@ -754,7 +754,7 @@ void ByteCodeEmitter::visit_for_in_statement(const ForInStatementSyntax* node)
 	{
 		m_encoder.emit_load_local(rangeSlot);
 		eval_push(sizeof(void*));
-		emit_call_method(currentGetter);
+		emit_call_method(currentGetter, ReturnSlotSentinel, loopVariableType, nullptr, enumeratorType);
 		eval_pop();
 		eval_push_type(loopVariableType);
 	}
@@ -766,7 +766,7 @@ void ByteCodeEmitter::visit_for_in_statement(const ForInStatementSyntax* node)
 		eval_push(sizeof(std::int64_t));
 		m_encoder.emit_load_local(rangeSlot);
 		eval_push(sizeof(void*));
-		emit_call_method(indexGetter);
+		emit_call_method(indexGetter, ReturnSlotSentinel, loopVariableType, nullptr, rangeType);
 		eval_pop(2);
 		eval_push_type(loopVariableType);
 	}
@@ -1120,7 +1120,7 @@ void ByteCodeEmitter::visit_defer_variable(const DeferVariableSyntax* node)
 			eval_pop();
 			eval_push_type(owner_type_of(dispose));
 
-			emit_call_method(dispose);
+			emit_call_method(dispose, ReturnSlotSentinel, nullptr, nullptr, symbol->get_type());
 			eval_pop();
 
 			std::size_t endAt = mark_position();
@@ -1136,7 +1136,7 @@ void ByteCodeEmitter::visit_defer_variable(const DeferVariableSyntax* node)
 		}
 		else
 		{
-			emit_call_method(dispose);
+			emit_call_method(dispose, ReturnSlotSentinel, nullptr, nullptr, symbol->get_type());
 			eval_pop();
 		}
 	}

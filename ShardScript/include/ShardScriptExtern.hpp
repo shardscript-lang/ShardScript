@@ -586,7 +586,6 @@ extern "C"
 	typedef shard::OperatorSymbol* shard_OperatorSymbol_t;
 	typedef shard::StructSymbol* shard_StructSymbol_t;
 	typedef shard::ArrayTypeSymbol* shard_ArrayTypeSymbol_t;
-	typedef shard::GenericMethodSymbol* shard_GenericMethodSymbol_t;
 	typedef shard::GenericTypeSymbol* shard_GenericTypeSymbol_t;
 	typedef shard::NamespaceSymbol* shard_NamespaceSymbol_t;
 	typedef shard::NullableTypeSymbol* shard_NullableTypeSymbol_t;
@@ -1977,14 +1976,6 @@ extern "C"
 	SHARD_API shard_status_t shard_FieldSymbol_set_is_enum_value(shard_FieldSymbol_t self, int is_enum_value);
 	SHARD_API shard_status_t shard_FieldSymbol_set_is_weak(shard_FieldSymbol_t self, int isWeak);
 	SHARD_API shard_status_t shard_FieldSymbol_set_return_type(shard_FieldSymbol_t self, shard_StructSymbol_t return_type);
-	SHARD_API shard_status_t shard_GenericMethodSymbol_GenericMethodSymbol_create(shard_MethodSymbol_t underlaying_method, shard_SyntaxSymbol_t parent, shard_GenericMethodSymbol_t* out_handle);
-	SHARD_API void shard_GenericMethodSymbol_GenericMethodSymbol_destroy(shard_GenericMethodSymbol_t self);
-	SHARD_API int shard_GenericMethodSymbol_get_is_generic_instantiation(shard_GenericMethodSymbol_t self);
-	SHARD_API shard_status_t shard_GenericMethodSymbol_get_type_arguments(shard_GenericMethodSymbol_t self, shard_StructSymbol_t* buffer, size_t buffer_len, size_t* out_len);
-	SHARD_API shard_MethodSymbol_t shard_GenericMethodSymbol_get_underlaying_method(shard_GenericMethodSymbol_t self);
-	SHARD_API shard_status_t shard_GenericMethodSymbol_operator_assign_by_generic_method_symbol(shard_GenericMethodSymbol_t self, shard_GenericMethodSymbol_t other);
-	SHARD_API shard_status_t shard_GenericMethodSymbol_operator_assign_by_generic_method_symbol_move(shard_GenericMethodSymbol_t self, shard_GenericMethodSymbol_t other);
-	SHARD_API shard_status_t shard_GenericMethodSymbol_set_type_arguments(shard_GenericMethodSymbol_t self, shard_StructSymbol_t* type_arguments, size_t type_arguments_count);
 	SHARD_API shard_status_t shard_GenericTypeSymbol_GenericTypeSymbol_create(shard_StructSymbol_t underlaying_type, shard_SyntaxSymbol_t parent, shard_GenericTypeSymbol_t* out_handle);
 	SHARD_API void shard_GenericTypeSymbol_GenericTypeSymbol_destroy(shard_GenericTypeSymbol_t self);
 	SHARD_API int shard_GenericTypeSymbol_add_type_parameter(shard_GenericTypeSymbol_t self, shard_TypeParameterSymbol_t type_parameter, shard_StructSymbol_t argument_type);
@@ -2057,7 +2048,6 @@ extern "C"
 	SHARD_API void* shard_MethodSymbol_get_function_pointer(shard_MethodSymbol_t self);
 	SHARD_API shard_EscapeContract_t shard_MethodSymbol_get_instance_escape_contract(shard_MethodSymbol_t self);
 	SHARD_API int shard_MethodSymbol_get_is_async(shard_MethodSymbol_t self);
-	SHARD_API int shard_MethodSymbol_get_is_generic_instantiation(shard_MethodSymbol_t self);
 	SHARD_API int shard_MethodSymbol_get_is_virtual(shard_MethodSymbol_t self);
 	SHARD_API shard_status_t shard_MethodSymbol_get_parameters(shard_MethodSymbol_t self, shard_ParameterSymbol_t* buffer, size_t buffer_len, size_t* out_len);
 	SHARD_API shard_StructSymbol_t shard_MethodSymbol_get_return_type(shard_MethodSymbol_t self);
@@ -2389,12 +2379,10 @@ extern "C"
 	SHARD_API shard_status_t shard_SymbolTable_bind_type_arguments(shard_SymbolTable_t self, shard_SyntaxNode_t node, shard_StructSymbol_t* typeArguments, size_t typeArguments_count);
 	SHARD_API shard_ArrayTypeSymbol_t shard_SymbolTable_find_array_type(shard_SymbolTable_t self, shard_StructSymbol_t underlaying);
 	SHARD_API shard_ArrayTypeSymbol_t shard_SymbolTable_find_array_type_by_overload_with_size(shard_SymbolTable_t self, shard_StructSymbol_t underlaying, size_t size);
-	SHARD_API shard_GenericMethodSymbol_t shard_SymbolTable_find_generic_method(shard_SymbolTable_t self, shard_MethodSymbol_t underlaying, shard_StructSymbol_t* typeArguments, size_t typeArguments_count);
 	SHARD_API shard_GenericTypeSymbol_t shard_SymbolTable_find_generic_type(shard_SymbolTable_t self, shard_StructSymbol_t underlaying, shard_StructSymbol_t* typeArguments, size_t typeArguments_count);
 	SHARD_API shard_NullableTypeSymbol_t shard_SymbolTable_find_nullable_type(shard_SymbolTable_t self, shard_StructSymbol_t underlaying);
 	SHARD_API shard_ArrayTypeSymbol_t shard_SymbolTable_find_or_create_array_type(shard_SymbolTable_t self, shard_StructSymbol_t underlaying);
 	SHARD_API shard_ArrayTypeSymbol_t shard_SymbolTable_find_or_create_array_type_by_overload_with_size(shard_SymbolTable_t self, shard_StructSymbol_t underlaying, size_t size);
-	SHARD_API shard_GenericMethodSymbol_t shard_SymbolTable_find_or_create_generic_method(shard_SymbolTable_t self, shard_MethodSymbol_t underlaying, shard_StructSymbol_t* typeArguments, size_t typeArguments_count, shard_StructSymbol_t returnType);
 	SHARD_API shard_GenericTypeSymbol_t shard_SymbolTable_find_or_create_generic_type(shard_SymbolTable_t self, shard_StructSymbol_t underlaying, shard_StructSymbol_t* typeArguments, size_t typeArguments_count);
 	SHARD_API shard_NullableTypeSymbol_t shard_SymbolTable_find_or_create_nullable_type(shard_SymbolTable_t self, shard_StructSymbol_t underlaying);
 	SHARD_API shard_status_t shard_SymbolTable_find_root_functions(shard_SymbolTable_t self, const wchar_t* name, shard_MethodSymbol_t* buffer, size_t buffer_len, size_t* out_len);

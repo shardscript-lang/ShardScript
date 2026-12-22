@@ -178,7 +178,6 @@
 #include <shard/semantic/symbols/ConstructorSymbol.hpp>
 #include <shard/semantic/symbols/OperatorSymbol.hpp>
 #include <shard/semantic/symbols/AccessorSymbol.hpp>
-#include <shard/semantic/symbols/GenericMethodSymbol.hpp>
 #include <shard/semantic/SymbolTable.hpp>
 #include <shard/semantic/SemanticModel.hpp>
 #include <shard/semantic/SemanticVisitor.hpp>

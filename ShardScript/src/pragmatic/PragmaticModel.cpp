@@ -2,7 +2,6 @@
 
 #include <shard/semantic/SemanticModel.hpp>
 #include <shard/semantic/symbols/AccessorSymbol.hpp>
-#include <shard/semantic/symbols/GenericMethodSymbol.hpp>
 #include <shard/semantic/symbols/GenericTypeSymbol.hpp>
 #include <shard/semantic/symbols/IndexatorSymbol.hpp>
 #include <shard/semantic/symbols/MethodSymbol.hpp>
@@ -121,20 +120,6 @@ SinkSummary PragmaticModel::get_sink_summary(MethodSymbol* method) const
 	auto existing = m_sinkSummaries.find(method);
 	if (existing != m_sinkSummaries.end())
 		return existing->second;
-
-	// a generic instantiation shares the body (and therefore the summary) of the
-	// open method it was created from
-	if (method->get_is_generic_instantiation())
-	{
-		auto* generic = static_cast<GenericMethodSymbol*>(method);
-		MethodSymbol* underlying = generic->get_underlaying_method();
-		if (underlying != nullptr)
-		{
-			auto inherited = m_sinkSummaries.find(underlying);
-			if (inherited != m_sinkSummaries.end())
-				return inherited->second;
-		}
-	}
 
 	return SinkSummary();
 }
@@ -348,68 +333,8 @@ FrameLayout& PragmaticModel::get_or_create_frame_layout(MethodSymbol* method)
 
 FrameLayout& PragmaticModel::get_or_create_frame_layout(SemanticModel& model, MethodSymbol* method)
 {
-	if (method != nullptr && method->m_cachedLayoutModelId == m_modelId && method->m_cachedLayout != nullptr)
-		return *method->m_cachedLayout;
-
-	auto choice = m_frameLayouts.find(method);
-	if (choice != m_frameLayouts.end())
-	{
-		if (method != nullptr)
-		{
-			method->m_cachedLayoutModelId = m_modelId;
-			method->m_cachedLayout = choice->second;
-		}
-		return *choice->second;
-	}
-
-	if (!method->get_is_generic_instantiation())
-		return get_or_create_frame_layout(method);
-
-	GenericMethodSymbol* instantiation = static_cast<GenericMethodSymbol*>(method);
-	FrameLayout* open = find_frame_layout(instantiation->get_underlaying_method());
-	if (open == nullptr)
-		return get_or_create_frame_layout(method);
-
-	const std::span<StructSymbol* const> arguments = instantiation->get_type_arguments();
-	FrameLayout& layout = get_or_create_frame_layout(method);
-
-	const auto& openArgs = open->get_argument_types();
-	const auto& openVars = open->get_variable_slots();
-
-	layout.set_argument_count(open->get_argument_count());
-	for (StructSymbol* argumentType : openArgs)
-		layout.add_argument(model.substitute_type(argumentType, arguments));
-
-	gmt::vector<const TypeShape*> argumentShapes;
-	argumentShapes.reserve(layout.get_argument_types().size());
-	for (StructSymbol* argumentType : layout.get_argument_types())
-		argumentShapes.push_back((argumentType == nullptr || model.contains_type_parameter(argumentType)) ? nullptr : find_or_create_type_shape(model, argumentType));
-
-	gmt::vector<const TypeShape*> variableShapes;
-	variableShapes.reserve(openVars.size());
-	for (const FrameSlotRecipe& recipe : openVars)
-	{
-		StructSymbol* slotType = recipe.concreteType;
-		if (recipe.typeParameterIndex >= 0)
-		{
-			const std::size_t index = static_cast<std::size_t>(recipe.typeParameterIndex);
-			if (index < arguments.size())
-				slotType = arguments[index];
-		}
-		else if (slotType != nullptr)
-		{
-			slotType = model.substitute_type(slotType, arguments);
-		}
-
-		layout.add_variable(slotType, recipe.verdict);
-		variableShapes.push_back((slotType == nullptr || model.contains_type_parameter(slotType)) ? nullptr : find_or_create_type_shape(model, slotType));
-	}
-
-	const std::size_t localsBytes = layout.compute_locals_bytes(argumentShapes, variableShapes);
-	layout.set_argument_shapes(std::move(argumentShapes));
-	layout.set_variable_shapes(std::move(variableShapes));
-	layout.set_locals_bytes(localsBytes);
-	return layout;
+	(void)model;
+	return get_or_create_frame_layout(method);
 }
 
 FrameLayout& PragmaticModel::get_or_create_native_layout(SemanticModel& model, MethodSymbol* method)
@@ -418,40 +343,21 @@ FrameLayout& PragmaticModel::get_or_create_native_layout(SemanticModel& model, M
 	if (layout.is_complete())
 		return layout;
 
-	// an instantiation owns no parameters of its own: they come from the open declaration
-	const bool instantiation = method->get_is_generic_instantiation();
-	MethodSymbol* declaration = instantiation
-		? static_cast<GenericMethodSymbol*>(method)->get_underlaying_method()
-		: method;
-
-	const std::span<StructSymbol* const> typeArguments = instantiation
-		? static_cast<GenericMethodSymbol*>(method)->get_type_arguments()
-		: std::span<StructSymbol* const>();
-
-	auto substitute = [&](StructSymbol* type) -> StructSymbol*
-	{
-		if (type == nullptr || typeArguments.empty())
-			return type;
-
-		return model.substitute_type(type, typeArguments);
-	};
-
-	const std::size_t expectedArgs = declaration->get_parameters().size() + (declaration->get_linking() == LINK_INSTANCE ? 1 : 0);
+	const std::size_t expectedArgs = method->get_parameters().size() + (method->get_linking() == LINK_INSTANCE ? 1 : 0);
 	gmt::vector<const TypeShape*> argumentShapes;
 	argumentShapes.reserve(expectedArgs);
 	auto add_argument = [&](StructSymbol* type)
 	{
-		type = substitute(type);
 		layout.add_argument(type);
 
 		const bool open = type == nullptr || model.contains_type_parameter(type);
 		argumentShapes.push_back(open ? nullptr : find_or_create_type_shape(model, type));
 	};
 
-	if (declaration->get_linking() == LINK_INSTANCE)
+	if (method->get_linking() == LINK_INSTANCE)
 	{
 		StructSymbol* owner = nullptr;
-		for (const SyntaxSymbol* parent = declaration->get_parent(); parent != nullptr; parent = parent->get_parent())
+		for (const SyntaxSymbol* parent = method->get_parent(); parent != nullptr; parent = parent->get_parent())
 		{
 			if (!parent->is_type())
 				continue;
@@ -463,7 +369,7 @@ FrameLayout& PragmaticModel::get_or_create_native_layout(SemanticModel& model, M
 		add_argument(owner);
 	}
 
-	for (ParameterSymbol* parameter : declaration->get_parameters())
+	for (ParameterSymbol* parameter : method->get_parameters())
 		add_argument(parameter != nullptr ? parameter->get_type() : nullptr);
 
 	const std::size_t localsBytes = layout.compute_locals_bytes(argumentShapes, {});
@@ -474,7 +380,7 @@ FrameLayout& PragmaticModel::get_or_create_native_layout(SemanticModel& model, M
 
 	// an open return type carries its shape in the value, so the layout publishes none
 	SymbolTable& table = model.get_table();
-	StructSymbol* returnType = substitute(declaration->get_return_type());
+	StructSymbol* returnType = method->get_return_type();
 	const bool openReturn = returnType == nullptr || returnType == table.get_void_primitive()
 		|| model.contains_type_parameter(returnType);
 	layout.set_return_shape(openReturn ? nullptr : find_or_create_type_shape(model, returnType));

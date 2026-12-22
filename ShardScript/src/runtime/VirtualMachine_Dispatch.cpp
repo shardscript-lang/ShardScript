@@ -8,6 +8,7 @@
 #include <shard/semantic/symbols/DelegateTypeSymbol.hpp>
 #include <shard/semantic/symbols/MethodSymbol.hpp>
 #include <shard/semantic/symbols/StructSymbol.hpp>
+#include <shard/semantic/symbols/TypeParameterSymbol.hpp>
 
 #include <array>
 #include <bit>
@@ -143,7 +144,7 @@ struct VirtualMachine::Dispatch
 		const gmt::vector<std::byte>* textSection;
 	};
 
-	static constexpr std::size_t OpCodeCount = static_cast<std::size_t>(OpCode::FINALIZE) + 1;
+	static constexpr std::size_t OpCodeCount = static_cast<std::size_t>(OpCode::LOAD_DEFAULT) + 1;
 
 	using OpHandler = void (__attribute__((preserve_none)) *)(
 		VirtualMachine* vm,
@@ -650,7 +651,7 @@ struct VirtualMachine::Dispatch
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
 		const std::size_t rawType = read_operand<std::size_t>(ip, codeEnd);
-		const TypeShape* shape = vm->resolve_shape(reinterpret_cast<StructSymbol*>(rawType));
+		const TypeShape* shape = vm->resolve_shape(frame, reinterpret_cast<StructSymbol*>(rawType));
 		VirtualMachine::push_instance(frame, vm->m_collector.allocate_instance(shape));
 		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
@@ -812,6 +813,48 @@ struct VirtualMachine::Dispatch
 
 	// ---- calls -------------------------------------------------------------
 
+	[[clang::preserve_none, clang::no_stack_protector]] static void op_load_type_argument(
+		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
+	{
+		static constexpr std::size_t OperandBytes = sizeof(std::uint16_t) + sizeof(std::size_t);
+		if (static_cast<std::size_t>(codeEnd - ip) < OperandBytes) [[unlikely]]
+			ByteCodeDecoder::throw_read_out_of_bounds();
+
+		std::uint16_t index;
+		std::size_t rawType;
+		std::memcpy(&index, ip, sizeof(std::uint16_t));
+		std::memcpy(&rawType, ip + sizeof(std::uint16_t), sizeof(std::size_t));
+		ip += OperandBytes;
+
+		StructSymbol* const type = reinterpret_cast<StructSymbol*>(rawType);
+		RuntimeTypeArgument resolved;
+		if ((type != nullptr) && (type->get_kind() == SyntaxKind::TypeParameter))
+		{
+			const std::uint16_t paramIndex = static_cast<TypeParameterSymbol*>(type)->get_type_argument_index();
+			resolved = frame->get_type_argument(paramIndex);
+		}
+		else
+		{
+			resolved = vm->resolve_runtime_type(frame, type);
+		}
+
+		auto& pending = vm->m_pendingTypeArguments;
+		if (index == pending.size()) [[likely]]
+		{
+			pending.push_back(resolved);
+		}
+		else
+		{
+			while (pending.size() <= index)
+				pending.push_back(RuntimeTypeArgument());
+
+			pending[index] = resolved;
+		}
+
+		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+	}
+
 	[[clang::preserve_none, clang::no_stack_protector]] static void op_call_method(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
@@ -947,6 +990,7 @@ struct VirtualMachine::Dispatch
 		table[idx(OpCode::STOREARRAYELEMENT)] = &op_store_array_element;
 		table[idx(OpCode::ARRAYLENGTH)] = &op_array_length;
 
+		table[idx(OpCode::LOAD_TYPEARGUMENT)] = &op_load_type_argument;
 		table[idx(OpCode::CALLMETHODSYMBOL)] = &op_call_method;
 		table[idx(OpCode::CALL_METHOD_INTO)] = &op_call_method_into;
 		table[idx(OpCode::CALLDELEGATE)] = &op_call_delegate;
@@ -958,7 +1002,6 @@ struct VirtualMachine::Dispatch
 		table[idx(OpCode::LOADSTATICFIELD)] = &op_cold<OpCode::LOADSTATICFIELD>;
 		table[idx(OpCode::LOADENUMFIELD)] = &op_cold<OpCode::LOADENUMFIELD>;
 		table[idx(OpCode::STORESTATICFIELD)] = &op_cold<OpCode::STORESTATICFIELD>;
-		table[idx(OpCode::LOAD_TYPEARGUMENT)] = &op_cold<OpCode::LOAD_TYPEARGUMENT>;
 		table[idx(OpCode::ISINSTANCE)] = &op_cold<OpCode::ISINSTANCE>;
 		table[idx(OpCode::CAST_AS)] = &op_cold<OpCode::CAST_AS>;
 		table[idx(OpCode::CAST)] = &op_cold<OpCode::CAST>;
@@ -974,6 +1017,7 @@ struct VirtualMachine::Dispatch
 		table[idx(OpCode::CREATERANGE)] = &op_cold<OpCode::CREATERANGE>;
 		table[idx(OpCode::AWAIT)] = &op_cold<OpCode::AWAIT>;
 		table[idx(OpCode::FINALIZE)] = &op_cold<OpCode::FINALIZE>;
+		table[idx(OpCode::LOAD_DEFAULT)] = &op_cold<OpCode::LOAD_DEFAULT>;
 
 		return table;
 	}

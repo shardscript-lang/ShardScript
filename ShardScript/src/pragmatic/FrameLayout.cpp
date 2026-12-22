@@ -5,10 +5,54 @@
 
 #include <shard/parsing/SyntaxKind.hpp>
 
+#include <shard/semantic/symbols/ArrayTypeSymbol.hpp>
+#include <shard/semantic/symbols/GenericTypeSymbol.hpp>
+#include <shard/semantic/symbols/NullableTypeSymbol.hpp>
 #include <shard/semantic/symbols/StructSymbol.hpp>
 #include <shard/semantic/symbols/TypeParameterSymbol.hpp>
 
 using namespace shard;
+
+namespace
+{
+	bool symbol_has_type_parameter(const StructSymbol* type)
+	{
+		if (type == nullptr)
+			return false;
+
+		switch (type->get_kind())
+		{
+			case SyntaxKind::TypeParameter:
+				return true;
+
+			case SyntaxKind::ArrayType:
+				return symbol_has_type_parameter(static_cast<const ArrayTypeSymbol*>(type)->get_underlaying_type());
+
+			case SyntaxKind::NullableType:
+				return symbol_has_type_parameter(static_cast<const NullableTypeSymbol*>(type)->get_underlaying_type());
+
+			case SyntaxKind::GenericType:
+			{
+				const auto* generic = static_cast<const GenericTypeSymbol*>(type);
+				const StructSymbol* underlaying = generic->get_underlaying_type();
+				if (underlaying == nullptr)
+					return false;
+
+				const std::span<StructSymbol* const> arguments = generic->get_type_arguments();
+				for (StructSymbol* argument : arguments)
+				{
+					if (symbol_has_type_parameter(argument))
+						return true;
+				}
+
+				return arguments.size() < underlaying->type_parameters.size();
+			}
+
+			default:
+				return !type->type_parameters.empty();
+		}
+	}
+}
 
 std::size_t FrameLayout::slot_data_bytes(const TypeShape* shape)
 {
@@ -77,7 +121,7 @@ void FrameLayout::build_slot_plans() const
 				: nullptr;
 
 			// a missing receiver type is open by convention: the value carries its shape
-			isOpen = type == nullptr || type->get_kind() == SyntaxKind::TypeParameter;
+			isOpen = type == nullptr || symbol_has_type_parameter(type);
 			isNullable = type != nullptr && type->get_kind() == SyntaxKind::NullableType;
 		}
 		else
@@ -90,8 +134,7 @@ void FrameLayout::build_slot_plans() const
 			{
 				const FrameSlotRecipe& recipe = m_variableSlots[variableIndex];
 				verdict = recipe.verdict;
-				isOpen = recipe.typeParameterIndex >= 0
-					|| (recipe.concreteType != nullptr && recipe.concreteType->get_kind() == SyntaxKind::TypeParameter);
+				isOpen = recipe.typeParameterIndex >= 0 || symbol_has_type_parameter(recipe.concreteType);
 				isNullable = recipe.concreteType != nullptr && recipe.concreteType->get_kind() == SyntaxKind::NullableType;
 			}
 		}

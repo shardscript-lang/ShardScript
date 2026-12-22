@@ -39751,198 +39751,6 @@ extern "C"
 		}
 	}
 
-	SHARD_API shard_status_t shard_GenericMethodSymbol_GenericMethodSymbol_create(shard_MethodSymbol_t underlaying_method, shard_SyntaxSymbol_t parent, shard_GenericMethodSymbol_t* out_handle)
-	{
-	if (!out_handle)
-	{
-		return SHARD_STATUS_ERROR_NULL_POINTER;
-	}
-	*out_handle = nullptr;
-	try
-	{
-		auto* value = shard_make_new<shard::GenericMethodSymbol>(underlaying_method, parent);
-		if (!value)
-		{
-			return SHARD_STATUS_ERROR_UNSUPPORTED;
-		}
-		*out_handle = value;
-		return SHARD_STATUS_OK;
-	}
-		catch (const std::invalid_argument&)
-		{
-			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
-		}
-		catch (const std::out_of_range&)
-		{
-			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
-		}
-		catch (const std::length_error&)
-		{
-			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
-		}
-		catch (const std::bad_alloc&)
-		{
-			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
-		}
-		catch (const std::exception&)
-		{
-			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
-		}
-		catch (...)
-		{
-			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
-		}
-	}
-
-	SHARD_API void shard_GenericMethodSymbol_GenericMethodSymbol_destroy(shard_GenericMethodSymbol_t self)
-	{
-	if (!self)
-	{
-		return;
-	}
-	try
-	{
-		shard_release<shard::GenericMethodSymbol>(self);
-	}
-	catch (...)
-	{
-	}
-	}
-
-	SHARD_API int shard_GenericMethodSymbol_get_is_generic_instantiation(shard_GenericMethodSymbol_t self)
-	{
-	if (!self)
-	{
-		return 0;
-	}
-	try
-	{
-		auto result = self->get_is_generic_instantiation();
-		return (result ? 1 : 0);
-	}
-	catch (...)
-	{
-		return 0;
-	}
-	}
-
-	SHARD_API shard_status_t shard_GenericMethodSymbol_get_type_arguments(shard_GenericMethodSymbol_t self, shard_StructSymbol_t* buffer, size_t buffer_len, size_t* out_len)
-	{
-	if (!self)
-	{
-		return SHARD_STATUS_ERROR_NULL_POINTER;
-	}
-	try
-	{
-		auto result = self->get_type_arguments();
-		if (out_len)
-		{
-			*out_len = result.size();
-		}
-		if (buffer && buffer_len > 0)
-		{
-			const size_t count = result.size() < buffer_len ? result.size() : buffer_len;
-			for (size_t i = 0; i < count; ++i)
-			{
-				buffer[i] = static_cast<shard_StructSymbol_t>(result[i]);
-			}
-		}
-		return SHARD_STATUS_OK;
-	}
-		catch (const std::invalid_argument&)
-		{
-			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
-		}
-		catch (const std::out_of_range&)
-		{
-			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
-		}
-		catch (const std::length_error&)
-		{
-			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
-		}
-		catch (const std::bad_alloc&)
-		{
-			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
-		}
-		catch (const std::exception&)
-		{
-			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
-		}
-		catch (...)
-		{
-			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
-		}
-	}
-
-	SHARD_API shard_MethodSymbol_t shard_GenericMethodSymbol_get_underlaying_method(shard_GenericMethodSymbol_t self)
-	{
-	if (!self)
-	{
-		return nullptr;
-	}
-	try
-	{
-		auto result = self->get_underlaying_method();
-		return result;
-	}
-	catch (...)
-	{
-		return nullptr;
-	}
-	}
-
-	SHARD_API shard_status_t shard_GenericMethodSymbol_operator_assign_by_generic_method_symbol(shard_GenericMethodSymbol_t self, shard_GenericMethodSymbol_t other)
-	{
-	static_cast<void>(self);
-	static_cast<void>(other);
-	return SHARD_STATUS_ERROR_DELETED_OPERATION;
-	}
-
-	SHARD_API shard_status_t shard_GenericMethodSymbol_operator_assign_by_generic_method_symbol_move(shard_GenericMethodSymbol_t self, shard_GenericMethodSymbol_t other)
-	{
-	static_cast<void>(self);
-	static_cast<void>(other);
-	return SHARD_STATUS_ERROR_DELETED_OPERATION;
-	}
-
-	SHARD_API shard_status_t shard_GenericMethodSymbol_set_type_arguments(shard_GenericMethodSymbol_t self, shard_StructSymbol_t* type_arguments, size_t type_arguments_count)
-	{
-	if (!self)
-	{
-		return SHARD_STATUS_ERROR_NULL_POINTER;
-	}
-	try
-	{
-		self->set_type_arguments(std::span<shard::StructSymbol*>(type_arguments, type_arguments_count));
-		return SHARD_STATUS_OK;
-	}
-		catch (const std::invalid_argument&)
-		{
-			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
-		}
-		catch (const std::out_of_range&)
-		{
-			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
-		}
-		catch (const std::length_error&)
-		{
-			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
-		}
-		catch (const std::bad_alloc&)
-		{
-			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
-		}
-		catch (const std::exception&)
-		{
-			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
-		}
-		catch (...)
-		{
-			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
-		}
-	}
-
 	SHARD_API shard_status_t shard_GenericTypeSymbol_GenericTypeSymbol_create(shard_StructSymbol_t underlaying_type, shard_SyntaxSymbol_t parent, shard_GenericTypeSymbol_t* out_handle)
 	{
 	if (!out_handle)
@@ -41623,23 +41431,6 @@ extern "C"
 	try
 	{
 		auto result = self->get_is_async();
-		return (result ? 1 : 0);
-	}
-	catch (...)
-	{
-		return 0;
-	}
-	}
-
-	SHARD_API int shard_MethodSymbol_get_is_generic_instantiation(shard_MethodSymbol_t self)
-	{
-	if (!self)
-	{
-		return 0;
-	}
-	try
-	{
-		auto result = self->get_is_generic_instantiation();
 		return (result ? 1 : 0);
 	}
 	catch (...)
@@ -49977,23 +49768,6 @@ extern "C"
 	}
 	}
 
-	SHARD_API shard_GenericMethodSymbol_t shard_SymbolTable_find_generic_method(shard_SymbolTable_t self, shard_MethodSymbol_t underlaying, shard_StructSymbol_t* typeArguments, size_t typeArguments_count)
-	{
-	if (!self)
-	{
-		return nullptr;
-	}
-	try
-	{
-		auto result = self->find_generic_method(underlaying, std::span<shard::StructSymbol*>(typeArguments, typeArguments_count));
-		return result;
-	}
-	catch (...)
-	{
-		return nullptr;
-	}
-	}
-
 	SHARD_API shard_GenericTypeSymbol_t shard_SymbolTable_find_generic_type(shard_SymbolTable_t self, shard_StructSymbol_t underlaying, shard_StructSymbol_t* typeArguments, size_t typeArguments_count)
 	{
 	if (!self)
@@ -50054,23 +49828,6 @@ extern "C"
 	try
 	{
 		auto result = self->find_or_create_array_type(underlaying, static_cast<std::size_t>(size));
-		return result;
-	}
-	catch (...)
-	{
-		return nullptr;
-	}
-	}
-
-	SHARD_API shard_GenericMethodSymbol_t shard_SymbolTable_find_or_create_generic_method(shard_SymbolTable_t self, shard_MethodSymbol_t underlaying, shard_StructSymbol_t* typeArguments, size_t typeArguments_count, shard_StructSymbol_t returnType)
-	{
-	if (!self)
-	{
-		return nullptr;
-	}
-	try
-	{
-		auto result = self->find_or_create_generic_method(underlaying, std::span<shard::StructSymbol*>(typeArguments, typeArguments_count), returnType);
 		return result;
 	}
 	catch (...)

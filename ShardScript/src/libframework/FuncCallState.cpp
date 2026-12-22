@@ -12,15 +12,16 @@
 #include <shard/semantic/SymbolTable.hpp>
 #include <shard/semantic/symbols/AccessorSymbol.hpp>
 #include <shard/semantic/symbols/ConstructorSymbol.hpp>
-#include <shard/semantic/symbols/GenericMethodSymbol.hpp>
 #include <shard/semantic/symbols/GenericTypeSymbol.hpp>
 #include <shard/semantic/symbols/MethodSymbol.hpp>
 #include <shard/semantic/symbols/ParameterSymbol.hpp>
 #include <shard/semantic/symbols/PropertySymbol.hpp>
 #include <shard/semantic/symbols/StructSymbol.hpp>
+#include <shard/semantic/symbols/TypeParameterSymbol.hpp>
 
 #include <gmt/Allocator.hpp>
 #include <gmt/InlineVector.hpp>
+#include <gmt/SmallVector.hpp>
 
 #include <cstring>
 #include <stdexcept>
@@ -355,13 +356,51 @@ bool FuncCallState::is_nullable_argument(std::size_t index) const
 		return false;
 
 	StructSymbol* type = parameters[parameterIndex]->get_type();
-	if (type != nullptr && m_method->get_is_generic_instantiation())
+	if (type == nullptr)
+		return false;
+
+	if (type->get_kind() == SyntaxKind::NullableType)
+		return true;
+
+	const std::span<const RuntimeTypeArgument> typeArguments = m_frame != nullptr
+		? m_frame->get_type_arguments()
+		: std::span<const RuntimeTypeArgument>();
+
+	if (!typeArguments.empty())
 	{
-		const std::span<StructSymbol* const> arguments = static_cast<GenericMethodSymbol*>(m_method)->get_type_arguments();
-		type = m_vm.get_model().substitute_type(type, arguments);
+		if (type->get_kind() == SyntaxKind::TypeParameter)
+		{
+			const std::uint16_t slot = static_cast<TypeParameterSymbol*>(type)->get_type_argument_index();
+			return slot < typeArguments.size() && typeArguments[slot].is_nullable();
+		}
+
+		if (m_vm.get_model().contains_type_parameter(type))
+		{
+			SymbolTable& table = m_vm.get_model().get_table();
+			gmt::small_vector<StructSymbol*, 8> argSymbols;
+			for (const RuntimeTypeArgument& arg : typeArguments)
+				argSymbols.push_back(arg.to_symbol(table));
+
+			type = m_vm.get_model().substitute_type(type, argSymbols.span());
+		}
 	}
 
 	return type != nullptr && type->get_kind() == SyntaxKind::NullableType;
+}
+
+std::span<const RuntimeTypeArgument> FuncCallState::get_type_arguments() const
+{
+	return m_frame != nullptr ? m_frame->get_type_arguments() : std::span<const RuntimeTypeArgument>();
+}
+
+RuntimeTypeArgument FuncCallState::get_type_argument(std::size_t index) const
+{
+	return m_frame != nullptr ? m_frame->get_type_argument(index) : RuntimeTypeArgument();
+}
+
+const TypeShape* FuncCallState::get_type_argument_shape(std::size_t index) const
+{
+	return get_type_argument(index).shape();
 }
 
 bool FuncCallState::get_nullable_has_value(std::size_t index) const
@@ -554,14 +593,24 @@ void FuncCallState::throw_argument_out_of_range(std::wstring_view message)
 
 InvokeResult FuncCallState::try_invoke_method(MethodSymbol* method, std::span<const ObjectInstance> args)
 {
+	return try_invoke_method(method, args, {});
+}
+
+InvokeResult FuncCallState::try_invoke_method(MethodSymbol* method, std::span<const ObjectInstance> args, std::span<const RuntimeTypeArgument> typeArgs)
+{
 	ObjectInstance exception = ObjectInstance::null();
-	ObjectInstance result = m_vm.try_invoke(method, args, exception);
+	ObjectInstance result = m_vm.try_invoke(method, args, exception, nullptr, 0, typeArgs);
 	return InvokeResult(result, exception);
 }
 
 InvokeResult FuncCallState::try_invoke_method(MethodSymbol* method, std::initializer_list<ObjectInstance> args)
 {
-	return try_invoke_method(method, std::span<const ObjectInstance>(args.begin(), args.size()));
+	return try_invoke_method(method, std::span<const ObjectInstance>(args.begin(), args.size()), {});
+}
+
+InvokeResult FuncCallState::try_invoke_method(MethodSymbol* method, std::initializer_list<ObjectInstance> args, std::initializer_list<RuntimeTypeArgument> typeArgs)
+{
+	return try_invoke_method(method, std::span<const ObjectInstance>(args.begin(), args.size()), std::span<const RuntimeTypeArgument>(typeArgs.begin(), typeArgs.size()));
 }
 
 ObjectInstance FuncCallState::invoke_native(FuncHandler handler, std::span<const ObjectInstance> args)
@@ -680,8 +729,25 @@ InvokeResult FuncCallState::new_object(StructSymbol* type, ConstructorSymbol* ct
 	for (const ObjectInstance& arg : args)
 		fullArgs.push_back(arg);
 
+	gmt::small_vector<RuntimeTypeArgument, 8> ownerTypeArgs;
+	if (shape != nullptr)
+	{
+		for (StructSymbol* arg : shape->get_generic_arguments())
+		{
+			if (arg == nullptr)
+			{
+				ownerTypeArgs.push_back(RuntimeTypeArgument());
+				continue;
+			}
+
+			const bool isNullable = arg->get_kind() == SyntaxKind::NullableType;
+			const TypeShape* argShape = m_vm.get_pragmatic().find_or_create_type_shape(m_vm.get_model(), arg);
+			ownerTypeArgs.push_back(RuntimeTypeArgument(argShape, isNullable));
+		}
+	}
+
 	ObjectInstance exception = ObjectInstance::null();
-	m_vm.try_invoke(ctor, fullArgs.get_vector(), exception);
+	m_vm.try_invoke(ctor, fullArgs.get_vector(), exception, nullptr, 0, ownerTypeArgs.span());
 
 	if (exception != nullptr)
 		return InvokeResult(ObjectInstance::null(), exception);
@@ -754,7 +820,24 @@ Borrowed<ObjectInstance> FuncCallState::new_object_into(std::byte* destination, 
 		for (const ObjectInstance& arg : args)
 			fullArgs.push_back(arg);
 
-		m_vm.try_invoke(ctor, fullArgs.get_vector(), exception);
+		gmt::small_vector<RuntimeTypeArgument, 8> ownerTypeArgs;
+		if (shape != nullptr)
+		{
+			for (StructSymbol* arg : shape->get_generic_arguments())
+			{
+				if (arg == nullptr)
+				{
+					ownerTypeArgs.push_back(RuntimeTypeArgument());
+					continue;
+				}
+
+				const bool isNullable = arg->get_kind() == SyntaxKind::NullableType;
+				const TypeShape* argShape = m_vm.get_pragmatic().find_or_create_type_shape(m_vm.get_model(), arg);
+				ownerTypeArgs.push_back(RuntimeTypeArgument(argShape, isNullable));
+			}
+		}
+
+		m_vm.try_invoke(ctor, fullArgs.get_vector(), exception, nullptr, 0, ownerTypeArgs.span());
 	}
 
 	if (exception != nullptr)
