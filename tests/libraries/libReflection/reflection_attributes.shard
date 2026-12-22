@@ -1,0 +1,177 @@
+using stdio;
+using reflection;
+
+namespace refl_attrs;
+
+[Service]
+[Tag("core", "v2")]
+struct Widget
+{
+    [Column("widget_id")]
+    public Id: int;
+
+    [Cached]
+    public Label -> string { get; set; }
+
+    [Factory("default")]
+    public new(id: int)
+    {
+        this.Id = id;
+        this.Label = "";
+    }
+
+    [Route("GET", "/widget")]
+    public func Describe() -> string
+    {
+        return this.Label;
+    }
+
+    [Commutative]
+    public static operator +(a: Widget, b: Widget) -> Widget
+    {
+        return new Widget(a.Id + b.Id);
+    }
+
+    [ReadOnlyIndexer]
+    public Item[i: int] -> int
+    {
+        get { return this.Id + i; }
+    }
+}
+
+[Contract("public")]
+interface IWidget
+{
+    [Action("render")]
+    func Render() -> void;
+}
+
+[FlagsMarker]
+enum Mode
+{
+    Fast,
+    Safe
+}
+
+[Callback("sync")]
+delegate Handler(x: int) -> void;
+
+func assert_true(cond: bool, label: string) -> void
+{
+    if (!cond)
+    {
+        println("FAIL: " + label);
+    }
+}
+
+func Main() -> void
+{
+    widgetType: Type = typeof<Widget>();
+
+    assert_true(widgetType.get_attributes().Count == 2, "Widget attr count");
+    assert_true(widgetType.has_attribute("Service"), "Widget has Service");
+    assert_true(widgetType.has_attribute("Tag"), "Widget has Tag");
+    assert_true(!widgetType.has_attribute("Missing"), "Widget !has Missing");
+
+    tagAttr: AttributeInfo? = widgetType.get_attribute("Tag");
+    assert_true(tagAttr != null, "Widget get_attribute Tag");
+    if (tagAttr != null)
+    {
+        assert_true(tagAttr.name == "Tag", "Tag name");
+        args: ReflectionEnumerable<string> = tagAttr.get_arguments();
+        assert_true(args.Count == 2, "Tag arg count");
+        assert_true(args[0] == "core", "Tag arg 0");
+        assert_true(args[1] == "v2", "Tag arg 1");
+    }
+
+    missingAttr: AttributeInfo? = widgetType.get_attribute("Nope");
+    assert_true(missingAttr == null, "Widget missing attr is null");
+
+    serviceAttr: AttributeInfo? = widgetType.get_attribute("Service");
+    assert_true(serviceAttr != null, "Service found");
+    if (serviceAttr != null)
+    {
+        assert_true(serviceAttr.get_arguments().Count == 0, "Service 0 args");
+    }
+
+    // Field attribute
+    for f in widgetType.get_fields()
+    {
+        if (f.name == "Id")
+        {
+            assert_true(f.has_attribute("Column"), "Id has Column");
+            col: AttributeInfo? = f.get_attribute("Column");
+            assert_true(col != null, "Id Column non-null");
+            if (col != null)
+            {
+                assert_true(col.get_arguments().Count == 1 and col.get_arguments()[0] == "widget_id", "Column arg");
+            }
+        }
+    }
+
+    // Property attribute
+    for p in widgetType.get_properties()
+    {
+        if (p.name == "Label")
+        {
+            assert_true(p.has_attribute("Cached"), "Label has Cached");
+            assert_true(p.get_attributes().Count == 1, "Label attr count");
+        }
+    }
+
+    // Constructor attribute
+    ctors: ReflectionEnumerable<ConstructorInfo> = widgetType.get_constructors();
+    assert_true(ctors.Count == 1, "Widget ctor count");
+    assert_true(ctors[0].has_attribute("Factory"), "ctor has Factory");
+    factory: AttributeInfo? = ctors[0].get_attribute("Factory");
+    assert_true(factory != null, "Factory non-null");
+    if (factory != null)
+    {
+        assert_true(factory.get_arguments()[0] == "default", "Factory arg");
+    }
+
+    // Method attribute
+    for m in widgetType.get_methods()
+    {
+        if (m.name == "Describe")
+        {
+            assert_true(m.has_attribute("Route"), "Describe has Route");
+            route: AttributeInfo? = m.get_attribute("Route");
+            assert_true(route != null, "Route non-null");
+            if (route != null)
+            {
+                rargs: ReflectionEnumerable<string> = route.get_arguments();
+                assert_true(rargs.Count == 2 and rargs[0] == "GET" and rargs[1] == "/widget", "Route args");
+            }
+        }
+    }
+
+    // Operator attribute
+    ops: ReflectionEnumerable<OperatorInfo> = widgetType.get_operators();
+    assert_true(ops.Count == 1, "Widget op count");
+    assert_true(ops[0].has_attribute("Commutative"), "op has Commutative");
+
+    // Indexator attribute
+    idxs: ReflectionEnumerable<IndexatorInfo> = widgetType.get_indexators();
+    assert_true(idxs.Count == 1, "Widget indexator count");
+    assert_true(idxs[0].has_attribute("ReadOnlyIndexer"), "idx has ReadOnlyIndexer");
+
+    // Interface, Enum, Delegate attributes
+    ifaceType: Type = typeof<IWidget>();
+    assert_true(ifaceType.has_attribute("Contract"), "IWidget has Contract");
+    for m in ifaceType.get_methods()
+    {
+        if (m.name == "Render")
+        {
+            assert_true(m.has_attribute("Action"), "Render has Action");
+        }
+    }
+
+    enumType: Type = typeof<Mode>();
+    assert_true(enumType.has_attribute("FlagsMarker"), "Mode has FlagsMarker");
+
+    delType: Type = typeof<Handler>();
+    assert_true(delType.has_attribute("Callback"), "Handler has Callback");
+
+    println("reflection attributes tests done");
+}

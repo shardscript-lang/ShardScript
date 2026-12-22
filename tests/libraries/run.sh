@@ -101,8 +101,8 @@ run_script()
 }
 
 failed=0
-for script in tests/libraries/*.shard; do
-	name="$(basename "$script")"
+while IFS= read -r script; do
+	name="${script#tests/libraries/}"
 
 	normal="$(run_script "$script" --stats)"
 	read -r -a stats <<< "$(printf '%s\n' "$normal" | grep '^\[stats\]' | head -1 | tr '\n' ' ')"
@@ -110,12 +110,12 @@ for script in tests/libraries/*.shard; do
 	pinned="$(run_script "$script" --gc-stress)"
 
 	if diff -q <(program_output "$normal") <(program_output "$pinned") > /dev/null; then
-		printf '%-28s ok    %s\n' "$name" "${stats[*]:-}"
+		printf '%-42s ok    %s\n' "$name" "${stats[*]:-}"
 	else
-		printf '%-28s FAIL  output changes when the collector reconciles per allocation\n' "$name"
+		printf '%-42s FAIL  output changes when the collector reconciles per allocation\n' "$name"
 		diff <(program_output "$normal") <(program_output "$pinned") | head -20 | sed 's/^/    /'
 		failed=1
 	fi
-done
+done < <(find tests/libraries -type f -name '*.shard' | sort)
 
 exit $failed

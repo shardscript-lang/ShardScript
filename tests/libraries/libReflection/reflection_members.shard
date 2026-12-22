@@ -1,0 +1,347 @@
+using stdio;
+using reflection;
+using collections;
+
+namespace refl_members;
+
+struct Sample
+{
+    public A: int;
+    private B: string;
+    public weak Ref: Sample?;
+    public static Counter: int;
+
+    public Auto -> int { get; set; }
+    public ReadOnly -> int { get { return this.A; } }
+    public PrivateProp -> int { get; set; }
+
+    public new(a: int)
+    {
+        this.A = a;
+        this.B = "";
+        this.Ref = null;
+    }
+
+    private new(a: int, b: string)
+    {
+        this.A = a;
+        this.B = b;
+        this.Ref = null;
+    }
+
+    public static operator +(left: Sample, right: Sample) -> Sample
+    {
+        return new Sample(left.A + right.A);
+    }
+
+    public static operator ==(left: Sample, right: Sample) -> bool
+    {
+        return left.A == right.A;
+    }
+
+    public Item[index: int] -> int
+    {
+        get { return this.A + index; }
+        set { this.A = value; }
+    }
+
+    public func Identity<T>(value: T) -> T
+    {
+        return value;
+    }
+
+    private func Hidden() -> void
+    {
+    }
+
+    public func MutateAndThrow(x: int) -> void
+    {
+        this.A = x;
+        Sample.Counter = x;
+        throw new RuntimeException();
+    }
+
+    public func PureRead() -> int
+    {
+        return this.A;
+    }
+}
+
+interface IGreeter
+{
+    func Greet(name: string) -> string;
+}
+
+func assert_true(cond: bool, label: string) -> void
+{
+    if (!cond)
+    {
+        println("FAIL: " + label);
+    }
+}
+
+func find_field(info: Type, name: string) -> FieldInfo?
+{
+    for f in info.get_fields()
+    {
+        if (f.name == name)
+        {
+            return f;
+        }
+    }
+    return null;
+}
+
+func find_property(info: Type, name: string) -> PropertyInfo?
+{
+    for p in info.get_properties()
+    {
+        if (p.name == name)
+        {
+            return p;
+        }
+    }
+    return null;
+}
+
+func find_method(info: Type, name: string) -> MethodInfo?
+{
+    for m in info.get_methods()
+    {
+        if (m.name == name)
+        {
+            return m;
+        }
+    }
+    return null;
+}
+
+func test_constructors() -> void
+{
+    t: Type = typeof<Sample>();
+    ctors: ReflectionEnumerable<ConstructorInfo> = t.get_constructors();
+    assert_true(ctors.Count == 2, "Sample ctor count");
+
+    publicCount: int = 0;
+    privateCount: int = 0;
+    for c in ctors
+    {
+        assert_true(c.declaringType == t, "ctor declaringType");
+        assert_true(!c.isNative, "managed ctor not native");
+        if (c.isPublic)
+        {
+            publicCount = publicCount + 1;
+            assert_true(c.get_parameters().Count == 1, "public ctor param count");
+            assert_true(c.get_parameters()[0].position == 0, "public ctor param 0 pos");
+        }
+        else
+        {
+            privateCount = privateCount + 1;
+            assert_true(c.get_parameters().Count == 2, "private ctor param count");
+            assert_true(c.get_parameters()[1].position == 1, "private ctor param 1 pos");
+        }
+    }
+    assert_true(publicCount == 1, "one public ctor");
+    assert_true(privateCount == 1, "one private ctor");
+}
+
+func test_operators() -> void
+{
+    t: Type = typeof<Sample>();
+    ops: ReflectionEnumerable<OperatorInfo> = t.get_operators();
+    assert_true(ops.Count == 2, "Sample operator count");
+
+    sawPlus: bool = false;
+    sawEq: bool = false;
+    for op in ops
+    {
+        assert_true(op.isStatic, "op isStatic");
+        assert_true(op.isPublic, "op isPublic");
+        assert_true(!op.isNative, "op not native");
+        assert_true(op.declaringType == t, "op declaringType");
+        assert_true(op.get_parameters().Count == 2, "op param count");
+        if (op.symbol == "+")
+        {
+            sawPlus = true;
+            assert_true(op.returnType == t, "op + returnType");
+        }
+        if (op.symbol == "==")
+        {
+            sawEq = true;
+            assert_true(op.returnType == typeof<bool>(), "op == returnType");
+        }
+    }
+    assert_true(sawPlus, "saw + operator");
+    assert_true(sawEq, "saw == operator");
+}
+
+func test_indexators() -> void
+{
+    t: Type = typeof<Sample>();
+    indexators: ReflectionEnumerable<IndexatorInfo> = t.get_indexators();
+    assert_true(indexators.Count == 1, "Sample indexator count");
+    idx: IndexatorInfo = indexators[0];
+    assert_true(idx.propertyType == typeof<int>(), "indexator returnType");
+    assert_true(!idx.isStatic, "indexator not static");
+    assert_true(idx.isPublic, "indexator isPublic");
+    assert_true(idx.canRead, "indexator canRead");
+    assert_true(idx.canWrite, "indexator canWrite");
+    assert_true(idx.isGetterPublic, "indexator isGetterPublic");
+    assert_true(idx.isSetterPublic, "indexator isSetterPublic");
+    assert_true(idx.declaringType == t, "indexator declaringType");
+    assert_true(idx.get_parameters().Count == 1, "indexator param count");
+    assert_true(idx.get_parameters()[0].name == "index", "indexator param name");
+    assert_true(idx.get_parameters()[0].position == 0, "indexator param position");
+}
+
+func test_fields() -> void
+{
+    t: Type = typeof<Sample>();
+
+    a: FieldInfo? = find_field(t, "A");
+    assert_true(a != null, "find A");
+    if (a != null)
+    {
+        assert_true(a.isPublic, "A isPublic");
+        assert_true(!a.isWeak, "A !isWeak");
+        assert_true(a.offset >= 0, "A offset >= 0");
+        assert_true(a.declaringType == t, "A declaringType");
+    }
+
+    b: FieldInfo? = find_field(t, "B");
+    assert_true(b != null, "find B");
+    if (b != null)
+    {
+        assert_true(!b.isPublic, "B !isPublic");
+        assert_true(b.offset > 0, "B offset > 0");
+    }
+
+    refField: FieldInfo? = find_field(t, "Ref");
+    assert_true(refField != null, "find Ref");
+    if (refField != null)
+    {
+        assert_true(refField.isWeak, "Ref isWeak");
+    }
+
+    counter: FieldInfo? = find_field(t, "Counter");
+    assert_true(counter != null, "find Counter");
+    if (counter != null)
+    {
+        assert_true(counter.isStatic, "Counter isStatic");
+        assert_true(counter.offset == -1, "Counter offset == -1");
+    }
+}
+
+func test_properties() -> void
+{
+    t: Type = typeof<Sample>();
+
+    autoProp: PropertyInfo? = find_property(t, "Auto");
+    assert_true(autoProp != null, "find Auto");
+    if (autoProp != null)
+    {
+        assert_true(autoProp.isPublic, "Auto isPublic");
+        assert_true(autoProp.canRead, "Auto canRead");
+        assert_true(autoProp.canWrite, "Auto canWrite");
+        assert_true(autoProp.hasBackingField, "Auto hasBackingField");
+        assert_true(autoProp.isGetterPublic, "Auto isGetterPublic");
+        assert_true(autoProp.isSetterPublic, "Auto isSetterPublic");
+        assert_true(autoProp.declaringType == t, "Auto declaringType");
+    }
+
+    roProp: PropertyInfo? = find_property(t, "ReadOnly");
+    assert_true(roProp != null, "find ReadOnly");
+    if (roProp != null)
+    {
+        assert_true(roProp.canRead, "ReadOnly canRead");
+        assert_true(!roProp.canWrite, "ReadOnly !canWrite");
+        assert_true(!roProp.hasBackingField, "ReadOnly !hasBackingField");
+    }
+
+    psProp: PropertyInfo? = find_property(t, "PrivateProp");
+    assert_true(psProp != null, "find PrivateProp");
+    if (psProp != null)
+    {
+        assert_true(psProp.canRead and psProp.canWrite, "PrivateProp rw");
+        assert_true(psProp.isGetterPublic, "PrivateProp getter public");
+        assert_true(psProp.isSetterPublic, "PrivateProp setter public");
+    }
+}
+
+func test_methods() -> void
+{
+    t: Type = typeof<Sample>();
+
+    id: MethodInfo? = find_method(t, "Identity");
+    assert_true(id != null, "find Identity");
+    if (id != null)
+    {
+        assert_true(id.isPublic, "Identity isPublic");
+        assert_true(!id.isVirtual, "Identity !isVirtual");
+        assert_true(!id.isAsync, "Identity !isAsync");
+        assert_true(!id.isNative, "Identity !isNative");
+        assert_true(id.isGenericDefinition, "Identity isGenericDefinition");
+        assert_true(id.get_type_parameters().Count == 1, "Identity type param count");
+        assert_true(id.get_type_parameters()[0].name == "T", "Identity type param name");
+        assert_true(id.declaringType == t, "Identity declaringType");
+    }
+
+    hidden: MethodInfo? = find_method(t, "Hidden");
+    assert_true(hidden != null, "find Hidden");
+    if (hidden != null)
+    {
+        assert_true(!hidden.isPublic, "Hidden !isPublic");
+        assert_true(!hidden.isGenericDefinition, "Hidden !isGenericDefinition");
+    }
+
+    mut: MethodInfo? = find_method(t, "MutateAndThrow");
+    assert_true(mut != null, "find MutateAndThrow");
+    if (mut != null)
+    {
+        assert_true(mut.mayThrow, "MutateAndThrow mayThrow");
+        assert_true(mut.mutatesInstance, "MutateAndThrow mutatesInstance");
+        assert_true(mut.mutatesStatic, "MutateAndThrow mutatesStatic");
+    }
+
+    pure: MethodInfo? = find_method(t, "PureRead");
+    assert_true(pure != null, "find PureRead");
+    if (pure != null)
+    {
+        assert_true(!pure.mayThrow, "PureRead !mayThrow");
+        assert_true(!pure.mutatesInstance, "PureRead !mutatesInstance");
+        assert_true(!pure.mutatesStatic, "PureRead !mutatesStatic");
+        assert_true(!pure.mutatesArguments, "PureRead !mutatesArguments");
+    }
+
+    greeterType: Type = typeof<IGreeter>();
+    greet: MethodInfo? = find_method(greeterType, "Greet");
+    assert_true(greet != null, "find IGreeter.Greet");
+    if (greet != null)
+    {
+        assert_true(greet.isVirtual, "IGreeter.Greet isVirtual");
+        assert_true(greet.isPublic, "IGreeter.Greet isPublic");
+    }
+
+    // Native method metadata check (on Type.get_type)
+    reflType: Type = typeof<Type>();
+    getTypeMethod: MethodInfo? = find_method(reflType, "get_type");
+    assert_true(getTypeMethod != null, "find Type.get_type");
+    if (getTypeMethod != null)
+    {
+        assert_true(getTypeMethod.isNative, "Type.get_type isNative");
+        params: ReflectionEnumerable<ParameterInfo> = getTypeMethod.get_parameters();
+        assert_true(params.Count == 1, "Type.get_type param count");
+        assert_true(params[0].escapeContract == EscapeContract.BorrowedReference, "Type.get_type param borrow");
+    }
+}
+
+func Main() -> void
+{
+    test_constructors();
+    test_operators();
+    test_indexators();
+    test_fields();
+    test_properties();
+    test_methods();
+    println("reflection members tests done");
+}

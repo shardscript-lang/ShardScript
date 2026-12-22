@@ -1,0 +1,89 @@
+using stdio;
+using reflection;
+
+namespace refl_discovery;
+
+struct Alpha
+{
+    public Value: int;
+}
+
+struct Beta
+{
+    public Value: string;
+}
+
+func assert_true(cond: bool, label: string) -> void
+{
+    if (!cond)
+    {
+        println("FAIL: " + label);
+    }
+}
+
+func Main() -> void
+{
+    found: Type? = Type.try_get_type("Alpha");
+    assert_true(found != null, "try_get_type Alpha found");
+    if (found != null)
+    {
+        unwrapped: Type = found;
+        assert_true(unwrapped.fullName == "refl_discovery.Alpha", "try_get_type Alpha fullName");
+    }
+
+    missing: Type? = Type.try_get_type("DefinitelyDoesNotExist");
+    assert_true(missing == null, "try_get_type missing is null");
+
+    allTypes: ReflectionEnumerable<Type> = Type.get_types();
+    assert_true(allTypes.Count > 0, "get_types non-empty");
+    sawInt: bool = false;
+    sawAlpha: bool = false;
+    for t in allTypes
+    {
+        if (t.name == "int")
+        {
+            sawInt = true;
+        }
+        if (t.fullName == "refl_discovery.Alpha")
+        {
+            sawAlpha = true;
+        }
+    }
+    assert_true(sawInt, "get_types contains int");
+    assert_true(sawAlpha, "get_types contains refl_discovery.Alpha");
+
+    nsTypes: ReflectionEnumerable<Type> = Type.get_types_in_namespace("refl_discovery");
+    assert_true(nsTypes.Count == 2, "refl_discovery has 2 types");
+    sawBeta: bool = false;
+    for t in nsTypes
+    {
+        if (t.name == "Beta")
+        {
+            sawBeta = true;
+        }
+    }
+    assert_true(sawBeta, "refl_discovery contains Beta");
+
+    emptyNs: ReflectionEnumerable<Type> = Type.get_types_in_namespace("no.such.namespace");
+    assert_true(emptyNs.Count == 0, "missing namespace returns empty");
+
+    namespaces: ReflectionEnumerable<string> = Type.get_namespaces();
+    assert_true(namespaces.Count > 0, "get_namespaces non-empty");
+    sawDiscovery: bool = false;
+    sawReflection: bool = false;
+    for ns in namespaces
+    {
+        if (ns == "refl_discovery")
+        {
+            sawDiscovery = true;
+        }
+        if (ns == "reflection")
+        {
+            sawReflection = true;
+        }
+    }
+    assert_true(sawDiscovery, "get_namespaces contains refl_discovery");
+    assert_true(sawReflection, "get_namespaces contains reflection");
+
+    println("reflection discovery tests done");
+}

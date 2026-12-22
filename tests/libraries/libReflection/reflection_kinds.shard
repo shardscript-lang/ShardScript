@@ -1,0 +1,226 @@
+using stdio;
+using reflection;
+
+namespace refl_kinds;
+
+enum Status
+{
+    Idle = 0,
+    Running = 5,
+    Done = 10
+}
+
+enum Permissions : flags
+{
+    Read,
+    Write,
+    Execute
+}
+
+delegate Transform(x: int, label: string) -> bool;
+
+interface IMarker
+{
+}
+
+interface IChild
+{
+}
+
+struct Holder<T> where T : IMarker
+{
+    public Item: T;
+
+    public new(item: T)
+    {
+        this.Item = item;
+    }
+}
+
+struct Tag : IMarker, IChild
+{
+    public Id: int;
+
+    public new(id: int)
+    {
+        this.Id = id;
+    }
+}
+
+struct Resource
+{
+    public Value: int;
+
+    public new(v: int)
+    {
+        this.Value = v;
+    }
+
+    public drop
+    {
+        this.Value = 0;
+    }
+}
+
+func assert_true(cond: bool, label: string) -> void
+{
+    if (!cond)
+    {
+        println("FAIL: " + label);
+    }
+}
+
+func test_enums() -> void
+{
+    statusType: Type = typeof<Status>();
+    assert_true(statusType.isEnum, "Status isEnum");
+    assert_true(!statusType.isFlags, "Status !isFlags");
+    values: ReflectionEnumerable<EnumValueInfo> = statusType.get_enum_values();
+    assert_true(values.Count == 3, "Status value count");
+    assert_true(values[0].name == "Idle" and values[0].value == 0, "Status.Idle");
+    assert_true(values[1].name == "Running" and values[1].value == 5, "Status.Running");
+    assert_true(values[2].name == "Done" and values[2].value == 10, "Status.Done");
+    assert_true(values[0].declaringType == statusType, "EnumValueInfo declaringType");
+
+    permType: Type = typeof<Permissions>();
+    assert_true(permType.isEnum, "Permissions isEnum");
+    assert_true(permType.isFlags, "Permissions isFlags");
+    pvals: ReflectionEnumerable<EnumValueInfo> = permType.get_enum_values();
+    assert_true(pvals.Count == 3, "Permissions count");
+    assert_true(pvals[0].name == "Read" and pvals[0].value == 1, "Permissions.Read == 1");
+    assert_true(pvals[1].name == "Write" and pvals[1].value == 2, "Permissions.Write == 2");
+    assert_true(pvals[2].name == "Execute" and pvals[2].value == 4, "Permissions.Execute == 4");
+}
+
+func test_delegates() -> void
+{
+    delType: Type = typeof<Transform>();
+    assert_true(delType.isDelegate, "Transform isDelegate");
+    assert_true(!delType.isAsync, "Transform !isAsync");
+
+    ret: Type? = delType.get_delegate_return_type();
+    assert_true(ret != null, "Transform return non-null");
+    if (ret != null)
+    {
+        unwrapped: Type = ret;
+        assert_true(unwrapped == typeof<bool>(), "Transform return bool");
+    }
+
+    params: ReflectionEnumerable<ParameterInfo> = delType.get_delegate_parameters();
+    assert_true(params.Count == 2, "Transform param count");
+    assert_true(params[0].name == "x" and params[0].parameterType == typeof<int>(), "Transform param 0");
+    assert_true(params[0].position == 0, "Transform param 0 position");
+    assert_true(params[1].name == "label" and params[1].parameterType == typeof<string>(), "Transform param 1");
+    assert_true(params[1].position == 1, "Transform param 1 position");
+}
+
+func test_generics_and_type_params() -> void
+{
+    holderDef: Type = Type.get_type("Holder");
+    assert_true(holderDef.isGenericDefinition, "Holder isGenericDefinition");
+    assert_true(!holderDef.isConstructedGeneric, "Holder !isConstructedGeneric");
+    assert_true(holderDef.get_generic_arguments().Count == 0, "Holder def generic args empty");
+
+    defFromSelf: Type? = holderDef.get_generic_definition();
+    assert_true(defFromSelf != null, "Holder def non-null");
+    if (defFromSelf != null)
+    {
+        unwrapped: Type = defFromSelf;
+        assert_true(unwrapped == holderDef, "Holder def == Holder");
+    }
+
+    tparams: ReflectionEnumerable<Type> = holderDef.get_type_parameters();
+    assert_true(tparams.Count == 1, "Holder type param count");
+    tp: Type = tparams[0];
+    assert_true(tp.isTypeParameter, "T isTypeParameter");
+    assert_true(tp.name == "T", "T name");
+    assert_true(tp.typeParameterIndex == 0, "T index == 0");
+
+    constraints: ReflectionEnumerable<Type> = tp.get_constraints();
+    assert_true(constraints.Count == 1, "T constraint count");
+    assert_true(constraints[0] == typeof<IMarker>(), "T constraint IMarker");
+
+    holderTag: Type = typeof<Holder<Tag>>();
+    assert_true(!holderTag.isGenericDefinition, "Holder<Tag> !isGenericDefinition");
+    assert_true(holderTag.isConstructedGeneric, "Holder<Tag> isConstructedGeneric");
+
+    gdef: Type? = holderTag.get_generic_definition();
+    assert_true(gdef != null, "Holder<Tag> generic def");
+    if (gdef != null)
+    {
+        unwrapped: Type = gdef;
+        assert_true(unwrapped == holderDef, "Holder<Tag> def == Holder");
+    }
+
+    gargs: ReflectionEnumerable<Type> = holderTag.get_generic_arguments();
+    assert_true(gargs.Count == 1, "Holder<Tag> generic args count");
+    assert_true(gargs[0] == typeof<Tag>(), "Holder<Tag> generic arg Tag");
+}
+
+func test_kind_flags_and_relationships() -> void
+{
+    assert_true(typeof<int>().isPrimitive, "int isPrimitive");
+    assert_true(typeof<Tag>().isStruct, "Tag isStruct");
+    assert_true(typeof<IMarker>().isInterface, "IMarker isInterface");
+    assert_true(typeof<Status>().isEnum, "Status isEnum");
+    assert_true(typeof<Transform>().isDelegate, "Transform isDelegate");
+    assert_true(typeof<int[]>().isArray, "int[] isArray");
+    assert_true(typeof<int?>().isNullable, "int? isNullable");
+    assert_true(typeof<int>().typeParameterIndex == -1, "int typeParameterIndex == -1");
+
+    tagType: Type = typeof<Tag>();
+    childType: Type = typeof<IChild>();
+    markerType: Type = typeof<IMarker>();
+
+    assert_true(tagType.implements(childType), "Tag implements IChild");
+    assert_true(tagType.implements(markerType), "Tag implements IMarker");
+    assert_true(!markerType.implements(tagType), "IMarker !implements Tag");
+
+    assert_true(tagType.is_assignable_to(markerType), "Tag assignable to IMarker");
+    assert_true(!markerType.is_assignable_to(tagType), "IMarker !assignable to Tag");
+
+    tag: Tag = new Tag(7);
+    assert_true(markerType.is_instance(tag), "IMarker.is_instance(tag)");
+    assert_true(tagType.is_instance(tag), "Tag.is_instance(tag)");
+    assert_true(!typeof<Resource>().is_instance(tag), "!Resource.is_instance(tag)");
+
+    nullTag: Tag? = null;
+    assert_true(typeof<Tag?>().is_instance(nullTag), "Tag?.is_instance(null)");
+    assert_true(!tagType.is_instance(nullTag), "!Tag.is_instance(null)");
+}
+
+func test_layout() -> void
+{
+    intType: Type = typeof<int>();
+    assert_true(intType.size > 0, "int size > 0");
+    assert_true(intType.objectBytes >= intType.size, "int objectBytes >= size");
+    assert_true(!intType.isReference, "int !isReference");
+    assert_true(!intType.hasDrop, "int !hasDrop");
+
+    tagType: Type = typeof<Tag>();
+    assert_true(tagType.size > 0, "Tag size > 0");
+    assert_true(tagType.slotCount == 1, "Tag slotCount == 1");
+    assert_true(!tagType.hasDrop, "Tag !hasDrop");
+
+    resType: Type = typeof<Resource>();
+    assert_true(resType.hasDrop, "Resource hasDrop");
+
+    voidType: Type = Type.get_type("void");
+    assert_true(voidType.size == 0, "void size == 0");
+    assert_true(voidType.objectBytes == 0, "void objectBytes == 0");
+
+    holderDef: Type = Type.get_type("Holder");
+    assert_true(holderDef.size == 0, "open generic size == 0");
+    assert_true(holderDef.slotCount == 0, "open generic slotCount == 0");
+    assert_true(!holderDef.hasDrop, "open generic !hasDrop");
+}
+
+func Main() -> void
+{
+    test_enums();
+    test_delegates();
+    test_generics_and_type_params();
+    test_kind_flags_and_relationships();
+    test_layout();
+    println("reflection kinds tests done");
+}
