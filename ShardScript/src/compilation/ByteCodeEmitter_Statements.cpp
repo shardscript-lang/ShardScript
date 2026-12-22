@@ -261,7 +261,14 @@ void ByteCodeEmitter::visit_variable_statement(const VariableStatementSyntax* no
 
 	std::optional<std::uint16_t> slot = slot_of(symbol);
 	if (!slot.has_value())
-		slot = allocate_temporary(symbol->get_type(), PlacementVerdict::Heap);
+	{
+		const TypeShape* localShape = shape_of(symbol->get_type());
+		PlacementVerdict tempVerdict = (localShape != nullptr && !localShape->is_reference())
+			? PlacementVerdict::Stack
+			: PlacementVerdict::Heap;
+
+		slot = allocate_temporary(symbol->get_type(), tempVerdict);
+	}
 
 	if ((node->get_expression() == nullptr))
 		return;
@@ -556,7 +563,14 @@ void ByteCodeEmitter::visit_for_in_statement(const ForInStatementSyntax* node)
 		loopSlot = slot_of(loopVariable);
 
 	if (!loopSlot.has_value())
-		loopSlot = allocate_temporary(loopVariableType, PlacementVerdict::Heap);
+	{
+		const TypeShape* loopShape = shape_of(loopVariableType);
+		PlacementVerdict loopVerdict = (loopShape != nullptr && !loopShape->is_reference())
+			? PlacementVerdict::Stack
+			: PlacementVerdict::Heap;
+
+		loopSlot = allocate_temporary(loopVariableType, loopVerdict);
+	}
 
 	const ExpressionSyntax* rangeRef = node->get_range_expression();
 	StructSymbol* rangeType = get_model().get_expression_type(rangeRef);

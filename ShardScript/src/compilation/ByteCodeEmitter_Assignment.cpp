@@ -9,6 +9,7 @@
 #include <shard/parsing/nodes/lists/ArgumentsListSyntax.hpp>
 
 #include <shard/pragmatic/PlacementVerdict.hpp>
+#include <shard/pragmatic/TypeShape.hpp>
 
 #include <shard/semantic/SemanticModel.hpp>
 #include <shard/semantic/SymbolTable.hpp>
@@ -23,6 +24,16 @@
 #include <shard/semantic/symbols/VariableSymbol.hpp>
 
 using namespace shard;
+
+namespace
+{
+	PlacementVerdict assignment_temp_verdict(const TypeShape* shape)
+	{
+		return (shape != nullptr && !shape->is_reference())
+			? PlacementVerdict::Stack
+			: PlacementVerdict::Heap;
+	}
+}
 
 void ByteCodeEmitter::emit_assignment(const BinaryExpressionSyntax* node)
 {
@@ -79,7 +90,7 @@ void ByteCodeEmitter::emit_assignment(const BinaryExpressionSyntax* node)
 		if (elementType != nullptr && elementType->get_kind() == SyntaxKind::ArrayType)
 			elementType = static_cast<ArrayTypeSymbol*>(elementType)->get_underlaying_type();
 
-		std::uint16_t temp = allocate_temporary(elementType, PlacementVerdict::Heap);
+		std::uint16_t temp = allocate_temporary(elementType, assignment_temp_verdict(shape_of(elementType)));
 		m_encoder.emit_duplicate();
 		eval_push(sizeof(void*));
 		m_encoder.emit_store_local(temp);
@@ -137,7 +148,10 @@ void ByteCodeEmitter::emit_assignment(const BinaryExpressionSyntax* node)
 
 			emit_converted(node->get_right());
 
-			std::uint16_t temp = allocate_temporary(captureField->get_return_type(), PlacementVerdict::Heap);
+			std::uint16_t temp = allocate_temporary(
+				captureField->get_return_type(),
+				assignment_temp_verdict(shape_of(captureField->get_return_type())));
+			
 			m_encoder.emit_duplicate();
 			eval_push(sizeof(void*));
 			m_encoder.emit_store_local(temp);
@@ -181,7 +195,10 @@ void ByteCodeEmitter::emit_assignment(const BinaryExpressionSyntax* node)
 
 		emit_converted(node->get_right());
 
-		std::uint16_t temp = allocate_temporary(field->get_return_type(), PlacementVerdict::Heap);
+		std::uint16_t temp = allocate_temporary(
+			field->get_return_type(),
+			assignment_temp_verdict(shape_of(field->get_return_type())));
+		
 		m_encoder.emit_duplicate();
 		eval_push(sizeof(void*));
 		m_encoder.emit_store_local(temp);
@@ -210,7 +227,10 @@ void ByteCodeEmitter::emit_assignment(const BinaryExpressionSyntax* node)
 
 		emit_converted(node->get_right());
 
-		std::uint16_t temp = allocate_temporary(property->get_return_type(), PlacementVerdict::Heap);
+		std::uint16_t temp = allocate_temporary(
+			property->get_return_type(),
+			assignment_temp_verdict(shape_of(property->get_return_type())));
+		
 		m_encoder.emit_duplicate();
 		eval_push(sizeof(void*));
 		m_encoder.emit_store_local(temp);
@@ -293,7 +313,10 @@ void ByteCodeEmitter::emit_compound_assignment(const BinaryExpressionSyntax* nod
 			emit_arithmetic_op(arithmetic);
 			eval_pop();
 
-			std::uint16_t temp = allocate_temporary(captureField->get_return_type(), PlacementVerdict::Heap);
+			std::uint16_t temp = allocate_temporary(
+				captureField->get_return_type(),
+				assignment_temp_verdict(shape_of(captureField->get_return_type())));
+			
 			m_encoder.emit_duplicate();
 			eval_push(sizeof(void*));
 			m_encoder.emit_store_local(temp);
@@ -349,7 +372,10 @@ void ByteCodeEmitter::emit_compound_assignment(const BinaryExpressionSyntax* nod
 		emit_arithmetic_op(arithmetic);
 		eval_pop();
 
-		std::uint16_t temp = allocate_temporary(field->get_return_type(), PlacementVerdict::Heap);
+		std::uint16_t temp = allocate_temporary(
+			field->get_return_type(),
+			assignment_temp_verdict(shape_of(field->get_return_type())));
+		
 		m_encoder.emit_duplicate();
 		eval_push(sizeof(void*));
 		m_encoder.emit_store_local(temp);
