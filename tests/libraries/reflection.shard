@@ -450,6 +450,39 @@ func test_assignability() -> void
     assert_true(intType.is_assignable_from(intType), "int <- int");
 }
 
+func test_equality() -> void
+{
+    intFromName: Type = Type.get_type("int");
+    intFromType: Type = typeof<int>();
+    intFromValue: Type? = typeof<int>(42);
+    stringType: Type = Type.get_type("string");
+    nullableIntType: Type = typeof<int?>();
+
+    assert_true(intFromName == intFromType, "Type.get_type(int) == typeof<int>()");
+    assert_true(!(intFromName != intFromType), "!(int != int)");
+    assert_true(intFromName != stringType, "int != string");
+    assert_true(!(intFromName == stringType), "!(int == string)");
+    assert_true(nullableIntType != intFromType, "int? != int");
+    assert_true(typeof<Box<int>>() == typeof<Box<int>>(), "Box<int> == Box<int>");
+    assert_true(typeof<Box<int>>() != typeof<Box<string>>(), "Box<int> != Box<string>");
+
+    if (intFromValue != null)
+    {
+        unwrappedInt: Type = intFromValue;
+        assert_true(unwrappedInt == intFromType, "typeof(42) == typeof<int>()");
+    }
+
+    sq: Square = new Square(3);
+    asShape: IShape = sq;
+    shapeRuntime: Type? = typeof<IShape>(asShape);
+    if (shapeRuntime != null)
+    {
+        unwrappedShape: Type = shapeRuntime;
+        assert_true(unwrappedShape == typeof<Square>(), "runtime shape == Square");
+        assert_true(unwrappedShape != typeof<IShape>(), "runtime shape != IShape");
+    }
+}
+
 func Main() -> void
 {
     test_primitives();
@@ -457,5 +490,6 @@ func Main() -> void
     test_nullable_and_array_fields();
     test_members();
     test_assignability();
+    test_equality();
     println("reflection tests done");
 }
