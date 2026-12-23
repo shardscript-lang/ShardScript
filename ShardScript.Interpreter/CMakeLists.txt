@@ -9,6 +9,8 @@ set(INTERPRETER_SOURCES
     interactive/CompletionEngine.cpp
     interactive/InputCompleteness.cpp
     interactive/InteractiveConsole.cpp
+    project/GlobMatcher.cpp
+    project/ProjectManifest.cpp
     utilities/impls/console.cpp
     utilities/impls/flag.cpp
     utilities/impls/glob.cpp
@@ -22,6 +24,8 @@ set(INTERPRETER_HEADERS
     interactive/CompletionEngine.hpp
     interactive/InputCompleteness.hpp
     interactive/InteractiveConsole.hpp
+    project/GlobMatcher.hpp
+    project/ProjectManifest.hpp
     utilities/console.hpp
     utilities/flag.h
     utilities/glob.h
@@ -51,6 +55,7 @@ target_include_directories(ShardScript.Interpreter PRIVATE
 )
 target_include_directories(ShardScript.Interpreter SYSTEM PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/third-party/cpp-linenoise"
+    "${CMAKE_CURRENT_SOURCE_DIR}/third-party/tomlplusplus"
     ${CPPDAP_INCLUDE_DIRS}
 )
 target_compile_definitions(ShardScript.Interpreter PRIVATE

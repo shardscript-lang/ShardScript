@@ -1,5 +1,7 @@
 #pragma once
 
+#include <gmt/Containers.hpp>
+
 #include <string>
 #include <vector>
 
@@ -15,6 +17,7 @@ namespace shard::interpreter
 		Disasm,
 		Repl,
 		Metadata,
+		Init,
 		Help,
 		Version
 	};
@@ -30,10 +33,11 @@ namespace shard::interpreter
 		bool stats = false;
 		bool gcStress = false;
 
-		std::string manifestPath;
-		std::vector<std::string> libraries;
-		std::vector<std::string> targets;
-		std::vector<std::string> scriptArgs;
+		gmt::string manifestPath;
+		gmt::string initName;
+		gmt::vector<gmt::string> libraries;
+		gmt::vector<gmt::string> targets;
+		gmt::vector<gmt::string> scriptArgs;
 	};
 
 	struct CliParseResult

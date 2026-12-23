@@ -2,11 +2,8 @@
 #include <filesystem>
 #include <iostream>
 #include <memory>
-#include <optional>
 #include <string>
 #include <vector>
-
-#include <nlohmann/json.hpp>
 
 #include <shard/ApplicationDomain.hpp>
 #include <shard/CompilationContext.hpp>
@@ -25,9 +22,7 @@
 #include "StandardLibrary.hpp"
 #include "cli/CliOptions.hpp"
 #include "interactive/InteractiveConsole.hpp"
-
-#include "utilities/glob.h"
-#include "utilities/whereami.h"
+#include "project/ProjectManifest.hpp"
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -63,77 +58,6 @@ namespace
 #endif
 	}
 
-	std::optional<gmt::vector<gmt::string>> resolve_source_files(const std::vector<std::string>& targets)
-	{
-		gmt::vector<gmt::string> filesToCompile;
-
-		for (const std::string& target : targets)
-		{
-			bool globbed = false;
-			glob::glob matcher(target.c_str());
-			matcher.use_full_paths(true);
-
-			while (matcher)
-			{
-				globbed = true;
-				filesToCompile.push_back(matcher.current_match());
-				matcher.next();
-			}
-
-			if (!globbed)
-			{
-				std::cerr << "Error: Source file not found '" << target << "'." << std::endl;
-				return std::nullopt;
-			}
-		}
-
-		return filesToCompile;
-	}
-
-	void collect_libraries_from_directory(const std::filesystem::path& path, gmt::vector<std::filesystem::path>& libraryPaths)
-	{
-		if (!std::filesystem::exists(path))
-			return;
-
-		for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(path))
-		{
-			if (!entry.is_regular_file())
-				continue;
-
-			const std::filesystem::path extension = entry.path().extension();
-#if defined(_WIN32)
-			if (extension != ".dll")
-#else
-			if (extension != ".so")
-#endif
-				continue;
-
-			libraryPaths.push_back(entry.path());
-		}
-	}
-
-	std::optional<gmt::vector<std::filesystem::path>> resolve_libraries(const CliOptions& options)
-	{
-		gmt::vector<std::filesystem::path> libraryPaths;
-
-		if (!options.excludeStd)
-			collect_libraries_from_directory(std::filesystem::path(whereami::executable_dir()) / "system", libraryPaths);
-
-		for (const std::string& lib : options.libraries)
-		{
-			const std::filesystem::path libraryPath(lib);
-			if (!std::filesystem::exists(libraryPath))
-			{
-				std::cerr << "Library not found: " << lib << std::endl;
-				return std::nullopt;
-			}
-
-			libraryPaths.push_back(libraryPath);
-		}
-
-		return libraryPaths;
-	}
-
 	// Prints pending diagnostics; returns false when errors were reported.
 	// Warnings are flushed and forgotten, so later phases only print fresh ones.
 	bool flush_diagnostics(DiagnosticsContext& diagnostics)
@@ -154,14 +78,25 @@ namespace
 		if (!options.targets.empty())
 			std::cout << "warning: source files are ignored in interactive mode" << std::endl;
 
-		const auto librariesOpt = resolve_libraries(options);
-		if (!librariesOpt.has_value())
+		gmt::string errorMessage;
+		const auto projectOpt = resolve_repl_project(options, errorMessage);
+		if (!projectOpt.has_value())
+		{
+			std::cerr << "Error: " << errorMessage << std::endl;
 			return 1;
+		}
+
+		const ResolvedProject& project = projectOpt.value();
+		if (!apply_project_env(project.env, errorMessage))
+		{
+			std::cerr << "Error: " << errorMessage << std::endl;
+			return 1;
+		}
 
 		CompilationContext context;
 		DiagnosticsContext& diagnostics = context.get_diagnostics();
 
-		context.add_libraries(librariesOpt.value());
+		context.add_libraries(project.libraries);
 		if (!flush_diagnostics(diagnostics))
 			return 1;
 
@@ -188,60 +123,73 @@ namespace
 
 	int run_metadata(const CliOptions& options)
 	{
-		const auto sourcesOpt = resolve_source_files(options.targets);
-		if (!sourcesOpt.has_value())
+		gmt::string errorMessage;
+		const auto projectOpt = resolve_project(options, true, true, errorMessage);
+		if (!projectOpt.has_value())
+		{
+			std::cerr << "Error: " << errorMessage << std::endl;
 			return 1;
+		}
 
-		const auto librariesOpt = resolve_libraries(options);
-		if (!librariesOpt.has_value())
+		std::cout << serialize_project_metadata_json(projectOpt.value()) << std::endl;
+		return 0;
+	}
+
+	int run_init(const CliOptions& options)
+	{
+		if (options.targets.size() > 1)
+		{
+			std::cerr << "Error: 'init' accepts at most one target directory." << std::endl;
 			return 1;
+		}
 
-		nlohmann::json payload;
-		payload["schema_version"] = 1;
-		payload["root"] = std::filesystem::current_path().generic_string();
-		payload["manifest"] = nullptr;
-		payload["no_std"] = options.excludeStd;
+		const std::filesystem::path targetDir = options.targets.empty()
+			? std::filesystem::current_path()
+			: std::filesystem::path(options.targets[0]);
 
-		nlohmann::json sources = nlohmann::json::array();
-		for (const gmt::string& file : sourcesOpt.value())
-			sources.push_back(std::filesystem::weakly_canonical(std::filesystem::path(file.c_str())).generic_string());
+		gmt::string errorMessage;
+		if (!init_project_scaffold(targetDir, options.initName, errorMessage))
+		{
+			std::cerr << "Error: " << errorMessage << std::endl;
+			return 1;
+		}
 
-		nlohmann::json libraries = nlohmann::json::array();
-		for (const std::filesystem::path& lib : librariesOpt.value())
-			libraries.push_back(std::filesystem::weakly_canonical(lib).generic_string());
-
-		payload["sources"] = std::move(sources);
-		payload["libraries"] = std::move(libraries);
-
-		std::cout << payload.dump(2) << std::endl;
+		std::cout << "Initialized ShardScript project in '" << targetDir.string() << "'." << std::endl;
 		return 0;
 	}
 
 	int run_program(const CliOptions& options)
 	{
-		if (options.targets.empty())
+		gmt::string errorMessage;
+		const auto projectOpt = resolve_project(options, false, false, errorMessage);
+		if (!projectOpt.has_value())
 		{
-			std::cerr << "Error: No source files specified. Run with --help to see usage." << std::endl;
+			std::cerr << "Error: " << errorMessage << std::endl;
 			return 1;
 		}
 
-		const auto sourcesOpt = resolve_source_files(options.targets);
-		if (!sourcesOpt.has_value())
+		const ResolvedProject& project = projectOpt.value();
+		if (project.sources.empty())
+		{
+			std::cerr << "Error: No source files matched in project '" << project.rootDir.string() << "'." << std::endl;
 			return 1;
+		}
 
-		const auto librariesOpt = resolve_libraries(options);
-		if (!librariesOpt.has_value())
+		if (options.command == CommandKind::Run && !apply_project_env(project.env, errorMessage))
+		{
+			std::cerr << "Error: " << errorMessage << std::endl;
 			return 1;
+		}
 
 		CompilationContext context;
 		DiagnosticsContext& diagnostics = context.get_diagnostics();
 
-		context.add_libraries(librariesOpt.value());
+		context.add_libraries(project.libraries);
 		if (!flush_diagnostics(diagnostics))
 			return 1;
 
-		for (const gmt::string& file : sourcesOpt.value())
-			context.parse_file(gmt::utf8_to_wide(file));
+		for (const std::filesystem::path& file : project.sources)
+			context.parse_file(file);
 
 		if (!flush_diagnostics(diagnostics))
 			return 1;
@@ -335,6 +283,9 @@ int main(int argc, char* argv[])
 
 			case CommandKind::Metadata:
 				return run_metadata(options);
+
+			case CommandKind::Init:
+				return run_init(options);
 
 			case CommandKind::Run:
 			case CommandKind::Check:

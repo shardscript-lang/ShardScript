@@ -49,7 +49,7 @@ namespace shard::interpreter
 				std::free(list.items);
 			}
 
-			void append_to(std::vector<std::string>& out) const
+			void append_to(gmt::vector<gmt::string>& out) const
 			{
 				out.reserve(out.size() + list.count);
 				for (std::size_t i = 0; i < list.count; ++i)
@@ -89,7 +89,7 @@ namespace shard::interpreter
 			common.libraries.append_to(options.libraries);
 		}
 
-		bool parse_interleaved(void* ctx, int argc, char** argv, std::vector<std::string>& positionals)
+		bool parse_interleaved(void* ctx, int argc, char** argv, gmt::vector<gmt::string>& positionals)
 		{
 			int curArgc = argc;
 			char** curArgv = argv;
@@ -116,16 +116,25 @@ namespace shard::interpreter
 		{
 			if (token == "run")
 				return CommandKind::Run;
+			
 			if (token == "check" || token == "lint")
 				return CommandKind::Check;
+			
 			if (token == "disasm")
 				return CommandKind::Disasm;
+			
 			if (token == "repl")
 				return CommandKind::Repl;
+			
 			if (token == "metadata")
 				return CommandKind::Metadata;
+			
+			if (token == "init")
+				return CommandKind::Init;
+			
 			if (token == "help")
 				return CommandKind::Help;
+			
 			if (token == "version")
 				return CommandKind::Version;
 
@@ -146,25 +155,42 @@ namespace shard::interpreter
 			switch (target)
 			{
 				case CommandKind::Run:
+				{
 					register_common_flags(ctx.get(), common);
 					flag_c_bool_var(ctx.get(), &showDecompiled, "decompiled", false, "Print bytecode instead of running");
 					flag_c_set_short_name_by_name(ctx.get(), "decompiled", "d");
 					flag_c_bool_var(ctx.get(), &stats, "stats", false, "Print memory subsystem counters after execution");
 					flag_c_bool_var(ctx.get(), &gcStress, "gc-stress", false, "Reconcile GC before every allocation");
 					break;
+				}
 
 				case CommandKind::Check:
 				case CommandKind::Disasm:
 				case CommandKind::Metadata:
+				{
 					register_common_flags(ctx.get(), common);
 					break;
+				}
 
 				case CommandKind::Repl:
+				{
 					register_common_flags(ctx.get(), common);
 					flag_c_bool_var(ctx.get(), &gcStress, "gc-stress", false, "Reconcile GC before every allocation");
 					break;
+				}
+
+				case CommandKind::Init:
+				{
+					char* projectName = nullptr;
+					flag_c_bool_var(ctx.get(), &common.help, "help", false, "Show help for this command");
+					flag_c_set_short_name_by_name(ctx.get(), "help", "h");
+					flag_c_str_var(ctx.get(), &projectName, "name", "", "Project name written to shard.toml (defaults to directory name)");
+					flag_c_set_short_name_by_name(ctx.get(), "name", "n");
+					break;
+				}
 
 				default:
+				{
 					register_common_flags(ctx.get(), common);
 					flag_c_bool_var(ctx.get(), &showVersion, "version", false, "Print interpreter version");
 					flag_c_set_short_name_by_name(ctx.get(), "version", "v");
@@ -178,6 +204,7 @@ namespace shard::interpreter
 					flag_c_bool_var(ctx.get(), &stats, "stats", false, "Print memory subsystem counters after execution");
 					flag_c_bool_var(ctx.get(), &gcStress, "gc-stress", false, "Reconcile GC before every allocation");
 					break;
+				}
 			}
 
 			flag_c_print_options(ctx.get(), stdout);
@@ -200,41 +227,61 @@ namespace shard::interpreter
 		switch (target)
 		{
 			case CommandKind::Run:
+			{
 				std::cout << "Usage: " << filename << " run [OPTIONS] [FILES|DIR...] [--] [ARGS...]\n\n";
 				std::cout << "Compile and run a ShardScript project or source files.\n\n";
 				std::cout << "OPTIONS:\n";
 				print_subcommand_options(CommandKind::Run);
 				return;
+			}
 
 			case CommandKind::Check:
+			{
 				std::cout << "Usage: " << filename << " check [OPTIONS] [FILES|DIR...]\n\n";
 				std::cout << "Parse and analyze a ShardScript project or source files without executing.\n\n";
 				std::cout << "OPTIONS:\n";
 				print_subcommand_options(CommandKind::Check);
 				return;
+			}
 
 			case CommandKind::Disasm:
+			{
 				std::cout << "Usage: " << filename << " disasm [OPTIONS] [FILES|DIR...]\n\n";
 				std::cout << "Compile a ShardScript project or source files and print their bytecode.\n\n";
 				std::cout << "OPTIONS:\n";
 				print_subcommand_options(CommandKind::Disasm);
 				return;
+			}
 
 			case CommandKind::Repl:
+			{
 				std::cout << "Usage: " << filename << " repl [OPTIONS]\n\n";
 				std::cout << "Start the interactive ShardScript console.\n\n";
 				std::cout << "OPTIONS:\n";
 				print_subcommand_options(CommandKind::Repl);
 				return;
+			}
 
 			case CommandKind::Metadata:
+			{
 				std::cout << "Usage: " << filename << " metadata [OPTIONS] [PATH|FILES...]\n\n";
 				std::cout << "Resolve project sources and libraries and emit JSON metadata to stdout.\n\n";
 				std::cout << "OPTIONS:\n";
 				print_subcommand_options(CommandKind::Metadata);
 				return;
+			}
+
+			case CommandKind::Init:
+			{
+				std::cout << "Usage: " << filename << " init [OPTIONS] [DIR]\n\n";
+				std::cout << "Create a starter shard.toml manifest (and src/main.shard if no sources exist).\n\n";
+				std::cout << "OPTIONS:\n";
+				print_subcommand_options(CommandKind::Init);
+				return;
+			}
 
 			default:
+			{
 				std::cout << "Usage:\n";
 				std::cout << "  " << filename << " <COMMAND> [OPTIONS] [TARGETS...] [-- ARGS...]\n";
 				std::cout << "  " << filename << " [OPTIONS] <FILES...> [-- ARGS...]\n\n";
@@ -244,11 +291,13 @@ namespace shard::interpreter
 				std::cout << "  disasm      Compile and print disassembled bytecode\n";
 				std::cout << "  repl        Start the interactive console\n";
 				std::cout << "  metadata    Emit resolved project metadata as JSON\n";
+				std::cout << "  init        Create a new shard.toml project manifest\n";
 				std::cout << "  version     Print interpreter version\n";
 				std::cout << "  help        Show help for a command\n\n";
 				std::cout << "SHORTHAND OPTIONS:\n";
 				print_subcommand_options(CommandKind::None);
 				return;
+			}
 		}
 	}
 
@@ -298,6 +347,38 @@ namespace shard::interpreter
 
 				result.options.helpTarget = target;
 			}
+
+			return result;
+		}
+
+		if (subcommand == CommandKind::Init)
+		{
+			FlagContextGuard ctx(argv[1]);
+			bool showHelp = false;
+			char* projectName = nullptr;
+
+			flag_c_bool_var(ctx.get(), &showHelp, "help", false, "Show help for this command");
+			flag_c_set_short_name_by_name(ctx.get(), "help", "h");
+			flag_c_str_var(ctx.get(), &projectName, "name", "", "Project name written to shard.toml");
+			flag_c_set_short_name_by_name(ctx.get(), "name", "n");
+
+			if (!parse_interleaved(ctx.get(), interpreterArgc - 2, argv + 2, result.options.targets))
+			{
+				flag_c_print_error(ctx.get(), stderr);
+				result.ok = false;
+				return result;
+			}
+
+			if (showHelp)
+			{
+				result.options.command = CommandKind::Help;
+				result.options.helpTarget = CommandKind::Init;
+				return result;
+			}
+
+			result.options.command = CommandKind::Init;
+			if (projectName != nullptr && projectName[0] != '\0')
+				result.options.initName = projectName;
 
 			return result;
 		}
