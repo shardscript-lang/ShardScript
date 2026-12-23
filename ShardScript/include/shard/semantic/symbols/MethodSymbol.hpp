@@ -11,6 +11,7 @@
 #include <gmt/Ref.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <string_view>
 #include <vector>
 
@@ -28,6 +29,22 @@ namespace shard
 		Managed,		// Managed bytecode calling convention. VM expects symbol to contain offset of starting opcode for th program
 		NativeSync,		// Native synchronous callback accepting FuncCallState
 		NativeAsync,	// Native asynchronous callback accepting AsyncFuncCallState
+		CDecl,			// Direct C ABI function pointer with a typed scalar signature (no FuncCallState marshaling)
+	};
+
+	enum class DirectCallSignature : std::uint8_t
+	{
+		None = 0,
+		FloatToFloat,
+		FloatFloatToFloat,
+		FloatFloatFloatToFloat,
+		IntToInt,
+		IntIntToInt,
+		IntIntIntToInt,
+		FloatToInt,
+		FloatToBool,
+		FloatFloatToBool,
+		IntToBool,
 	};
 
 	class SHARD_API MethodSymbol : public MemberSymbol
@@ -48,6 +65,7 @@ namespace shard
 		bool m_isVirtual = false;
 		bool m_isAsync = false;
 		bool m_effectsComputed = false;
+		DirectCallSignature m_directSignature = DirectCallSignature::None;
 
 		friend class PragmaticModel;
 
@@ -64,6 +82,9 @@ namespace shard
 
 		CallingConvention get_calling_convention() const;
 		void set_calling_convention(CallingConvention calling_convention);
+
+		DirectCallSignature get_direct_signature() const;
+		void set_direct_signature(DirectCallSignature signature);
 
 		void* get_function_pointer() const;
 		void set_function_pointer(void* function_pointer);

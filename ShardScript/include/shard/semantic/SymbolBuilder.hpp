@@ -199,6 +199,16 @@ namespace shard
 		SymbolBuilder<MethodSymbol>& add_parameter(std::wstring_view name, StructSymbol* type, EscapeContract escapeContract = EscapeContract::GLOBAL);
 		SymbolBuilder<MethodSymbol>& set_callback(FuncHandler callback);
 		SymbolBuilder<MethodSymbol>& set_callback(AsyncFuncHandler callback);
+		SymbolBuilder<MethodSymbol>& set_direct_callback(DirectFloat1Fn callback);
+		SymbolBuilder<MethodSymbol>& set_direct_callback(DirectFloat2Fn callback);
+		SymbolBuilder<MethodSymbol>& set_direct_callback(DirectFloat3Fn callback);
+		SymbolBuilder<MethodSymbol>& set_direct_callback(DirectInt1Fn callback);
+		SymbolBuilder<MethodSymbol>& set_direct_callback(DirectInt2Fn callback);
+		SymbolBuilder<MethodSymbol>& set_direct_callback(DirectInt3Fn callback);
+		SymbolBuilder<MethodSymbol>& set_direct_callback(DirectFloatToIntFn callback);
+		SymbolBuilder<MethodSymbol>& set_direct_callback(DirectFloatToBoolFn callback);
+		SymbolBuilder<MethodSymbol>& set_direct_callback(DirectFloat2ToBoolFn callback);
+		SymbolBuilder<MethodSymbol>& set_direct_callback(DirectIntToBoolFn callback);
 		SymbolBuilder<MethodSymbol>& set_handler(FuncHandler handler);
 		SymbolBuilder<MethodSymbol>& set_async_handler(AsyncFuncHandler handler);
 		SymbolBuilder<TypeParameterSymbol> add_type_parameter(std::wstring_view name);

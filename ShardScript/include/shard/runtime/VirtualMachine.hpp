@@ -141,6 +141,7 @@ namespace shard
 
 		ObjectInstance invoke_managed(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes, const FrameLayout* layout, std::span<const RuntimeTypeArgument> typeArguments = {});
 		ObjectInstance invoke_native(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes, std::span<const RuntimeTypeArgument> typeArguments = {});
+		ObjectInstance invoke_native_direct(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes);
 		ObjectInstance invoke_native_callback(FuncHandler callback, MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes, std::span<const RuntimeTypeArgument> typeArguments = {});
 		ObjectInstance invoke_native_async(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes, std::span<const RuntimeTypeArgument> typeArguments = {});
 

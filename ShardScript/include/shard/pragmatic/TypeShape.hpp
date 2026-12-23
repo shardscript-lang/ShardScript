@@ -131,7 +131,6 @@ namespace shard
 		SHARD_FORCE_INLINE bool has_non_weak_slots() const { return has_internal_bit(HasNonWeakSlotsBit); }
 		SHARD_FORCE_INLINE bool has_weak_fields() const { return has_internal_bit(HasWeakFieldsBit); }
 		SHARD_FORCE_INLINE bool has_inline_scalar_cells() const { return has_internal_bit(HasInlineScalarCellsBit); }
-		SHARD_FORCE_INLINE bool is_packed_value_array() const { return has_internal_bit(PackedValueArrayBit); }
 
 		SHARD_FORCE_INLINE std::span<const SlotInfo> slots_span() const
 		{
@@ -189,6 +188,7 @@ namespace shard
 
 		SHARD_FORCE_INLINE bool is_enum() const { return get_value_kind() == ValueKind::Enum; }
 		SHARD_FORCE_INLINE bool is_array() const { return get_value_kind() == ValueKind::Array; }
+		SHARD_FORCE_INLINE bool is_packed_value_array() const { return has_internal_bit(PackedValueArrayBit); }
 
 		SHARD_FORCE_INLINE bool has_nullable_elements() const
 		{

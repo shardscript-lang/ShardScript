@@ -400,7 +400,9 @@ gmt::wstring VirtualMachine::build_stack_trace(CallStackFrame* frame) const
 
 		// a native frame is engine code, not a script frame
 		const CallingConvention convention = method->get_calling_convention();
-		if (convention == CallingConvention::NativeSync || convention == CallingConvention::NativeAsync)
+		if (convention == CallingConvention::NativeSync
+			|| convention == CallingConvention::NativeAsync
+			|| convention == CallingConvention::CDecl)
 			continue;
 
 		trace.append(L"    at ");
@@ -801,6 +803,9 @@ ObjectInstance VirtualMachine::invoke(MethodSymbol* method, std::span<const Obje
 		case CallingConvention::NativeAsync:
 			return invoke_native_async(method, arguments, destination, destinationBytes, typeArguments);
 
+		case CallingConvention::CDecl:
+			return invoke_native_direct(method, arguments, destination, destinationBytes);
+
 		default:
 			break;
 	}
@@ -969,6 +974,82 @@ ObjectInstance VirtualMachine::invoke_native(MethodSymbol* method, std::span<con
 {
 	FuncHandler callback = reinterpret_cast<FuncHandler>(method->get_function_pointer());
 	return invoke_native_callback(callback, method, arguments, destination, destinationBytes, typeArguments);
+}
+
+ObjectInstance VirtualMachine::invoke_native_direct(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes)
+{
+	void* const fn = method->get_function_pointer();
+	auto finish = [&](const TypeShape* shape, const void* payload, std::size_t bytes) -> ObjectInstance
+	{
+		if ((destination != nullptr) && (destinationBytes >= bytes))
+		{
+			std::memcpy(destination, payload, bytes);
+			return ObjectInstance(shape, destination, &m_collector);
+		}
+
+		ObjectInstance instance = m_collector.allocate_instance(shape);
+		std::memcpy(instance.get_memory(), payload, bytes);
+		return instance;
+	};
+
+	switch (method->get_direct_signature())
+	{
+		case DirectCallSignature::FloatToFloat:
+		{
+			const double result = reinterpret_cast<DirectFloat1Fn>(fn)(arguments[0].as_float());
+			return finish(m_primitiveShapes.floatReal, &result, sizeof(double));
+		}
+		case DirectCallSignature::FloatFloatToFloat:
+		{
+			const double result = reinterpret_cast<DirectFloat2Fn>(fn)(arguments[0].as_float(), arguments[1].as_float());
+			return finish(m_primitiveShapes.floatReal, &result, sizeof(double));
+		}
+		case DirectCallSignature::FloatFloatFloatToFloat:
+		{
+			const double result = reinterpret_cast<DirectFloat3Fn>(fn)(arguments[0].as_float(), arguments[1].as_float(), arguments[2].as_float());
+			return finish(m_primitiveShapes.floatReal, &result, sizeof(double));
+		}
+		case DirectCallSignature::IntToInt:
+		{
+			const std::int64_t result = reinterpret_cast<DirectInt1Fn>(fn)(arguments[0].as_integer());
+			return finish(m_primitiveShapes.integer, &result, sizeof(std::int64_t));
+		}
+		case DirectCallSignature::IntIntToInt:
+		{
+			const std::int64_t result = reinterpret_cast<DirectInt2Fn>(fn)(arguments[0].as_integer(), arguments[1].as_integer());
+			return finish(m_primitiveShapes.integer, &result, sizeof(std::int64_t));
+		}
+		case DirectCallSignature::IntIntIntToInt:
+		{
+			const std::int64_t result = reinterpret_cast<DirectInt3Fn>(fn)(arguments[0].as_integer(), arguments[1].as_integer(), arguments[2].as_integer());
+			return finish(m_primitiveShapes.integer, &result, sizeof(std::int64_t));
+		}
+		case DirectCallSignature::FloatToInt:
+		{
+			const std::int64_t result = reinterpret_cast<DirectFloatToIntFn>(fn)(arguments[0].as_float());
+			return finish(m_primitiveShapes.integer, &result, sizeof(std::int64_t));
+		}
+		case DirectCallSignature::FloatToBool:
+		{
+			const bool result = reinterpret_cast<DirectFloatToBoolFn>(fn)(arguments[0].as_float());
+			return finish(m_primitiveShapes.boolean, &result, sizeof(bool));
+		}
+		case DirectCallSignature::FloatFloatToBool:
+		{
+			const bool result = reinterpret_cast<DirectFloat2ToBoolFn>(fn)(arguments[0].as_float(), arguments[1].as_float());
+			return finish(m_primitiveShapes.boolean, &result, sizeof(bool));
+		}
+		case DirectCallSignature::IntToBool:
+		{
+			const bool result = reinterpret_cast<DirectIntToBoolFn>(fn)(arguments[0].as_integer());
+			return finish(m_primitiveShapes.boolean, &result, sizeof(bool));
+		}
+		default:
+			break;
+	}
+
+	raise_runtime_exception(L"InvalidOperationException: unsupported direct native call signature");
+	return ObjectInstance::null();
 }
 
 ObjectInstance VirtualMachine::invoke_native_handler(FuncHandler handler, std::span<const ObjectInstance> arguments)

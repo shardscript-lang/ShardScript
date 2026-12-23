@@ -30,6 +30,16 @@ void MethodSymbol::set_calling_convention(CallingConvention callingConvention)
 	m_callingConvention = callingConvention;
 }
 
+DirectCallSignature MethodSymbol::get_direct_signature() const
+{
+	return m_directSignature;
+}
+
+void MethodSymbol::set_direct_signature(DirectCallSignature signature)
+{
+	m_directSignature = signature;
+}
+
 void* MethodSymbol::get_function_pointer() const
 {
 	return m_functionPointer;

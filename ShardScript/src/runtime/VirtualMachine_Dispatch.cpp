@@ -758,6 +758,79 @@ struct VirtualMachine::Dispatch
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
 		const std::uint32_t slot = read_operand<std::uint32_t>(ip, codeEnd);
+		std::byte* const top = frame->m_evalTop;
+		if (top > frame->m_evalRegion) [[likely]]
+		{
+			std::byte* const instanceEntry = top - evalStride;
+			auto* const instanceHeader = reinterpret_cast<ObjectHeader*>(instanceEntry);
+			if ((instanceHeader->control == (ObjectHeader::STACK_PINNED | ObjectHeader::ENTRY_TAG)) && (instanceHeader->shape != nullptr)) [[likely]]
+			{
+				std::byte* objPtr;
+				std::memcpy(&objPtr, instanceEntry + CallStackFrame::EntryHeaderSize, sizeof(std::byte*));
+				if (objPtr == nullptr) [[unlikely]]
+				{
+					frame->m_evalTop = instanceEntry;
+					vm->raise_runtime_exception(L"NullReferenceException");
+					[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+				}
+
+				const TypeShape* const shape = instanceHeader->shape;
+				if (slot < shape->get_slot_count()) [[likely]]
+				{
+					const TypeShape::SlotInfo& info = shape->get_slot(slot);
+					const TypeShape* const fieldShape = info.fieldShape;
+					if (info.isReference)
+					{
+						std::byte* fieldPtr;
+						std::memcpy(&fieldPtr, objPtr + info.offset, sizeof(std::byte*));
+						instanceHeader->shape = fieldShape;
+						instanceHeader->payloadBytes = sizeof(std::byte*);
+						std::memcpy(instanceEntry + CallStackFrame::EntryHeaderSize, &fieldPtr, sizeof(std::byte*));
+						[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+					}
+
+					const std::size_t fieldSize = fieldShape->get_size();
+					if (fieldSize <= evalStride - CallStackFrame::EntryHeaderSize) [[likely]]
+					{
+						const std::byte* fieldData = nullptr;
+						if (shape->is_native_layout())
+						{
+							fieldData = objPtr + info.offset;
+						}
+						else
+						{
+							std::memcpy(&fieldData, objPtr + info.offset, sizeof(std::byte*));
+						}
+
+						if (fieldData != nullptr) [[likely]]
+						{
+							instanceHeader->shape = fieldShape;
+							instanceHeader->control = ObjectHeader::STACK_PINNED;
+							instanceHeader->payloadBytes = static_cast<std::uint32_t>(fieldSize);
+							if (fieldSize == 8)
+							{
+								std::uint64_t bits;
+								std::memcpy(&bits, fieldData, sizeof(std::uint64_t));
+								std::memcpy(instanceEntry + CallStackFrame::EntryHeaderSize, &bits, sizeof(std::uint64_t));
+							}
+							else if (fieldSize == 1)
+							{
+								std::uint8_t byte;
+								std::memcpy(&byte, fieldData, sizeof(std::uint8_t));
+								std::memcpy(instanceEntry + CallStackFrame::EntryHeaderSize, &byte, sizeof(std::uint8_t));
+							}
+							else
+							{
+								std::memcpy(instanceEntry + CallStackFrame::EntryHeaderSize, fieldData, fieldSize);
+							}
+
+							[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+						}
+					}
+				}
+			}
+		}
+
 		const ObjectInstance instance = frame->pop_entry();
 		if (instance == nullptr) [[unlikely]]
 		{
@@ -775,6 +848,73 @@ struct VirtualMachine::Dispatch
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
 		const std::uint32_t slot = read_operand<std::uint32_t>(ip, codeEnd);
+
+		if constexpr ((Op == OpCode::SET_FIELD_SCALAR) || (Op == OpCode::STOREFIELD))
+		{
+			std::byte* const top = frame->m_evalTop;
+			if (static_cast<std::size_t>(top - frame->m_evalRegion) >= evalStride * 2) [[likely]]
+			{
+				std::byte* const valueEntry = top - evalStride;
+				std::byte* const instanceEntry = valueEntry - evalStride;
+				const auto* const valueHeader = reinterpret_cast<const ObjectHeader*>(valueEntry);
+				const auto* const instanceHeader = reinterpret_cast<const ObjectHeader*>(instanceEntry);
+				if ((instanceHeader->control == (ObjectHeader::STACK_PINNED | ObjectHeader::ENTRY_TAG))
+					& (valueHeader->control == ObjectHeader::STACK_PINNED)
+					& (instanceHeader->shape != nullptr)) [[likely]]
+				{
+					std::byte* objPtr;
+					std::memcpy(&objPtr, instanceEntry + CallStackFrame::EntryHeaderSize, sizeof(std::byte*));
+					if (objPtr == nullptr) [[unlikely]]
+					{
+						frame->m_evalTop = instanceEntry;
+						vm->raise_runtime_exception(L"NullReferenceException");
+						[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+					}
+
+					const TypeShape* const shape = instanceHeader->shape;
+					if (slot < shape->get_slot_count()) [[likely]]
+					{
+						const TypeShape::SlotInfo& info = shape->get_slot(slot);
+						if (!info.isReference && (valueHeader->shape == info.fieldShape)) [[likely]]
+						{
+							std::byte* fieldData = nullptr;
+							if (shape->is_native_layout())
+							{
+								fieldData = objPtr + info.offset;
+							}
+							else
+							{
+								std::memcpy(&fieldData, objPtr + info.offset, sizeof(std::byte*));
+							}
+
+							if (fieldData != nullptr) [[likely]]
+							{
+								const std::size_t fieldSize = info.fieldShape->get_size();
+								if (fieldSize == 8)
+								{
+									std::uint64_t bits;
+									std::memcpy(&bits, valueEntry + CallStackFrame::EntryHeaderSize, sizeof(std::uint64_t));
+									std::memcpy(fieldData, &bits, sizeof(std::uint64_t));
+								}
+								else if (fieldSize == 1)
+								{
+									std::uint8_t byte;
+									std::memcpy(&byte, valueEntry + CallStackFrame::EntryHeaderSize, sizeof(std::uint8_t));
+									std::memcpy(fieldData, &byte, sizeof(std::uint8_t));
+								}
+								else
+								{
+									std::memcpy(fieldData, valueEntry + CallStackFrame::EntryHeaderSize, fieldSize);
+								}
+
+								frame->m_evalTop = instanceEntry;
+								[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+							}
+						}
+					}
+				}
+			}
+		}
 
 		if constexpr (Op == OpCode::SET_FIELD_NULL)
 		{
@@ -813,6 +953,73 @@ struct VirtualMachine::Dispatch
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
+		std::byte* const top = frame->m_evalTop;
+		if (static_cast<std::size_t>(top - frame->m_evalRegion) >= evalStride * 2) [[likely]]
+		{
+			std::byte* const indexEntry = top - evalStride;
+			std::byte* const arrayEntry = indexEntry - evalStride;
+			const auto* const indexHeader = reinterpret_cast<const ObjectHeader*>(indexEntry);
+			auto* const arrayHeader = reinterpret_cast<ObjectHeader*>(arrayEntry);
+			if ((indexHeader->shape == intShape)
+				& (indexHeader->control == ObjectHeader::STACK_PINNED)
+				& (arrayHeader->control == (ObjectHeader::STACK_PINNED | ObjectHeader::ENTRY_TAG))
+				& (arrayHeader->shape != nullptr)) [[likely]]
+			{
+				std::byte* arrayPtr;
+				std::memcpy(&arrayPtr, arrayEntry + CallStackFrame::EntryHeaderSize, sizeof(std::byte*));
+				if (arrayPtr == nullptr) [[unlikely]]
+				{
+					frame->m_evalTop = arrayEntry;
+					vm->raise_runtime_exception(L"NullReferenceException");
+					[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+				}
+
+				std::int64_t index;
+				std::int64_t length;
+				std::memcpy(&index, indexEntry + CallStackFrame::EntryHeaderSize, sizeof(std::int64_t));
+				std::memcpy(&length, arrayPtr, sizeof(std::int64_t));
+				if (static_cast<std::uint64_t>(index) >= static_cast<std::uint64_t>(length)) [[unlikely]]
+				{
+					frame->m_evalTop = arrayEntry;
+					vm->raise_runtime_exception(L"IndexOutOfRangeException");
+					[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+				}
+
+				const TypeShape* const arrayShape = arrayHeader->shape;
+				const TypeShape* const elemShape = arrayShape->get_element_shape();
+				if (arrayShape->is_packed_value_array() && (elemShape != nullptr)) [[likely]]
+				{
+					const std::size_t elemSize = elemShape->get_size();
+					if (elemSize <= evalStride - CallStackFrame::EntryHeaderSize) [[likely]]
+					{
+						const std::byte* const elemAddr = arrayPtr + sizeof(std::int64_t) + static_cast<std::size_t>(index) * elemSize;
+						arrayHeader->shape = elemShape;
+						arrayHeader->control = ObjectHeader::STACK_PINNED;
+						arrayHeader->payloadBytes = static_cast<std::uint32_t>(elemSize);
+						if (elemSize == 8)
+						{
+							std::uint64_t bits;
+							std::memcpy(&bits, elemAddr, sizeof(std::uint64_t));
+							std::memcpy(arrayEntry + CallStackFrame::EntryHeaderSize, &bits, sizeof(std::uint64_t));
+						}
+						else if (elemSize == 1)
+						{
+							std::uint8_t byte;
+							std::memcpy(&byte, elemAddr, sizeof(std::uint8_t));
+							std::memcpy(arrayEntry + CallStackFrame::EntryHeaderSize, &byte, sizeof(std::uint8_t));
+						}
+						else
+						{
+							std::memcpy(arrayEntry + CallStackFrame::EntryHeaderSize, elemAddr, elemSize);
+						}
+
+						frame->m_evalTop = indexEntry;
+						[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+					}
+				}
+			}
+		}
+
 		const std::int64_t index = frame->pop_entry().as_integer();
 		const ObjectInstance instance = frame->pop_entry();
 		if (instance == nullptr) [[unlikely]]
@@ -842,6 +1049,70 @@ struct VirtualMachine::Dispatch
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
 	{
+		std::byte* const top = frame->m_evalTop;
+		if (static_cast<std::size_t>(top - frame->m_evalRegion) >= evalStride * 3) [[likely]]
+		{
+			std::byte* const valueEntry = top - evalStride;
+			std::byte* const indexEntry = valueEntry - evalStride;
+			std::byte* const arrayEntry = indexEntry - evalStride;
+			const auto* const valueHeader = reinterpret_cast<const ObjectHeader*>(valueEntry);
+			const auto* const indexHeader = reinterpret_cast<const ObjectHeader*>(indexEntry);
+			const auto* const arrayHeader = reinterpret_cast<const ObjectHeader*>(arrayEntry);
+			if ((indexHeader->shape == intShape)
+				& (indexHeader->control == ObjectHeader::STACK_PINNED)
+				& (valueHeader->control == ObjectHeader::STACK_PINNED)
+				& (arrayHeader->control == (ObjectHeader::STACK_PINNED | ObjectHeader::ENTRY_TAG))
+				& (arrayHeader->shape != nullptr)) [[likely]]
+			{
+				std::byte* arrayPtr;
+				std::memcpy(&arrayPtr, arrayEntry + CallStackFrame::EntryHeaderSize, sizeof(std::byte*));
+				if (arrayPtr == nullptr) [[unlikely]]
+				{
+					frame->m_evalTop = arrayEntry;
+					vm->raise_runtime_exception(L"NullReferenceException");
+					[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+				}
+
+				std::int64_t index;
+				std::int64_t length;
+				std::memcpy(&index, indexEntry + CallStackFrame::EntryHeaderSize, sizeof(std::int64_t));
+				std::memcpy(&length, arrayPtr, sizeof(std::int64_t));
+				if (static_cast<std::uint64_t>(index) >= static_cast<std::uint64_t>(length)) [[unlikely]]
+				{
+					frame->m_evalTop = arrayEntry;
+					vm->raise_runtime_exception(L"IndexOutOfRangeException");
+					[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+				}
+
+				const TypeShape* const arrayShape = arrayHeader->shape;
+				const TypeShape* const elemShape = arrayShape->get_element_shape();
+				if (arrayShape->is_packed_value_array() && (elemShape != nullptr) && (valueHeader->shape == elemShape)) [[likely]]
+				{
+					const std::size_t elemSize = elemShape->get_size();
+					std::byte* const elemAddr = arrayPtr + sizeof(std::int64_t) + static_cast<std::size_t>(index) * elemSize;
+					if (elemSize == 8)
+					{
+						std::uint64_t bits;
+						std::memcpy(&bits, valueEntry + CallStackFrame::EntryHeaderSize, sizeof(std::uint64_t));
+						std::memcpy(elemAddr, &bits, sizeof(std::uint64_t));
+					}
+					else if (elemSize == 1)
+					{
+						std::uint8_t byte;
+						std::memcpy(&byte, valueEntry + CallStackFrame::EntryHeaderSize, sizeof(std::uint8_t));
+						std::memcpy(elemAddr, &byte, sizeof(std::uint8_t));
+					}
+					else
+					{
+						std::memcpy(elemAddr, valueEntry + CallStackFrame::EntryHeaderSize, elemSize);
+					}
+
+					frame->m_evalTop = arrayEntry;
+					[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+				}
+			}
+		}
+
 		const ObjectInstance value = frame->pop_entry();
 		const std::int64_t index = frame->pop_entry().as_integer();
 		ObjectInstance instance = frame->pop_entry();
@@ -928,6 +1199,151 @@ struct VirtualMachine::Dispatch
 		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
 
+	template <bool IntoLocal>
+	static SHARD_FORCE_INLINE bool try_call_native_direct(
+		VirtualMachine* vm, CallStackFrame* frame, MethodSymbol* method, std::uint16_t slot,
+		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride)
+	{
+		std::byte* const top = frame->m_evalTop;
+		const std::size_t avail = static_cast<std::size_t>(top - frame->m_evalRegion);
+		void* const fn = method->get_function_pointer();
+		const TypeShape* const floatShape = vm->m_primitiveShapes.floatReal;
+
+		auto finish = [&](std::size_t argCount, const TypeShape* resultShape, const void* payload, std::size_t bytes) -> bool
+		{
+			std::byte* const base = top - argCount * evalStride;
+			if constexpr (IntoLocal)
+			{
+				frame->m_evalTop = base;
+				frame->store_inline_local(slot, resultShape, payload, bytes);
+			}
+			else
+			{
+				auto* const header = reinterpret_cast<ObjectHeader*>(base);
+				header->shape = resultShape;
+				header->control = ObjectHeader::STACK_PINNED;
+				header->payloadBytes = static_cast<std::uint32_t>(bytes);
+				std::memcpy(base + CallStackFrame::EntryHeaderSize, payload, bytes);
+				frame->m_evalTop = base + evalStride;
+			}
+
+			return true;
+		};
+
+		auto read_scalar = [&](std::size_t argIndex, const TypeShape* expected, auto& out) -> bool
+		{
+			const std::byte* const entry = top - (argIndex + 1) * evalStride;
+			const auto* const header = reinterpret_cast<const ObjectHeader*>(entry);
+			if ((header->shape != expected) | (header->control != ObjectHeader::STACK_PINNED)) [[unlikely]]
+				return false;
+
+			std::memcpy(&out, entry + CallStackFrame::EntryHeaderSize, sizeof(out));
+			return true;
+		};
+
+		if constexpr (IntoLocal)
+		{
+			if (slot >= frame->m_localCount) [[unlikely]]
+				return false;
+		}
+
+		switch (method->get_direct_signature())
+		{
+			case DirectCallSignature::FloatToFloat:
+			{
+				double a0;
+				if ((avail < evalStride) || !read_scalar(0, floatShape, a0)) [[unlikely]]
+					return false;
+
+				const double result = reinterpret_cast<DirectFloat1Fn>(fn)(a0);
+				return finish(1, floatShape, &result, sizeof(double));
+			}
+			case DirectCallSignature::FloatFloatToFloat:
+			{
+				double a0, a1;
+				if ((avail < evalStride * 2) || !read_scalar(0, floatShape, a0) || !read_scalar(1, floatShape, a1)) [[unlikely]]
+					return false;
+
+				const double result = reinterpret_cast<DirectFloat2Fn>(fn)(a0, a1);
+				return finish(2, floatShape, &result, sizeof(double));
+			}
+			case DirectCallSignature::FloatFloatFloatToFloat:
+			{
+				double a0, a1, a2;
+				if ((avail < evalStride * 3) || !read_scalar(0, floatShape, a0) || !read_scalar(1, floatShape, a1) || !read_scalar(2, floatShape, a2)) [[unlikely]]
+					return false;
+
+				const double result = reinterpret_cast<DirectFloat3Fn>(fn)(a0, a1, a2);
+				return finish(3, floatShape, &result, sizeof(double));
+			}
+			case DirectCallSignature::IntToInt:
+			{
+				std::int64_t a0;
+				if ((avail < evalStride) || !read_scalar(0, intShape, a0)) [[unlikely]]
+					return false;
+
+				const std::int64_t result = reinterpret_cast<DirectInt1Fn>(fn)(a0);
+				return finish(1, intShape, &result, sizeof(std::int64_t));
+			}
+			case DirectCallSignature::IntIntToInt:
+			{
+				std::int64_t a0, a1;
+				if ((avail < evalStride * 2) || !read_scalar(0, intShape, a0) || !read_scalar(1, intShape, a1)) [[unlikely]]
+					return false;
+
+				const std::int64_t result = reinterpret_cast<DirectInt2Fn>(fn)(a0, a1);
+				return finish(2, intShape, &result, sizeof(std::int64_t));
+			}
+			case DirectCallSignature::IntIntIntToInt:
+			{
+				std::int64_t a0, a1, a2;
+				if ((avail < evalStride * 3) || !read_scalar(0, intShape, a0) || !read_scalar(1, intShape, a1) || !read_scalar(2, intShape, a2)) [[unlikely]]
+					return false;
+
+				const std::int64_t result = reinterpret_cast<DirectInt3Fn>(fn)(a0, a1, a2);
+				return finish(3, intShape, &result, sizeof(std::int64_t));
+			}
+			case DirectCallSignature::FloatToInt:
+			{
+				double a0;
+				if ((avail < evalStride) || !read_scalar(0, floatShape, a0)) [[unlikely]]
+					return false;
+
+				const std::int64_t result = reinterpret_cast<DirectFloatToIntFn>(fn)(a0);
+				return finish(1, intShape, &result, sizeof(std::int64_t));
+			}
+			case DirectCallSignature::FloatToBool:
+			{
+				double a0;
+				if ((avail < evalStride) || !read_scalar(0, floatShape, a0)) [[unlikely]]
+					return false;
+
+				const bool result = reinterpret_cast<DirectFloatToBoolFn>(fn)(a0);
+				return finish(1, boolShape, &result, sizeof(bool));
+			}
+			case DirectCallSignature::FloatFloatToBool:
+			{
+				double a0, a1;
+				if ((avail < evalStride * 2) || !read_scalar(0, floatShape, a0) || !read_scalar(1, floatShape, a1)) [[unlikely]]
+					return false;
+
+				const bool result = reinterpret_cast<DirectFloat2ToBoolFn>(fn)(a0, a1);
+				return finish(2, boolShape, &result, sizeof(bool));
+			}
+			case DirectCallSignature::IntToBool:
+			{
+				std::int64_t a0;
+				if ((avail < evalStride) || !read_scalar(0, intShape, a0)) [[unlikely]]
+					return false;
+
+				const bool result = reinterpret_cast<DirectIntToBoolFn>(fn)(a0);
+				return finish(1, boolShape, &result, sizeof(bool));
+			}
+			default:
+				return false;
+		}
+	}
+
 	[[clang::preserve_none, clang::no_stack_protector]] static void op_call_method(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
@@ -944,7 +1360,14 @@ struct VirtualMachine::Dispatch
 		std::memcpy(&returnSlot, ip + sizeof(std::size_t) + sizeof(std::uint32_t), sizeof(std::uint16_t));
 		ip += OperandBytes;
 
-		vm->handle_call_method(frame, reinterpret_cast<MethodSymbol*>(rawMethod), interfaceSlot, returnSlot);
+		MethodSymbol* const method = reinterpret_cast<MethodSymbol*>(rawMethod);
+		if ((interfaceSlot == DirectCallSlot) && (method->get_calling_convention() == CallingConvention::NativeDirect))
+		{
+			if (try_call_native_direct<false>(vm, frame, method, returnSlot, intShape, boolShape, evalStride)) [[likely]]
+				[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+		}
+
+		vm->handle_call_method(frame, method, interfaceSlot, returnSlot);
 		[[clang::musttail]] return fetch_after_check(vm, frame, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
 
@@ -962,7 +1385,14 @@ struct VirtualMachine::Dispatch
 		std::memcpy(&slot, ip + sizeof(std::size_t), sizeof(std::uint16_t));
 		ip += OperandBytes;
 
-		vm->handle_call_method_into(frame, reinterpret_cast<MethodSymbol*>(rawMethod), slot);
+		MethodSymbol* const method = reinterpret_cast<MethodSymbol*>(rawMethod);
+		if (method->get_calling_convention() == CallingConvention::NativeDirect)
+		{
+			if (try_call_native_direct<true>(vm, frame, method, slot, intShape, boolShape, evalStride)) [[likely]]
+				[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
+		}
+
+		vm->handle_call_method_into(frame, method, slot);
 		[[clang::musttail]] return fetch_after_check(vm, frame, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
 

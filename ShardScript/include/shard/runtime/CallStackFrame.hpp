@@ -485,6 +485,33 @@ namespace shard
 			copy_scalar_payload(destination, value.get_memory(), local.valueSize);
 		}
 
+		SHARD_FORCE_INLINE void store_inline_local(std::uint16_t slot, const TypeShape* shape, const void* payload, std::size_t bytes)
+		{
+			LocalSlot& local = m_localSlots[slot];
+			if (((local.flags & LocalSlot::FlagInlineValue) != 0) & (local.shape == shape) & (local.dataAddress != nullptr)) [[likely]]
+			{
+				local.value = local.dataAddress;
+				copy_scalar_payload(local.dataAddress, payload, bytes);
+				return;
+			}
+
+			if ((local.shape == nullptr) || ((local.flags & LocalSlot::FlagOpen) != 0)) [[unlikely]]
+			{
+				local.shape = shape;
+				local.update_shape_cache();
+			}
+
+			std::byte* destination = local.dataAddress;
+			if (destination == nullptr)
+				destination = local.value;
+
+			if (destination == nullptr) [[unlikely]]
+				destination = allocate_local_cell(slot);
+
+			local.value = destination;
+			copy_scalar_payload(destination, payload, bytes);
+		}
+
 		/// <summary>
 		/// An argument slot keeps the shape of the value the caller passed: the declared parameter
 		/// type is only a static view, and native code reads the argument as the object it truly is.

@@ -46,7 +46,9 @@ namespace
 			return false;
 
 		const CallingConvention convention = method->get_calling_convention();
-		return convention == CallingConvention::NativeSync || convention == CallingConvention::NativeAsync;
+		return convention == CallingConvention::NativeSync
+			|| convention == CallingConvention::NativeAsync
+			|| convention == CallingConvention::CDecl;
 	}
 
 	MethodSymbol* summary_key(MethodSymbol* method)
