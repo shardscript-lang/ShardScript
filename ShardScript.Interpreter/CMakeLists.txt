@@ -3,8 +3,11 @@ include("cmake/cppdap.cmake")
 
 set(INTERPRETER_SOURCES
     ShardScript.Interpreter.cpp
-    InteractiveConsole.cpp
     StandardLibrary.cpp
+    interactive/CompletionContext.cpp
+    interactive/CompletionEngine.cpp
+    interactive/InputCompleteness.cpp
+    interactive/InteractiveConsole.cpp
     utilities/impls/console.cpp
     utilities/impls/flag.cpp
     utilities/impls/glob.cpp
@@ -12,8 +15,11 @@ set(INTERPRETER_SOURCES
 )
 
 set(INTERPRETER_HEADERS
-    InteractiveConsole.hpp
     StandardLibrary.hpp
+    interactive/CompletionContext.hpp
+    interactive/CompletionEngine.hpp
+    interactive/InputCompleteness.hpp
+    interactive/InteractiveConsole.hpp
     utilities/console.hpp
     utilities/flag.h
     utilities/glob.h
@@ -42,6 +48,7 @@ target_include_directories(ShardScript.Interpreter PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/res"
 )
 target_include_directories(ShardScript.Interpreter SYSTEM PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/third-party/cpp-linenoise"
     ${CPPDAP_INCLUDE_DIRS}
 )
 target_compile_definitions(ShardScript.Interpreter PRIVATE

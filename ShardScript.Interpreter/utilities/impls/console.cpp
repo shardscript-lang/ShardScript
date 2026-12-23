@@ -3,10 +3,15 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <iostream>
+#include <string>
+
+#include <linenoise.hpp>
 
 #ifdef _WIN32
 	#include <windows.h>
+	#include <io.h>
 #else
 	#include <termios.h>
 	#include <unistd.h>
@@ -104,5 +109,123 @@ namespace shard::interpreter
 			std::wcout << std::endl;
 
 #endif
+	}
+
+	namespace
+	{
+		std::string g_historyPath;
+
+		std::string resolve_history_path()
+		{
+#if defined(_WIN32)
+			char* raw = nullptr;
+			std::size_t len = 0;
+			if (_dupenv_s(&raw, &len, "USERPROFILE") != 0 || raw == nullptr)
+				return {};
+
+			std::string home(raw);
+			std::free(raw);
+#else
+			const char* raw = std::getenv("HOME");
+			if (raw == nullptr || raw[0] == '\0')
+				return {};
+
+			std::string home(raw);
+#endif
+			if (home.empty())
+				return {};
+
+			return (std::filesystem::path(home) / ".shard_history").string();
+		}
+	}
+
+	bool is_console_tty()
+	{
+#if defined(_WIN32)
+		return _isatty(_fileno(stdin)) != 0;
+#else
+		return isatty(STDIN_FILENO) != 0;
+#endif
+	}
+
+	void init_readline(const char* continuationPrompt, std::size_t maxHistory, CompletionProvider completion, SubmitCheck submitCheck)
+	{
+		linenoise::SetMultiLine(true);
+		linenoise::SetFoldEnabled(false);
+		linenoise::SetContinuationPrompt(continuationPrompt != nullptr ? continuationPrompt : "");
+		linenoise::SetHistoryMaxLen(maxHistory);
+
+		if (completion)
+		{
+			linenoise::SetCompletionCallback([provider = std::move(completion)](const char* editBuffer, std::size_t pos, std::vector<linenoise::Completion>& out)
+				{
+					std::vector<CompletionCandidate> matches;
+					provider(std::string_view(editBuffer), pos, matches);
+
+					out.reserve(matches.size());
+					for (CompletionCandidate& candidate : matches)
+						out.push_back({ std::move(candidate.text), candidate.start, candidate.end });
+				});
+		}
+		else
+		{
+			linenoise::SetCompletionCallback(nullptr);
+		}
+
+		if (submitCheck)
+		{
+			linenoise::SetSubmitCheckCallback([check = std::move(submitCheck)](const std::string& buffer) -> bool
+				{
+					return check(std::string_view(buffer));
+				});
+		}
+		else
+		{
+			linenoise::SetSubmitCheckCallback(nullptr);
+		}
+
+		g_historyPath.clear();
+		if (is_console_tty())
+		{
+			g_historyPath = resolve_history_path();
+			if (!g_historyPath.empty())
+				linenoise::LoadHistory(g_historyPath.c_str());
+		}
+	}
+
+	void shutdown_readline()
+	{
+		linenoise::SetCompletionCallback(nullptr);
+		linenoise::SetSubmitCheckCallback(nullptr);
+		if (!g_historyPath.empty())
+		{
+			linenoise::SaveHistory(g_historyPath.c_str());
+			g_historyPath.clear();
+		}
+	}
+
+	ReadLineStatus read_console_line(const char* prompt, std::string& outUtf8)
+	{
+		std::wcout.flush();
+		std::wcerr.flush();
+		std::fflush(stdout);
+
+		const linenoise::ReadStatus status = linenoise::ReadlineWithStatus(prompt, outUtf8);
+		if (status == linenoise::ReadStatus::Cancel)
+			return ReadLineStatus::Cancelled;
+
+		if (status != linenoise::ReadStatus::Done)
+			return ReadLineStatus::Eof;
+
+		while (!outUtf8.empty() && outUtf8.back() == '\r')
+			outUtf8.pop_back();
+
+		return ReadLineStatus::Line;
+	}
+
+	void add_readline_history(const std::string& utf8Line)
+	{
+		if (!utf8Line.empty())
+			linenoise::AddHistory(utf8Line.c_str());
 	}
 }

@@ -1,5 +1,8 @@
 #pragma once
+
 #include <ShardScript.hpp>
+
+#include <cstddef>
 
 namespace shard
 {
@@ -37,14 +40,14 @@ namespace shard
 		void report_diagnostics();
 
 		void evaluate_using(LexicalBuffer& buffer);
-		MemberDeclarationSyntax* read_member(LexicalBuffer& buffer, SyntaxNode* parent);
-		StatementSyntax* read_statement(LexicalBuffer& buffer);
+		MemberDeclarationSyntax* read_member(LexicalBuffer& buffer, SyntaxNode* parent, gmt::wstring& fullInput);
+		StatementSyntax* read_statement(LexicalBuffer& buffer, gmt::wstring& fullInput);
 
 		bool emit_member(MemberDeclarationSyntax* member);
 		bool emit_statement(StatementSyntax* statement, std::size_t& offset);
 		void remove_declared_member(MemberDeclarationSyntax* member);
 
-		void run_line(const gmt::wstring& line);
+		void run_line(const gmt::wstring& line, gmt::wstring& fullInput);
 		void print_result(ObjectInstance value);
 
 	public:

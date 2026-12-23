@@ -21,7 +21,7 @@
 #include <gmt/Containers.hpp>
 #include <gmt/Strings.hpp>
 
-#include "InteractiveConsole.hpp"
+#include "interactive/InteractiveConsole.hpp"
 #include "StandardLibrary.hpp"
 
 #include "utilities/flag.h"

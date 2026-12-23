@@ -1,12 +1,17 @@
+#include "InteractiveConsole.hpp"
+
+#include "CompletionEngine.hpp"
+#include "InputCompleteness.hpp"
+
+#include "../utilities/console.hpp"
+
 #include <exception>
 #include <iostream>
-
-#include <ShardScript.hpp>
-#include <InteractiveConsole.hpp>
-
-#include "utilities/console.hpp"
+#include <string>
+#include <vector>
 
 using namespace shard;
+using namespace shard::interpreter;
 
 namespace
 {
@@ -19,183 +24,6 @@ namespace
 	SyntaxToken make_token(TokenType type, const wchar_t* lexeme)
 	{
 		return SyntaxToken(type, lexeme, TextLocation(), false);
-	}
-
-	bool is_statement_keyword(TokenType type)
-	{
-		return is_look_keyword(type) || is_conditional_keyword(type) || is_functional_keyword(type);
-	}
-
-	bool is_type_declaration_keyword(TokenType type)
-	{
-		switch (type)
-		{
-			case TokenType::StructKeyword:
-			case TokenType::InterfaceKeyword:
-			case TokenType::EnumKeyword:
-			case TokenType::DelegateKeyword:
-				return true;
-
-			default:
-				return false;
-		}
-	}
-
-	bool is_supported_member(SyntaxKind kind)
-	{
-		switch (kind)
-		{
-			case SyntaxKind::FunctionDeclaration:
-			case SyntaxKind::StructDeclaration:
-			case SyntaxKind::InterfaceDeclaration:
-			case SyntaxKind::EnumDeclaration:
-			case SyntaxKind::DelegateDeclaration:
-				return true;
-
-			default:
-				return false;
-		}
-	}
-
-	bool is_statement_complete(LexicalBuffer& reader)
-	{
-		reader.set_index(0);
-
-		const int lastIndex = static_cast<int>(reader.size()) - 1;
-		int braceCount = 0;
-		int parenCount = 0;
-		int bracketCount = 0;
-		bool hasStatementStart = false;
-
-		while (reader.can_consume())
-		{
-			switch (reader.current().get_type())
-			{
-				case TokenType::OpenBrace:
-					++braceCount;
-					break;
-
-				case TokenType::CloseBrace:
-					--braceCount;
-					break;
-
-				case TokenType::OpenCurl:
-					++parenCount;
-					break;
-
-				case TokenType::CloseCurl:
-					--parenCount;
-					break;
-
-				case TokenType::OpenSquare:
-					++bracketCount;
-					break;
-
-				case TokenType::CloseSquare:
-					--bracketCount;
-					break;
-
-				case TokenType::ForKeyword:
-				case TokenType::WhileKeyword:
-				case TokenType::UntilKeyword:
-				case TokenType::IfKeyword:
-				case TokenType::UnlessKeyword:
-				case TokenType::ReturnKeyword:
-				case TokenType::BreakKeyword:
-				case TokenType::ContinueKeyword:
-					hasStatementStart = true;
-					break;
-
-				default:
-					break;
-			}
-
-			reader.consume();
-		}
-
-		reader.set_index(0);
-
-		if (braceCount != 0 || parenCount != 0 || bracketCount != 0)
-			return false;
-
-		if (lastIndex < 0)
-			return false;
-
-		if (!hasStatementStart)
-			return true;
-
-		const TokenType lastType = reader.at(static_cast<std::size_t>(lastIndex)).get_type();
-		return lastType == TokenType::CloseBrace || lastType == TokenType::Semicolon;
-	}
-
-	bool is_expression_complete(LexicalBuffer& reader)
-	{
-		reader.set_index(0);
-
-		int parenCount = 0;
-		int bracketCount = 0;
-
-		while (reader.can_consume())
-		{
-			switch (reader.current().get_type())
-			{
-				case TokenType::OpenCurl:
-					++parenCount;
-					break;
-
-				case TokenType::CloseCurl:
-					--parenCount;
-					break;
-
-				case TokenType::OpenSquare:
-					++bracketCount;
-					break;
-
-				case TokenType::CloseSquare:
-					--bracketCount;
-					break;
-
-				default:
-					break;
-			}
-
-			reader.consume();
-		}
-
-		reader.set_index(0);
-		return parenCount == 0 && bracketCount == 0;
-	}
-
-	gmt::wstring read_line(const gmt::wstring& prompt = L">>> ")
-	{
-		gmt::wstring line;
-		std::wcout << prompt;
-
-		if (!std::getline(std::wcin, line))
-			return L"exit";
-
-		return line;
-	}
-
-	void read_multiline_input(LexicalBuffer& reader, bool isExpression)
-	{
-		auto complete = [&reader, isExpression]() -> bool
-		{
-			return isExpression ? is_expression_complete(reader) : is_statement_complete(reader);
-		};
-
-		if (complete())
-			return;
-
-		constexpr int maxLines = 100;
-		for (int lineCount = 0; lineCount < maxLines && !complete(); ++lineCount)
-		{
-			const gmt::wstring line = read_line(L"... ");
-
-			StringStreamReader streamReader(L"Interactive console", line);
-			LexicalAnalyzer analyzer(streamReader);
-			reader.populate_from(analyzer);
-		}
 	}
 }
 
@@ -236,7 +64,6 @@ InteractiveConsole::InteractiveConsole(CompilationContext& context) :
 	m_entryDeclaration->set_body(m_entryBody);
 
 	m_unitMembers.push_back(m_class);
-
 	m_classMembers.push_back(m_entryDeclaration);
 
 	sync_usings();
@@ -313,9 +140,10 @@ void InteractiveConsole::evaluate_using(LexicalBuffer& buffer)
 	sync_usings();
 }
 
-MemberDeclarationSyntax* InteractiveConsole::read_member(LexicalBuffer& buffer, SyntaxNode* parent)
+MemberDeclarationSyntax* InteractiveConsole::read_member(LexicalBuffer& buffer, SyntaxNode* parent, gmt::wstring& fullInput)
 {
-	read_multiline_input(buffer, false);
+	if (!read_multiline_input(buffer, false, fullInput))
+		return nullptr;
 
 	MemberDeclarationSyntax* member = m_parser.parse_member(buffer, parent);
 	if (member == nullptr)
@@ -364,7 +192,7 @@ MemberDeclarationSyntax* InteractiveConsole::read_member(LexicalBuffer& buffer, 
 	return member;
 }
 
-StatementSyntax* InteractiveConsole::read_statement(LexicalBuffer& buffer)
+StatementSyntax* InteractiveConsole::read_statement(LexicalBuffer& buffer, gmt::wstring& fullInput)
 {
 	if (buffer.size() == 0)
 		return nullptr;
@@ -375,7 +203,9 @@ StatementSyntax* InteractiveConsole::read_statement(LexicalBuffer& buffer)
 
 	if (blockStatement || last.get_type() == TokenType::Semicolon)
 	{
-		read_multiline_input(buffer, false);
+		if (!read_multiline_input(buffer, false, fullInput))
+			return nullptr;
+
 		StatementSyntax* statement = m_parser.parse_statement(buffer, m_entryBody);
 		if (statement == nullptr)
 			report_diagnostics();
@@ -385,7 +215,9 @@ StatementSyntax* InteractiveConsole::read_statement(LexicalBuffer& buffer)
 
 	// an expression prompt line is a discarded statement to the parser, so it needs the
 	// terminator the user did not type; the emitter still keeps its value for the prompt
-	read_multiline_input(buffer, true);
+	if (!read_multiline_input(buffer, true, fullInput))
+		return nullptr;
+
 	buffer.push_back(make_token(TokenType::Semicolon, L";"));
 
 	StatementSyntax* statement = m_parser.parse_statement(buffer, m_entryBody);
@@ -494,7 +326,7 @@ void InteractiveConsole::print_result(ObjectInstance value)
 	std::wcout << PrimitiveMath::to_display_string(value) << std::endl;
 }
 
-void InteractiveConsole::run_line(const gmt::wstring& line)
+void InteractiveConsole::run_line(const gmt::wstring& line, gmt::wstring& fullInput)
 {
 	StringStreamReader streamReader(L"Interactive console", line);
 	LexicalAnalyzer analyzer(streamReader);
@@ -528,7 +360,7 @@ void InteractiveConsole::run_line(const gmt::wstring& line)
 		SyntaxNode* parent = typeDeclaration ? static_cast<SyntaxNode*>(m_unit) : static_cast<SyntaxNode*>(m_class);
 		gmt::vector<MemberDeclarationSyntax*>& members = typeDeclaration ? m_unitMembers : m_classMembers;
 
-		MemberDeclarationSyntax* member = read_member(buffer, parent);
+		MemberDeclarationSyntax* member = read_member(buffer, parent, fullInput);
 		if (member == nullptr)
 			return;
 
@@ -553,7 +385,7 @@ void InteractiveConsole::run_line(const gmt::wstring& line)
 		return;
 	}
 
-	StatementSyntax* statement = read_statement(buffer);
+	StatementSyntax* statement = read_statement(buffer, fullInput);
 	if (statement == nullptr)
 		return;
 
@@ -601,20 +433,54 @@ void InteractiveConsole::Run(ApplicationDomain& domain)
 	if (classSymbol != nullptr && classSymbol->is_type())
 		m_classSymbol = static_cast<StructSymbol*>(classSymbol);
 
+	init_readline("... ", 500,
+		[this](std::string_view editBuffer, std::size_t pos, std::vector<CompletionCandidate>& completions)
+		{
+			CompletionEngine engine(m_model, m_classSymbol, span_of(m_usings), span_of(m_statements));
+
+			std::size_t start = pos;
+			std::vector<std::string> matches;
+			engine.collect(editBuffer, pos, start, matches);
+
+			completions.reserve(matches.size());
+			for (std::string& match : matches)
+				completions.push_back({ std::move(match), start, pos });
+		},
+		[](std::string_view editBuffer) -> bool
+		{
+			return is_input_complete(gmt::utf8_to_wide(editBuffer));
+		});
+
+	struct ReadlineGuard
+	{
+		~ReadlineGuard()
+		{
+			shutdown_readline();
+		}
+	} guard;
+
 	while (true)
 	{
 		try
 		{
-			shard::interpreter::move_to_new_line_if_needed();
+			move_to_new_line_if_needed();
 
-			const gmt::wstring line = read_line();
-			if (line.empty())
+			gmt::wstring line;
+			const ReadLineStatus status = read_prompt_line(">>> ", line);
+			if (status == ReadLineStatus::Eof)
+				break;
+
+			if (status == ReadLineStatus::Cancelled || line.empty())
 				continue;
 
 			if (line == L"exit" || line == L"quit")
 				break;
 
-			run_line(line);
+			gmt::wstring fullInput = line;
+			run_line(line, fullInput);
+
+			const gmt::string utf8History = gmt::wide_to_utf8(fullInput);
+			add_readline_history(std::string(utf8History.data(), utf8History.size()));
 		}
 		catch (const std::exception& error)
 		{
