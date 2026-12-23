@@ -4,6 +4,7 @@ include("cmake/cppdap.cmake")
 set(INTERPRETER_SOURCES
     ShardScript.Interpreter.cpp
     StandardLibrary.cpp
+    cli/CliParser.cpp
     interactive/CompletionContext.cpp
     interactive/CompletionEngine.cpp
     interactive/InputCompleteness.cpp
@@ -16,6 +17,7 @@ set(INTERPRETER_SOURCES
 
 set(INTERPRETER_HEADERS
     StandardLibrary.hpp
+    cli/CliOptions.hpp
     interactive/CompletionContext.hpp
     interactive/CompletionEngine.hpp
     interactive/InputCompleteness.hpp

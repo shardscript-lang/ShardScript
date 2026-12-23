@@ -1,11 +1,12 @@
 #include <clocale>
-#include <cstring>
 #include <filesystem>
 #include <iostream>
 #include <memory>
 #include <optional>
 #include <string>
 #include <vector>
+
+#include <nlohmann/json.hpp>
 
 #include <shard/ApplicationDomain.hpp>
 #include <shard/CompilationContext.hpp>
@@ -21,10 +22,10 @@
 #include <gmt/Containers.hpp>
 #include <gmt/Strings.hpp>
 
-#include "interactive/InteractiveConsole.hpp"
 #include "StandardLibrary.hpp"
+#include "cli/CliOptions.hpp"
+#include "interactive/InteractiveConsole.hpp"
 
-#include "utilities/flag.h"
 #include "utilities/glob.h"
 #include "utilities/whereami.h"
 
@@ -62,29 +63,26 @@ namespace
 #endif
 	}
 
-	std::optional<gmt::vector<gmt::string>> get_files_to_compile(Flag_Context* flagCtx)
+	std::optional<gmt::vector<gmt::string>> resolve_source_files(const std::vector<std::string>& targets)
 	{
 		gmt::vector<gmt::string> filesToCompile;
 
-		int restCount = flag_c_rest_argc(flagCtx);
-		char** restArgs = flag_c_rest_argv(flagCtx);
-
-		for (int i = 0; i < restCount; ++i)
+		for (const std::string& target : targets)
 		{
 			bool globbed = false;
-			glob::glob glob(restArgs[i]);
-			glob.use_full_paths(true);
+			glob::glob matcher(target.c_str());
+			matcher.use_full_paths(true);
 
-			while (glob)
+			while (matcher)
 			{
 				globbed = true;
-				filesToCompile.push_back(glob.current_match());
-				glob.next();
+				filesToCompile.push_back(matcher.current_match());
+				matcher.next();
 			}
 
 			if (!globbed)
 			{
-				std::cout << "Error: Source file not found '" << restArgs[i] << "'.\n";
+				std::cerr << "Error: Source file not found '" << target << "'." << std::endl;
 				return std::nullopt;
 			}
 		}
@@ -114,6 +112,28 @@ namespace
 		}
 	}
 
+	std::optional<gmt::vector<std::filesystem::path>> resolve_libraries(const CliOptions& options)
+	{
+		gmt::vector<std::filesystem::path> libraryPaths;
+
+		if (!options.excludeStd)
+			collect_libraries_from_directory(std::filesystem::path(whereami::executable_dir()) / "system", libraryPaths);
+
+		for (const std::string& lib : options.libraries)
+		{
+			const std::filesystem::path libraryPath(lib);
+			if (!std::filesystem::exists(libraryPath))
+			{
+				std::cerr << "Library not found: " << lib << std::endl;
+				return std::nullopt;
+			}
+
+			libraryPaths.push_back(libraryPath);
+		}
+
+		return libraryPaths;
+	}
+
 	// Prints pending diagnostics; returns false when errors were reported.
 	// Warnings are flushed and forgotten, so later phases only print fresh ones.
 	bool flush_diagnostics(DiagnosticsContext& diagnostics)
@@ -129,183 +149,98 @@ namespace
 		return true;
 	}
 
-	void print_help(Flag_Context* flagCtx)
+	int run_repl(const CliOptions& options)
 	{
-		gmt::string filename = whereami::executable_name();
+		if (!options.targets.empty())
+			std::cout << "warning: source files are ignored in interactive mode" << std::endl;
 
-		std::cout << std::endl;
-		std::cout << "ShardScript interpreter v" << SHARDSCRIPT_VERSION << std::endl;
-		std::cout << std::endl;
-		std::cout << "Usage: " << filename << " [OPTIONS] <files...> [--] [ARGS]\n" << std::endl;
-		std::cout << "OPTIONS:" << std::endl;
-
-		flag_c_print_options(flagCtx, stdout);
-	}
-}
-
-int main(int argc, char* argv[])
-{
-	setlocale(LC_ALL, "");
-	enable_utf8_output();
-	enable_console_colors();
-
-	char** argvInterpreter = argv;
-	int argcInterpreter = argc;
-	int argcScripts = 0;
-
-	for (int i = 1; i < argc; ++i)
-	{
-		if (std::strcmp(argv[i], "--") == 0)
-		{
-			argcScripts = argc - i - 1;
-			argcInterpreter = argc - argcScripts - 1;
-			break;
-		}
-	}
-
-	Flag_Context* flagCtx = static_cast<Flag_Context*>(flag_c_new(nullptr));
-
-	bool argShowHelp = false;
-	bool argShowDecompile = false;
-	bool argLintOnly = false;
-	bool argExcludeStd = false;
-	bool argStats = false;
-	bool argGcStress = false;
-	bool argInteractive = false;
-	Flag_List_Mut argsLibraries{};
-
-	flag_c_bool_var(flagCtx, &argShowHelp, "help", false, "Show this help screen");
-	flag_c_set_short_name_by_name(flagCtx, "help", "h");
-
-	flag_c_bool_var(flagCtx, &argShowDecompile, "decompiled", false, "Instead of running program, print its bytecode");
-	flag_c_set_short_name_by_name(flagCtx, "decompiled", "d");
-
-	flag_c_bool_var(flagCtx, &argStats, "stats", false, "Print memory subsystem counters after the program finishes");
-
-	flag_c_bool_var(flagCtx, &argGcStress, "gc-stress", false, "Reconcile before every allocation, to expose a native that holds a fresh object across an allocating call");
-
-	flag_c_bool_var(flagCtx, &argInteractive, "interactive", false, "Start the interactive console");
-	flag_c_set_short_name_by_name(flagCtx, "interactive", "i");
-
-	flag_c_bool_var(flagCtx, &argInteractive, "repl", false, "Start the interactive console");
-	flag_c_set_short_name_by_name(flagCtx, "repl", "r");
-
-	flag_c_bool_var(flagCtx, &argLintOnly, "lint", false, "Check source files for errors without running them");
-
-	flag_c_bool_var(flagCtx, &argExcludeStd, "no-std", false, "Prevent loading standard libraries from the system directory");
-	flag_c_bool_var(flagCtx, &argExcludeStd, "exclude-std", false, "Prevent loading standard libraries from the system directory");
-
-	flag_c_list_mut_var(flagCtx, &argsLibraries, "library", "Load a native ShardScript library (can be repeated)");
-	flag_c_set_short_name_by_name(flagCtx, "library", "l");
-
-	if (!flag_c_parse(flagCtx, argcInterpreter, argvInterpreter))
-	{
-		flag_c_print_error(flagCtx, stderr);
-		flag_c_free(flagCtx);
-		return 1;
-	}
-
-	if (argShowHelp)
-	{
-		print_help(flagCtx);
-		flag_c_free(flagCtx);
-		return 0;
-	}
-
-	std::optional<gmt::vector<gmt::string>> filesToCompileOpt = get_files_to_compile(flagCtx);
-	flag_c_free(flagCtx);
-
-	if (!filesToCompileOpt.has_value())
-		return 1;
-
-	const gmt::vector<gmt::string> filesToCompile = std::move(filesToCompileOpt.value());
-	const bool hasFiles = !filesToCompile.empty();
-
-	try
-	{
-		if (argInteractive)
-		{
-			if (hasFiles)
-				std::cout << "warning: source files are ignored in interactive mode" << std::endl;
-
-			CompilationContext context;
-			DiagnosticsContext& diagnostics = context.get_diagnostics();
-
-			gmt::vector<std::filesystem::path> libraryPaths;
-
-			if (!argExcludeStd)
-				collect_libraries_from_directory(std::filesystem::path(whereami::executable_dir()) / "system", libraryPaths);
-
-			for (std::size_t i = 0; i < argsLibraries.count; ++i)
-			{
-				const std::filesystem::path libraryPath(argsLibraries.items[i]);
-				if (!std::filesystem::exists(libraryPath))
-				{
-					std::cerr << "Library not found: " << argsLibraries.items[i] << std::endl;
-					return 1;
-				}
-
-				libraryPaths.push_back(libraryPath);
-			}
-
-			context.add_libraries(libraryPaths);
-
-			if (!flush_diagnostics(diagnostics))
-				return 1;
-
-			register_standard_library(context.get_semantic_model());
-
-			InteractiveConsole console(context);
-
-			context.analyze_tree();
-			if (!flush_diagnostics(diagnostics))
-				return 1;
-
-			context.emit_program();
-			if (!flush_diagnostics(diagnostics))
-				return 1;
-
-			gmt::unique_ptr<ApplicationDomain> domain = context.compile();
-
-			if (argGcStress)
-				domain->get_virtual_machine().get_collector().set_stress_mode(true);
-
-			console.Run(*domain);
-			return 0;
-		}
-
-		if (!hasFiles)
-		{
-			std::cout << "Nothing to do. Run with --help to see usage." << std::endl;
-			return 0;
-		}
+		const auto librariesOpt = resolve_libraries(options);
+		if (!librariesOpt.has_value())
+			return 1;
 
 		CompilationContext context;
 		DiagnosticsContext& diagnostics = context.get_diagnostics();
 
-		gmt::vector<std::filesystem::path> libraryPaths;
-
-		if (!argExcludeStd)
-			collect_libraries_from_directory(std::filesystem::path(whereami::executable_dir()) / "system", libraryPaths);
-
-		for (std::size_t i = 0; i < argsLibraries.count; ++i)
-		{
-			const std::filesystem::path libraryPath(argsLibraries.items[i]);
-			if (!std::filesystem::exists(libraryPath))
-			{
-				std::cerr << "Library not found: " << argsLibraries.items[i] << std::endl;
-				return 1;
-			}
-
-			libraryPaths.push_back(libraryPath);
-		}
-
-		context.add_libraries(libraryPaths);
-
+		context.add_libraries(librariesOpt.value());
 		if (!flush_diagnostics(diagnostics))
 			return 1;
 
-		for (const gmt::string& file : filesToCompile)
+		register_standard_library(context.get_semantic_model());
+
+		InteractiveConsole console(context);
+
+		context.analyze_tree();
+		if (!flush_diagnostics(diagnostics))
+			return 1;
+
+		context.emit_program();
+		if (!flush_diagnostics(diagnostics))
+			return 1;
+
+		gmt::unique_ptr<ApplicationDomain> domain = context.compile();
+
+		if (options.gcStress)
+			domain->get_virtual_machine().get_collector().set_stress_mode(true);
+
+		console.Run(*domain);
+		return 0;
+	}
+
+	int run_metadata(const CliOptions& options)
+	{
+		const auto sourcesOpt = resolve_source_files(options.targets);
+		if (!sourcesOpt.has_value())
+			return 1;
+
+		const auto librariesOpt = resolve_libraries(options);
+		if (!librariesOpt.has_value())
+			return 1;
+
+		nlohmann::json payload;
+		payload["schema_version"] = 1;
+		payload["root"] = std::filesystem::current_path().generic_string();
+		payload["manifest"] = nullptr;
+		payload["no_std"] = options.excludeStd;
+
+		nlohmann::json sources = nlohmann::json::array();
+		for (const gmt::string& file : sourcesOpt.value())
+			sources.push_back(std::filesystem::weakly_canonical(std::filesystem::path(file.c_str())).generic_string());
+
+		nlohmann::json libraries = nlohmann::json::array();
+		for (const std::filesystem::path& lib : librariesOpt.value())
+			libraries.push_back(std::filesystem::weakly_canonical(lib).generic_string());
+
+		payload["sources"] = std::move(sources);
+		payload["libraries"] = std::move(libraries);
+
+		std::cout << payload.dump(2) << std::endl;
+		return 0;
+	}
+
+	int run_program(const CliOptions& options)
+	{
+		if (options.targets.empty())
+		{
+			std::cerr << "Error: No source files specified. Run with --help to see usage." << std::endl;
+			return 1;
+		}
+
+		const auto sourcesOpt = resolve_source_files(options.targets);
+		if (!sourcesOpt.has_value())
+			return 1;
+
+		const auto librariesOpt = resolve_libraries(options);
+		if (!librariesOpt.has_value())
+			return 1;
+
+		CompilationContext context;
+		DiagnosticsContext& diagnostics = context.get_diagnostics();
+
+		context.add_libraries(librariesOpt.value());
+		if (!flush_diagnostics(diagnostics))
+			return 1;
+
+		for (const gmt::string& file : sourcesOpt.value())
 			context.parse_file(gmt::utf8_to_wide(file));
 
 		if (!flush_diagnostics(diagnostics))
@@ -317,18 +252,18 @@ int main(int argc, char* argv[])
 		if (!flush_diagnostics(diagnostics))
 			return 1;
 
-		if (argLintOnly)
+		if (options.command == CommandKind::Check)
 			return 0;
 
 		context.emit_program();
 		if (!flush_diagnostics(diagnostics))
 			return 1;
 
-		if (argcScripts != 0 && !argShowDecompile)
+		if (!options.scriptArgs.empty() && options.command != CommandKind::Disasm)
 			std::wcout << L"warning: script arguments are not supported yet and will be ignored" << std::endl;
 
 		gmt::unique_ptr<ApplicationDomain> domain = context.compile();
-		if (argShowDecompile)
+		if (options.command == CommandKind::Disasm)
 		{
 			ProgramDisassembler disassembler(*domain);
 			disassembler.disassemble(std::wcout);
@@ -337,12 +272,12 @@ int main(int argc, char* argv[])
 
 		VirtualMachine& machine = domain->get_virtual_machine();
 
-		if (argGcStress)
+		if (options.gcStress)
 			machine.get_collector().set_stress_mode(true);
 
 		machine.run();
 
-		if (argStats)
+		if (options.stats)
 		{
 			GarbageCollector& collector = machine.get_collector();
 			std::wcerr << L"[stats] allocations=" << collector.get_total_allocations()
@@ -361,6 +296,50 @@ int main(int argc, char* argv[])
 		{
 			std::cerr << "Unhandled exception: " << gmt::wide_to_utf8(machine.get_unhandled_message()) << std::endl;
 			return 1;
+		}
+
+		return 0;
+	}
+}
+
+int main(int argc, char* argv[])
+{
+	setlocale(LC_ALL, "");
+	enable_utf8_output();
+	enable_console_colors();
+
+	const CliParseResult parsed = parse_cli(argc, argv);
+	if (!parsed.ok)
+		return 1;
+
+	const CliOptions& options = parsed.options;
+
+	try
+	{
+		switch (options.command)
+		{
+			case CommandKind::None:
+				std::cout << "Nothing to do. Run with --help to see usage." << std::endl;
+				return 0;
+
+			case CommandKind::Help:
+				print_cli_help(options.helpTarget);
+				return 0;
+
+			case CommandKind::Version:
+				print_cli_version();
+				return 0;
+
+			case CommandKind::Repl:
+				return run_repl(options);
+
+			case CommandKind::Metadata:
+				return run_metadata(options);
+
+			case CommandKind::Run:
+			case CommandKind::Check:
+			case CommandKind::Disasm:
+				return run_program(options);
 		}
 
 		return 0;
