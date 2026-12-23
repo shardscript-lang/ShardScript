@@ -43,6 +43,22 @@ ByteCodeEncoder::ByteCodeEncoder(VirtualProgramImage& image)
 	: m_image(image)
 { }
 
+void ByteCodeEncoder::reset_fusion() const
+{
+	m_lastOp = OpCode::NOP;
+	m_lastOpOffset = 0;
+	m_lastOpEnd = 0;
+	m_lastOpArg = 0;
+}
+
+void ByteCodeEncoder::record_last_op(OpCode op, std::size_t offset, std::uint32_t arg)
+{
+	m_lastOp = op;
+	m_lastOpOffset = offset;
+	m_lastOpEnd = m_image.get_text_section().size();
+	m_lastOpArg = arg;
+}
+
 void ByteCodeEncoder::paste_data(gmt::vector<std::byte>& code, std::size_t at, const void* data, std::size_t size)
 {
 	if (at + size > code.size())
@@ -100,6 +116,12 @@ void ByteCodeEncoder::emit_load_const_int8(std::int8_t value)
 
 void ByteCodeEncoder::emit_load_const_int64(std::int64_t value)
 {
+	if ((value >= -128) && (value <= 127))
+	{
+		emit_load_const_int8(static_cast<std::int8_t>(value));
+		return;
+	}
+
 	append_data_value(m_image.get_text_section(), OpCode::LOADCONST_INTEGER64);
 	append_data_value(m_image.get_text_section(), value);
 }
@@ -173,14 +195,39 @@ void ByteCodeEncoder::emit_duplicate()
 
 void ByteCodeEncoder::emit_load_local(std::uint16_t index)
 {
-	append_data_value(m_image.get_text_section(), OpCode::LOAD_LOCAL);
-	append_data_value(m_image.get_text_section(), index);
+	gmt::vector<std::byte>& code = m_image.get_text_section();
+	if ((m_lastOp == OpCode::LOAD_LOCAL) && (m_lastOpEnd == code.size()))
+	{
+		const std::uint16_t first = static_cast<std::uint16_t>(m_lastOpArg);
+		code.resize(m_lastOpOffset);
+		append_data_value(code, OpCode::LOAD_LOCAL_PAIR);
+		append_data_value(code, first);
+		append_data_value(code, index);
+		reset_fusion();
+		return;
+	}
+
+	const std::size_t offset = code.size();
+	append_data_value(code, OpCode::LOAD_LOCAL);
+	append_data_value(code, index);
+	record_last_op(OpCode::LOAD_LOCAL, offset, index);
 }
 
 void ByteCodeEncoder::emit_store_local(std::uint16_t index)
 {
-	append_data_value(m_image.get_text_section(), OpCode::STORE_LOCAL);
-	append_data_value(m_image.get_text_section(), index);
+	gmt::vector<std::byte>& code = m_image.get_text_section();
+	if ((m_lastOp == OpCode::MATH_ADDITION) && (m_lastOpEnd == code.size()))
+	{
+		code.resize(m_lastOpOffset);
+		append_data_value(code, OpCode::ADD_STORE_LOCAL);
+		append_data_value(code, index);
+		reset_fusion();
+		return;
+	}
+
+	append_data_value(code, OpCode::STORE_LOCAL);
+	append_data_value(code, index);
+	reset_fusion();
 }
 
 void ByteCodeEncoder::emit_load_arg(std::uint16_t index)
@@ -217,6 +264,42 @@ void ByteCodeEncoder::emit_jump_false(std::size_t jump)
 {
 	append_data_value(m_image.get_text_section(), OpCode::JUMP_FALSE);
 	append_data_value(m_image.get_text_section(), jump);
+	reset_fusion();
+}
+
+std::size_t ByteCodeEncoder::emit_jump_false_fused(std::size_t jump)
+{
+	gmt::vector<std::byte>& code = m_image.get_text_section();
+	if (m_lastOpEnd == code.size())
+	{
+		OpCode fused = OpCode::NOP;
+		switch (m_lastOp)
+		{
+			case OpCode::COMPARE_EQUAL:             fused = OpCode::JUMP_FALSE_EQUAL; break;
+			case OpCode::COMPARE_NOTEQUAL:          fused = OpCode::JUMP_FALSE_NOTEQUAL; break;
+			case OpCode::COMPARE_GREATER:           fused = OpCode::JUMP_FALSE_GREATER; break;
+			case OpCode::COMPARE_GREATER_OR_EQUAL:  fused = OpCode::JUMP_FALSE_GREATER_OR_EQUAL; break;
+			case OpCode::COMPARE_LESS:              fused = OpCode::JUMP_FALSE_LESS; break;
+			case OpCode::COMPARE_LESS_OR_EQUAL:     fused = OpCode::JUMP_FALSE_LESS_OR_EQUAL; break;
+			default: break;
+		}
+
+		if (fused != OpCode::NOP)
+		{
+			const std::size_t fusedOffset = m_lastOpOffset;
+			code.resize(fusedOffset);
+			append_data_value(code, fused);
+			append_data_value(code, jump);
+			reset_fusion();
+			return fusedOffset;
+		}
+	}
+
+	const std::size_t offset = code.size();
+	append_data_value(code, OpCode::JUMP_FALSE);
+	append_data_value(code, jump);
+	reset_fusion();
+	return offset;
 }
 
 void ByteCodeEncoder::emit_branch_null(std::size_t jump)
@@ -293,7 +376,10 @@ void ByteCodeEncoder::emit_defer_drain(std::size_t count)
 
 void ByteCodeEncoder::emit_math_add()
 {
-	append_data_value(m_image.get_text_section(), OpCode::MATH_ADDITION);
+	gmt::vector<std::byte>& code = m_image.get_text_section();
+	const std::size_t offset = code.size();
+	append_data_value(code, OpCode::MATH_ADDITION);
+	record_last_op(OpCode::MATH_ADDITION, offset);
 }
 
 void ByteCodeEncoder::emit_math_sub()
@@ -348,32 +434,50 @@ void ByteCodeEncoder::emit_math_and()
 
 void ByteCodeEncoder::emit_compare_equal()
 {
-	append_data_value(m_image.get_text_section(), OpCode::COMPARE_EQUAL);
+	gmt::vector<std::byte>& code = m_image.get_text_section();
+	const std::size_t offset = code.size();
+	append_data_value(code, OpCode::COMPARE_EQUAL);
+	record_last_op(OpCode::COMPARE_EQUAL, offset);
 }
 
 void ByteCodeEncoder::emit_compare_not_equal()
 {
-	append_data_value(m_image.get_text_section(), OpCode::COMPARE_NOTEQUAL);
+	gmt::vector<std::byte>& code = m_image.get_text_section();
+	const std::size_t offset = code.size();
+	append_data_value(code, OpCode::COMPARE_NOTEQUAL);
+	record_last_op(OpCode::COMPARE_NOTEQUAL, offset);
 }
 
 void ByteCodeEncoder::emit_compare_greater()
 {
-	append_data_value(m_image.get_text_section(), OpCode::COMPARE_GREATER);
+	gmt::vector<std::byte>& code = m_image.get_text_section();
+	const std::size_t offset = code.size();
+	append_data_value(code, OpCode::COMPARE_GREATER);
+	record_last_op(OpCode::COMPARE_GREATER, offset);
 }
 
 void ByteCodeEncoder::emit_compare_greater_or_equal()
 {
-	append_data_value(m_image.get_text_section(), OpCode::COMPARE_GREATER_OR_EQUAL);
+	gmt::vector<std::byte>& code = m_image.get_text_section();
+	const std::size_t offset = code.size();
+	append_data_value(code, OpCode::COMPARE_GREATER_OR_EQUAL);
+	record_last_op(OpCode::COMPARE_GREATER_OR_EQUAL, offset);
 }
 
 void ByteCodeEncoder::emit_compare_less()
 {
-	append_data_value(m_image.get_text_section(), OpCode::COMPARE_LESS);
+	gmt::vector<std::byte>& code = m_image.get_text_section();
+	const std::size_t offset = code.size();
+	append_data_value(code, OpCode::COMPARE_LESS);
+	record_last_op(OpCode::COMPARE_LESS, offset);
 }
 
 void ByteCodeEncoder::emit_compare_less_or_equal()
 {
-	append_data_value(m_image.get_text_section(), OpCode::COMPARE_LESS_OR_EQUAL);
+	gmt::vector<std::byte>& code = m_image.get_text_section();
+	const std::size_t offset = code.size();
+	append_data_value(code, OpCode::COMPARE_LESS_OR_EQUAL);
+	record_last_op(OpCode::COMPARE_LESS_OR_EQUAL, offset);
 }
 
 void ByteCodeEncoder::emit_logical_not()
@@ -406,8 +510,21 @@ void ByteCodeEncoder::emit_new_delegate(DelegateTypeSymbol* type, MethodSymbol* 
 
 void ByteCodeEncoder::emit_load_field(std::uint32_t slot)
 {
-	append_data_value(m_image.get_text_section(), OpCode::LOADFIELD);
-	append_data_value(m_image.get_text_section(), slot);
+	gmt::vector<std::byte>& code = m_image.get_text_section();
+	if ((m_lastOp == OpCode::LOAD_LOCAL) && (m_lastOpEnd == code.size()))
+	{
+		const std::uint16_t localSlot = static_cast<std::uint16_t>(m_lastOpArg);
+		code.resize(m_lastOpOffset);
+		append_data_value(code, OpCode::LOAD_LOCAL_FIELD);
+		append_data_value(code, localSlot);
+		append_data_value(code, slot);
+		reset_fusion();
+		return;
+	}
+
+	append_data_value(code, OpCode::LOADFIELD);
+	append_data_value(code, slot);
+	reset_fusion();
 }
 
 void ByteCodeEncoder::emit_store_field(std::uint32_t slot, FieldStoreKind kind)

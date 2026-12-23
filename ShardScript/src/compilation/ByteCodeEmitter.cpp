@@ -161,6 +161,7 @@ void ByteCodeEmitter::eval_pop(std::size_t count)
 
 std::size_t ByteCodeEmitter::mark_position() const
 {
+	m_encoder.reset_fusion();
 	return m_image.get_text_section().size();
 }
 

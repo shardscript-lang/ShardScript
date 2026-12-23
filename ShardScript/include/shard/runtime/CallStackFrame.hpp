@@ -234,9 +234,10 @@ namespace shard
 				const auto* const topHeader = reinterpret_cast<const ObjectHeader*>(topEntry);
 
 				const bool inlineNonOpen = (local.flags & (LocalSlot::FlagInlineValue | LocalSlot::FlagOpen)) == LocalSlot::FlagInlineValue;
-				if ((local.dataAddress != nullptr) && inlineNonOpen
-					&& (topHeader->control == ObjectHeader::STACK_PINNED)
-					&& (topHeader->shape == local.shape)) [[likely]]
+				if ((local.dataAddress != nullptr)
+					& inlineNonOpen
+					& (topHeader->control == ObjectHeader::STACK_PINNED)
+					& (topHeader->shape == local.shape)) [[likely]]
 				{
 					m_evalTop = topEntry;
 					local.value = local.dataAddress;

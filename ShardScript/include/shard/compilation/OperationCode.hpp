@@ -597,6 +597,19 @@ namespace shard
 		/// <para>Includes 1 parameter :</para>
 		/// <para>> TypeSymbol* pType - the declared type whose default is produced.</para>
 		/// </summary>
-		LOAD_DEFAULT
+		LOAD_DEFAULT,
+
+		/// <summary>
+		/// Generic fused superinstructions emitted automatically by ByteCodeEncoder.
+		/// </summary>
+		LOAD_LOCAL_PAIR,			// uint16_t slotA, uint16_t slotB
+		LOAD_LOCAL_FIELD,			// uint16_t localSlot, uint32_t fieldSlot
+		ADD_STORE_LOCAL,			// uint16_t slot
+		JUMP_FALSE_EQUAL,			// std::size_t target
+		JUMP_FALSE_NOTEQUAL,		// std::size_t target
+		JUMP_FALSE_GREATER,			// std::size_t target
+		JUMP_FALSE_GREATER_OR_EQUAL,// std::size_t target
+		JUMP_FALSE_LESS,			// std::size_t target
+		JUMP_FALSE_LESS_OR_EQUAL	// std::size_t target
 	};
 }

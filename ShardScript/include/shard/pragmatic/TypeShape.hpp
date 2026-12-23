@@ -64,6 +64,7 @@ namespace shard
 			bool isNullable = false;
 			bool isWeak = false; // observes its target without keeping it alive
 			bool isReference = false;
+			bool isInline = false; // value bytes live directly at offset (no heap cell pointer)
 		};
 
 	private:
@@ -170,6 +171,11 @@ namespace shard
 			if (slotIndex >= m_slots.size())
 				throw std::out_of_range("type shape slot index is out of range");
 
+			return m_slots[slotIndex];
+		}
+
+		SHARD_FORCE_INLINE const SlotInfo& get_slot_unchecked(std::uint32_t slotIndex) const
+		{
 			return m_slots[slotIndex];
 		}
 

@@ -225,6 +225,53 @@ namespace
 				break;
 			}
 
+			case OpCode::LOAD_LOCAL_PAIR:
+			{
+				opcode = L"load_local_pair";
+				const std::uint16_t a = decoder.absorb_uint16();
+				const std::uint16_t b = decoder.absorb_uint16();
+				args << a << L", " << b;
+				break;
+			}
+
+			case OpCode::LOAD_LOCAL_FIELD:
+			{
+				opcode = L"load_local_field";
+				const std::uint16_t local = decoder.absorb_uint16();
+				const std::uint32_t field = decoder.absorb_uint32();
+				args << local << L", slot_" << field;
+				break;
+			}
+
+			case OpCode::ADD_STORE_LOCAL:
+			{
+				opcode = L"add_store_local";
+				args << decoder.absorb_uint16();
+				break;
+			}
+
+			case OpCode::JUMP_FALSE_EQUAL:
+			case OpCode::JUMP_FALSE_NOTEQUAL:
+			case OpCode::JUMP_FALSE_GREATER:
+			case OpCode::JUMP_FALSE_GREATER_OR_EQUAL:
+			case OpCode::JUMP_FALSE_LESS:
+			case OpCode::JUMP_FALSE_LESS_OR_EQUAL:
+			{
+				switch (op)
+				{
+					case OpCode::JUMP_FALSE_EQUAL:             opcode = L"jump_false_eq"; break;
+					case OpCode::JUMP_FALSE_NOTEQUAL:          opcode = L"jump_false_ne"; break;
+					case OpCode::JUMP_FALSE_GREATER:           opcode = L"jump_false_gt"; break;
+					case OpCode::JUMP_FALSE_GREATER_OR_EQUAL:  opcode = L"jump_false_ge"; break;
+					case OpCode::JUMP_FALSE_LESS:              opcode = L"jump_false_lt"; break;
+					case OpCode::JUMP_FALSE_LESS_OR_EQUAL:     opcode = L"jump_false_le"; break;
+					default: break;
+				}
+				args << L"SS_";
+				write_hex_offset(args, decoder.absorb_jump());
+				break;
+			}
+
 			case OpCode::JUMP_TABLE:
 			{
 				opcode = L"jump_table";

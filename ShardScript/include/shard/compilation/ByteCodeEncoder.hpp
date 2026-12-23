@@ -28,11 +28,18 @@ namespace shard
 		friend class ByteCodeEmitter;
 
 		VirtualProgramImage& m_image;
+		mutable OpCode m_lastOp = OpCode::NOP;
+		mutable std::size_t m_lastOpOffset = 0;
+		mutable std::size_t m_lastOpEnd = 0;
+		mutable std::uint32_t m_lastOpArg = 0;
 
 		void emit_load_const_string_view(std::wstring_view value);
+		void record_last_op(OpCode op, std::size_t offset, std::uint32_t arg = 0);
 
 	public:
 		explicit ByteCodeEncoder(VirtualProgramImage& image);
+
+		void reset_fusion() const;
 
 		static void append_data(gmt::vector<std::byte>& code, const void* data, std::size_t size);
 		static void paste_data(gmt::vector<std::byte>& code, std::size_t at, const void* data, std::size_t size);
@@ -62,6 +69,7 @@ namespace shard
 		void emit_jump(std::size_t jump);
 		void emit_jump_true(std::size_t jump);
 		void emit_jump_false(std::size_t jump);
+		std::size_t emit_jump_false_fused(std::size_t jump);
 		void emit_branch_null(std::size_t jump);
 		void emit_jump_table(const gmt::vector<std::size_t>& targets);
 

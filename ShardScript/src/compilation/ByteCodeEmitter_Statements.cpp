@@ -402,11 +402,16 @@ void ByteCodeEmitter::emit_conditional_chain(const ConditionalClauseBaseSyntax* 
 			eval_pop();
 		}
 
-		std::size_t skipAt = mark_position();
+		std::size_t skipAt = 0;
 		if (kind == SyntaxKind::UnlessStatement)
+		{
+			skipAt = mark_position();
 			m_encoder.emit_jump_true(0);
+		}
 		else
-			m_encoder.emit_jump_false(0);
+		{
+			skipAt = m_encoder.emit_jump_false_fused(0);
+		}
 
 		if (!(conditional->get_block() == nullptr))
 			visit_statements_block(conditional->get_block());
@@ -440,8 +445,7 @@ void ByteCodeEmitter::visit_while_statement(const WhileStatementSyntax* node)
 		eval_pop();
 	}
 
-	std::size_t exitAt = mark_position();
-	m_encoder.emit_jump_false(0);
+	std::size_t exitAt = m_encoder.emit_jump_false_fused(0);
 	scope.loopEndBacktracks.push_back(exitAt);
 
 	m_loops.push_back(std::move(scope));
@@ -765,8 +769,7 @@ void ByteCodeEmitter::visit_for_in_statement(const ForInStatementSyntax* node)
 		eval_pop();
 	}
 
-	std::size_t exitAt = mark_position();
-	m_encoder.emit_jump_false(0);
+	std::size_t exitAt = m_encoder.emit_jump_false_fused(0);
 	scope.loopEndBacktracks.push_back(exitAt);
 
 	if (isRange)
@@ -953,8 +956,7 @@ void ByteCodeEmitter::visit_try_statement(const TryStatementSyntax* node)
 			eval_push(sizeof(bool));
 			eval_pop(2);
 
-			nextAt = mark_position();
-			m_encoder.emit_jump_false(0);
+			nextAt = m_encoder.emit_jump_false_fused(0);
 			eval_pop();
 		}
 

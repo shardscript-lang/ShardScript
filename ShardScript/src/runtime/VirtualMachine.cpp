@@ -2256,6 +2256,64 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 			break;
 		}
 
+		case OpCode::LOAD_LOCAL_PAIR:
+		{
+			const std::uint16_t slotA = decoder.absorb_uint16();
+			const std::uint16_t slotB = decoder.absorb_uint16();
+			frame->push_local(slotA);
+			frame->push_local(slotB);
+			break;
+		}
+
+		case OpCode::LOAD_LOCAL_FIELD:
+		{
+			const std::uint16_t localSlot = decoder.absorb_uint16();
+			const std::uint32_t fieldSlot = decoder.absorb_uint32();
+			frame->push_local(localSlot);
+			ObjectInstance instance = frame->pop_entry();
+			if (instance == nullptr) [[unlikely]]
+			{
+				raise_runtime_exception(L"NullReferenceException");
+				break;
+			}
+			push_instance(frame, instance.get_field(fieldSlot));
+			break;
+		}
+
+		case OpCode::ADD_STORE_LOCAL:
+		{
+			const std::uint16_t slot = decoder.absorb_uint16();
+			handle_binary_math_slow(frame, OpCode::MATH_ADDITION);
+			if (frame->get_interruption() != InterruptionReason::ExceptionRaised)
+				frame->pop_to_local(slot);
+			break;
+		}
+
+		case OpCode::JUMP_FALSE_EQUAL:
+		case OpCode::JUMP_FALSE_NOTEQUAL:
+		case OpCode::JUMP_FALSE_GREATER:
+		case OpCode::JUMP_FALSE_GREATER_OR_EQUAL:
+		case OpCode::JUMP_FALSE_LESS:
+		case OpCode::JUMP_FALSE_LESS_OR_EQUAL:
+		{
+			const std::size_t target = decoder.absorb_jump();
+			OpCode compareOp = OpCode::COMPARE_EQUAL;
+			switch (opcode)
+			{
+				case OpCode::JUMP_FALSE_EQUAL:             compareOp = OpCode::COMPARE_EQUAL; break;
+				case OpCode::JUMP_FALSE_NOTEQUAL:          compareOp = OpCode::COMPARE_NOTEQUAL; break;
+				case OpCode::JUMP_FALSE_GREATER:           compareOp = OpCode::COMPARE_GREATER; break;
+				case OpCode::JUMP_FALSE_GREATER_OR_EQUAL:  compareOp = OpCode::COMPARE_GREATER_OR_EQUAL; break;
+				case OpCode::JUMP_FALSE_LESS:              compareOp = OpCode::COMPARE_LESS; break;
+				case OpCode::JUMP_FALSE_LESS_OR_EQUAL:     compareOp = OpCode::COMPARE_LESS_OR_EQUAL; break;
+				default: break;
+			}
+			handle_compare_slow(frame, compareOp);
+			if ((frame->get_interruption() != InterruptionReason::ExceptionRaised) && !frame->pop_entry().as_boolean())
+				decoder.set_cursor(target);
+			break;
+		}
+
 		case OpCode::LOAD_DEFAULT:
 		{
 			StructSymbol* type = decoder.absorb_symbol_fast<StructSymbol>();

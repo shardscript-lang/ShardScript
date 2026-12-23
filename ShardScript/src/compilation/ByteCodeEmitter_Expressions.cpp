@@ -717,11 +717,14 @@ void ByteCodeEmitter::visit_binary_expression(const BinaryExpressionSyntax* node
 		m_encoder.emit_duplicate();
 		eval_push(sizeof(bool));
 
-		std::size_t endAt = mark_position();
+		std::size_t endAt = 0;
 		if (op == TokenType::AndOperator)
-			m_encoder.emit_jump_false(0);
+			endAt = m_encoder.emit_jump_false_fused(0);
 		else
+		{
+			endAt = mark_position();
 			m_encoder.emit_jump_true(0);
+		}
 
 		eval_pop();
 		m_encoder.emit_pop();
@@ -1739,8 +1742,7 @@ void ByteCodeEmitter::visit_if_expression(const IfExpressionSyntax* node)
 	node->get_condition()->accept(*this);
 	eval_pop();
 
-	std::size_t elseAt = mark_position();
-	m_encoder.emit_jump_false(0);
+	std::size_t elseAt = m_encoder.emit_jump_false_fused(0);
 
 	std::int32_t armDepth = m_evalDepth;
 	emit_converted(node->get_then_expression());

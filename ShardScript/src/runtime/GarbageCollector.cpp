@@ -138,8 +138,8 @@ void GarbageCollector::for_each_reference_slot(const TypeShape* shape, std::byte
 
 	for (const TypeShape::SlotInfo& slot : shape->slots_span())
 	{
-		// a weak field observes its target: it neither keeps it alive nor counts
-		if (slot.isWeak)
+		// a weak field observes its target, and an inline scalar holds value bytes directly
+		if (slot.isWeak || slot.isInline)
 			continue;
 
 		std::byte* field = nullptr;

@@ -381,7 +381,6 @@ void TypeShapeCache::build(TypeShape* shape, SemanticModel& model)
 
 	bool hasNonWeakSlots = false;
 	bool hasWeakFields = false;
-	bool hasInlineScalarCells = false;
 
 	std::size_t offset = 0;
 	for (FieldSymbol* field : fieldOwner->fields)
@@ -400,25 +399,30 @@ void TypeShapeCache::build(TypeShape* shape, SemanticModel& model)
 			continue;
 
 		TypeShape::SlotInfo slot{};
-		slot.offset = static_cast<std::uint32_t>(offset);
 		slot.isNullable = fieldType->get_kind() == SyntaxKind::NullableType;
 		slot.isWeak = field->get_is_weak();
 
 		slot.fieldShape = find_or_create_type_shape(model, fieldType);
 		slot.isReference = slot.fieldShape != nullptr && slot.fieldShape->is_reference();
+		slot.isInline = slot.fieldShape != nullptr && !slot.isReference && !slot.isNullable;
+
+		if (!nativeLayout)
+		{
+			const std::size_t fieldSize = slot.isInline ? slot.fieldShape->get_size() : sizeof(void*);
+			const std::size_t align = fieldSize >= 8 ? 8 : (fieldSize >= 4 ? 4 : (fieldSize >= 2 ? 2 : 1));
+			offset = (offset + align - 1) & ~(align - 1);
+		}
+
+		slot.offset = static_cast<std::uint32_t>(offset);
 
 		if (slot.isWeak)
 			hasWeakFields = true;
-		else
+		else if (!slot.isInline)
 			hasNonWeakSlots = true;
 
-		if (!nativeLayout && slot.fieldShape != nullptr && !slot.isReference && !slot.isNullable)
-			hasInlineScalarCells = true;
-
-		// a reference field is a pointer inline whatever it points at; only a
-		// scalar field contributes its own size to the packed layout
-		const bool inlineScalar = nativeLayout && !slot.isReference;
-		offset += inlineScalar ? slot.fieldShape->get_size() : sizeof(void*);
+		// non-nullable scalar fields sit directly inside the object payload; only
+		// references and nullable scalar cells occupy a pointer slot
+		offset += slot.isInline ? slot.fieldShape->get_size() : sizeof(void*);
 		shape->m_slots.push_back(slot);
 	}
 
@@ -431,9 +435,6 @@ void TypeShapeCache::build(TypeShape* shape, SemanticModel& model)
 
 	if (hasWeakFields)
 		shape->set_internal_bit(TypeShape::HasWeakFieldsBit);
-
-	if (hasInlineScalarCells)
-		shape->set_internal_bit(TypeShape::HasInlineScalarCellsBit);
 
 	if (nativeLayout)
 	{

@@ -1371,6 +1371,10 @@ void PlacementAnalyzer::visit_collection_expression(const CollectionExpressionSy
 
 	register_site(node);
 	SyntaxVisitor::visit_collection_expression(node);
+
+	// an array literal stores each element into the array, so elements escape just like arr[i] = value
+	for (const ExpressionSyntax* value : node->get_values())
+		raise_expression(value, State::HEAP, false);
 }
 
 void PlacementAnalyzer::visit_lambda_expression(const LambdaExpressionSyntax* node)

@@ -131,19 +131,8 @@ ObjectInstance ObjectInstance::get_field(std::uint32_t slot) const
 
 	const TypeShape::SlotInfo& info = m_shape->get_slot(slot);
 
-	if (m_shape->is_native_layout())
-	{
-		// a native-layout slot is the value itself; only a reference field stores a
-		// pointer that has to be dereferenced
-		if (info.fieldShape->is_reference())
-		{
-			std::byte* fieldPointer = nullptr;
-			std::memcpy(&fieldPointer, m_memory + info.offset, sizeof(std::byte*));
-			return ObjectInstance(info.fieldShape, fieldPointer, m_collector);
-		}
-
+	if (info.isInline)
 		return ObjectInstance(info.fieldShape, m_memory + info.offset, m_collector);
-	}
 
 	std::byte* fieldPointer = nullptr;
 	std::memcpy(&fieldPointer, m_memory + info.offset, sizeof(std::byte*));
@@ -160,20 +149,20 @@ void ObjectInstance::set_field(std::uint32_t slot, const ObjectInstance& value)
 	const TypeShape::SlotInfo& info = m_shape->get_slot(slot);
 	std::byte* fieldAddress = m_memory + info.offset;
 
+	if (info.isInline)
+	{
+		if (value != nullptr)
+			std::memcpy(fieldAddress, value.get_memory(), info.fieldShape->get_size());
+
+		return;
+	}
+
 	if (m_shape->is_native_layout())
 	{
 		// the payload is a native C struct: references are pointers inline, scalars
 		// are the bytes themselves, and nothing here is reference counted
-		if (info.fieldShape->is_reference())
-		{
-			std::byte* pointer = value == nullptr ? nullptr : value.get_memory();
-			std::memcpy(fieldAddress, &pointer, sizeof(std::byte*));
-		}
-		else if (value != nullptr)
-		{
-			std::memcpy(fieldAddress, value.get_memory(), info.fieldShape->get_size());
-		}
-
+		std::byte* pointer = value == nullptr ? nullptr : value.get_memory();
+		std::memcpy(fieldAddress, &pointer, sizeof(std::byte*));
 		return;
 	}
 
@@ -250,23 +239,17 @@ void ObjectInstance::set_scalar_field(std::uint32_t slot, const ObjectInstance& 
 	const TypeShape::SlotInfo& info = m_shape->get_slot(slot);
 	std::byte* fieldAddress = m_memory + info.offset;
 
-	if (m_shape->is_native_layout())
-	{
-		if (info.fieldShape->is_reference())
-			throw std::logic_error("scalar field store on a reference field");
-
-		if (value == nullptr)
-			throw std::logic_error("scalar field store of a null value");
-
-		std::memcpy(fieldAddress, value.get_memory(), info.fieldShape->get_size());
-		return;
-	}
-
 	if (info.fieldShape->is_reference())
 		throw std::logic_error("scalar field store on a reference field");
 
 	if (value == nullptr)
 		throw std::logic_error("scalar field store of a null value");
+
+	if (info.isInline)
+	{
+		std::memcpy(fieldAddress, value.get_memory(), info.fieldShape->get_size());
+		return;
+	}
 
 	std::byte* fieldPointer = nullptr;
 	std::memcpy(&fieldPointer, fieldAddress, sizeof(std::byte*));
