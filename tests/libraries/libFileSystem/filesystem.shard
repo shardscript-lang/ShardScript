@@ -120,7 +120,7 @@ func test_file_async(rootPath: string) -> void
 		missingText: string = await File.read_all_text_async(Path.join(rootPath, "does_not_exist_12345.txt"));
 		assert_true(missingText == "", "unreachable");
 	}
-	catch missingErr: RuntimeException
+	catch missingErr: IOException
 	{
 		missingCaught = true;
 	}
@@ -245,7 +245,7 @@ func test_file_stream_sync(rootPath: string) -> void
 		badFs: FileStream = new FileStream(streamPath, FileMode.CreateNew);
 		badFs.Close();
 	}
-	catch createErr: RuntimeException
+	catch createErr: IOException
 	{
 		createNewFailed = true;
 	}
@@ -277,7 +277,7 @@ func test_file_stream_sync(rootPath: string) -> void
 	{
 		_b: int = closedStream.ReadByte();
 	}
-	catch closedErr: RuntimeException
+	catch closedErr: ObjectDisposedException
 	{
 		closedThrew = true;
 	}

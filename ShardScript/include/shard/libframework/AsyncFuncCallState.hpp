@@ -3,6 +3,7 @@
 
 #include <shard/libframework/NativeHandlers.hpp>
 #include <shard/runtime/ObjectInstance.hpp>
+#include <shard/semantic/StandardTypes.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -14,6 +15,7 @@ namespace shard
 	class VirtualMachine;
 	class CallStackFrame;
 	class MethodSymbol;
+	class StructSymbol;
 
 	class SHARD_API AsyncToken
 	{
@@ -42,6 +44,8 @@ namespace shard
 		void complete(ObjectInstance value);
 		void fail(std::wstring_view errorMessage);
 		void fail(ObjectInstance exception);
+		void fail(StructSymbol* exceptionType, std::wstring_view errorMessage = L"");
+		void fail(StandardTypes exceptionType, std::wstring_view errorMessage = L"");
 	};
 
 	class SHARD_API AsyncFuncCallState
@@ -78,6 +82,8 @@ namespace shard
 		void complete_sync(FuncHandler handler);
 		void fail(std::wstring_view errorMessage);
 		void fail(ObjectInstance exception);
+		void fail(StructSymbol* exceptionType, std::wstring_view errorMessage = L"");
+		void fail(StandardTypes exceptionType, std::wstring_view errorMessage = L"");
 
 		[[nodiscard]] AsyncToken defer();
 	};

@@ -492,30 +492,68 @@ void VirtualMachine::inject_stack_trace(ObjectInstance exception, CallStackFrame
 	m_collector.remove_root(exception);
 }
 
-void VirtualMachine::raise_runtime_exception(std::wstring_view message)
+void VirtualMachine::raise_exception(StructSymbol* exceptionType, std::wstring_view message)
 {
-	raise_exception(build_runtime_exception(message));
+	raise_exception(build_exception(exceptionType, message));
 }
 
-ObjectInstance VirtualMachine::build_runtime_exception(std::wstring_view message)
+void VirtualMachine::raise_exception(StandardTypes exceptionType, std::wstring_view message)
+{
+	raise_exception(build_exception(exceptionType, message));
+}
+
+void VirtualMachine::raise_runtime_exception(std::wstring_view message)
+{
+	raise_exception(StandardTypes::RuntimeException, message);
+}
+
+ObjectInstance VirtualMachine::build_exception(StandardTypes exceptionType, std::wstring_view message)
 {
 	SymbolTable& table = m_model.get_table();
-	StructSymbol* exceptionType = static_cast<StructSymbol*>(table.get_standard_type(StandardTypes::RuntimeException));
+	StructSymbol* type = static_cast<StructSymbol*>(table.get_standard_type(exceptionType));
+	return build_exception(type, message);
+}
+
+ObjectInstance VirtualMachine::build_exception(StructSymbol* exceptionType, std::wstring_view message)
+{
+	SymbolTable& table = m_model.get_table();
+	if (exceptionType == nullptr)
+		exceptionType = static_cast<StructSymbol*>(table.get_standard_type(StandardTypes::RuntimeException));
 
 	const TypeShape* shape = m_pragmatic.find_or_create_type_shape(m_model, exceptionType);
 	ObjectInstance exception = m_collector.allocate_instance(shape);
 	m_collector.add_root(exception);
 
-	FieldSymbol* messageField = static_cast<FieldSymbol*>(table.get_standard_type(StandardTypes::RuntimeException_MessageField));
-	FieldSymbol* stackTraceField = static_cast<FieldSymbol*>(table.get_standard_type(StandardTypes::RuntimeException_StackTraceField));
+	FieldSymbol* messageField = nullptr;
+	FieldSymbol* stackTraceField = nullptr;
+	for (FieldSymbol* field : exceptionType->fields)
+	{
+		if (field == nullptr)
+			continue;
 
-	exception.set_field(messageField, create_string(message));
-	exception.set_field(stackTraceField, create_string(L""));
+		const std::wstring_view fieldName = field->get_name();
+		if (fieldName == L"_message")
+			messageField = field;
+		else if (fieldName == L"_stackTrace")
+			stackTraceField = field;
+	}
+
+	if (messageField != nullptr)
+		exception.set_field(messageField, create_string(message));
+
+	if (stackTraceField != nullptr)
+		exception.set_field(stackTraceField, create_string(L""));
+
 	m_collector.remove_root(exception);
 
 	inject_stack_trace(exception, m_currentFrame);
 
 	return exception;
+}
+
+ObjectInstance VirtualMachine::build_runtime_exception(std::wstring_view message)
+{
+	return build_exception(StandardTypes::RuntimeException, message);
 }
 
 void VirtualMachine::raise_exception(ObjectInstance exception)
@@ -1048,7 +1086,7 @@ ObjectInstance VirtualMachine::invoke_native_direct(MethodSymbol* method, std::s
 			break;
 	}
 
-	raise_runtime_exception(L"InvalidOperationException: unsupported direct native call signature");
+	raise_exception(StandardTypes::InvalidOperationException, L"unsupported direct native call signature");
 	return ObjectInstance::null();
 }
 
@@ -1106,7 +1144,7 @@ MethodSymbol* VirtualMachine::resolve_interface_target(std::span<const ObjectIns
 	ObjectInstance receiver = arguments.front();
 	if (receiver == nullptr)
 	{
-		raise_runtime_exception(L"NullReferenceException");
+		raise_exception(StandardTypes::NullReferenceException, L"Object reference not set to an instance of an object.");
 		return nullptr;
 	}
 
@@ -1257,23 +1295,37 @@ gmt::wstring VirtualMachine::get_unhandled_message() const
 	if (!m_hasUnhandledException)
 		return gmt::wstring();
 
-	// VM-raised exceptions are RuntimeException instances: surface their message
-	SymbolTable& table = m_model.get_table();
 	const TypeShape* shape = m_unhandledException.get_shape();
+	StructSymbol* baseType = shape != nullptr ? shape->get_base_type() : nullptr;
 
-	bool isRuntimeException = shape != nullptr;
-	isRuntimeException = isRuntimeException && shape->get_base_type() == table.get_standard_type(StandardTypes::RuntimeException);
-
-	if (isRuntimeException)
+	if (baseType != nullptr)
 	{
-		FieldSymbol* messageField = static_cast<FieldSymbol*>(table.get_standard_type(StandardTypes::RuntimeException_MessageField));
+		FieldSymbol* messageField = nullptr;
+		for (FieldSymbol* field : baseType->fields)
+		{
+			if (field != nullptr && field->get_name() == L"_message")
+			{
+				messageField = field;
+				break;
+			}
+		}
 
-		// get_field returns a view onto the slot storage; dereference the
-		// reference payload before reading the string
-		ObjectInstance slot = m_unhandledException.get_field(messageField);
-		ObjectInstance message = slot.retype(slot.get_shape());
-		if (message != nullptr)
-			return PrimitiveMath::to_display_string(m_primitiveShapes, message);
+		if (messageField != nullptr)
+		{
+			// get_field returns a view onto the slot storage; dereference the
+			// reference payload before reading the string
+			ObjectInstance slot = m_unhandledException.get_field(messageField);
+			ObjectInstance message = ObjectInstance(slot.get_shape(), slot.as_pointer());
+			gmt::wstring text = message != nullptr
+				? PrimitiveMath::to_display_string(m_primitiveShapes, message)
+				: gmt::wstring();
+
+			const std::wstring_view typeName = baseType->get_name();
+			if (text.empty())
+				return gmt::wstring(typeName);
+
+			return gmt::wconcat(typeName, L": ", text);
+		}
 	}
 
 	return PrimitiveMath::to_display_string(m_primitiveShapes, m_unhandledException);
@@ -1323,13 +1375,13 @@ void VirtualMachine::handle_binary_math_slow(CallStackFrame* frame, OpCode opcod
 
 	if (status == PrimitiveStatus::DivideByZero) [[unlikely]]
 	{
-		raise_runtime_exception(L"DivideByZeroException");
+		raise_exception(StandardTypes::DivideByZeroException, L"Attempted to divide by zero.");
 		return;
 	}
 
 	if (status == PrimitiveStatus::Overflow) [[unlikely]]
 	{
-		raise_runtime_exception(L"OverflowException");
+		raise_exception(StandardTypes::OverflowException, L"Arithmetic operation resulted in an overflow.");
 		return;
 	}
 
@@ -1346,7 +1398,7 @@ void VirtualMachine::handle_binary_math_slow(CallStackFrame* frame, OpCode opcod
 			return;
 		}
 
-		raise_runtime_exception(L"unsupported operands for arithmetic operation");
+		raise_exception(StandardTypes::NotSupportedException, L"unsupported operands for arithmetic operation");
 		return;
 	}
 
@@ -1361,13 +1413,13 @@ void VirtualMachine::handle_negate_slow(CallStackFrame* frame)
 	PrimitiveStatus status = PrimitiveMath::negate(m_primitiveShapes, value, result);
 	if (status == PrimitiveStatus::Overflow) [[unlikely]]
 	{
-		raise_runtime_exception(L"OverflowException");
+		raise_exception(StandardTypes::OverflowException, L"Arithmetic operation resulted in an overflow.");
 		return;
 	}
 
 	if (status != PrimitiveStatus::Success) [[unlikely]]
 	{
-		raise_runtime_exception(L"unsupported operand for negation");
+		raise_exception(StandardTypes::NotSupportedException, L"unsupported operand for negation");
 		return;
 	}
 
@@ -1399,7 +1451,7 @@ void VirtualMachine::handle_compare_slow(CallStackFrame* frame, OpCode opcode)
 	PrimitiveStatus status = PrimitiveMath::compare(opcode, m_primitiveShapes, left, right, result);
 	if (status != PrimitiveStatus::Success) [[unlikely]]
 	{
-		raise_runtime_exception(L"unsupported operands for comparison");
+		raise_exception(StandardTypes::NotSupportedException, L"unsupported operands for comparison");
 		return;
 	}
 
@@ -1581,21 +1633,21 @@ void VirtualMachine::handle_call_delegate(CallStackFrame* frame, DelegateTypeSym
 	ObjectInstance delegate = frame->pop_entry();
 	if (delegate == nullptr) [[unlikely]]
 	{
-		raise_runtime_exception(L"NullReferenceException");
+		raise_exception(StandardTypes::NullReferenceException, L"Object reference not set to an instance of an object.");
 		return;
 	}
 
 	const TypeShape* boxShape = delegate.get_concrete_shape();
 	if (boxShape == nullptr) [[unlikely]]
 	{
-		raise_runtime_exception(L"delegate target is not callable");
+		raise_exception(StandardTypes::InvalidOperationException, L"delegate target is not callable");
 		return;
 	}
 
 	StructSymbol* boxType = boxShape->get_base_type();
 	if (boxType == nullptr) [[unlikely]]
 	{
-		raise_runtime_exception(L"delegate target is not callable");
+		raise_exception(StandardTypes::InvalidOperationException, L"delegate target is not callable");
 		return;
 	}
 
@@ -1607,7 +1659,7 @@ void VirtualMachine::handle_call_delegate(CallStackFrame* frame, DelegateTypeSym
 		std::memcpy(&target, delegate.get_memory(), sizeof(void*));
 		if (target == nullptr) [[unlikely]]
 		{
-			raise_runtime_exception(L"delegate target is not callable");
+			raise_exception(StandardTypes::InvalidOperationException, L"delegate target is not callable");
 			return;
 		}
 	}
@@ -1615,7 +1667,7 @@ void VirtualMachine::handle_call_delegate(CallStackFrame* frame, DelegateTypeSym
 	{
 		if (boxType->methods.empty()) [[unlikely]]
 		{
-			raise_runtime_exception(L"delegate target is not callable");
+			raise_exception(StandardTypes::InvalidOperationException, L"delegate target is not callable");
 			return;
 		}
 
@@ -1967,7 +2019,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 			ObjectInstance value = frame->pop_entry();
 			if (value == nullptr)
 			{
-				raise_runtime_exception(L"InvalidOperationException: nullable value is null");
+				raise_exception(StandardTypes::InvalidOperationException, L"nullable value is null");
 				break;
 			}
 
@@ -1982,7 +2034,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 			if (instance == nullptr)
 			{
-				raise_runtime_exception(L"NullReferenceException");
+				raise_exception(StandardTypes::NullReferenceException, L"Object reference not set to an instance of an object.");
 				break;
 			}
 
@@ -2002,7 +2054,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 			if (instance == nullptr)
 			{
-				raise_runtime_exception(L"NullReferenceException");
+				raise_exception(StandardTypes::NullReferenceException, L"Object reference not set to an instance of an object.");
 				break;
 			}
 
@@ -2087,14 +2139,14 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 			if (instance == nullptr) [[unlikely]]
 			{
-				raise_runtime_exception(L"NullReferenceException");
+				raise_exception(StandardTypes::NullReferenceException, L"Object reference not set to an instance of an object.");
 				break;
 			}
 
 			std::int64_t length = instance.as_length();
 			if (static_cast<std::uint64_t>(index) >= static_cast<std::uint64_t>(length)) [[unlikely]]
 			{
-				raise_runtime_exception(L"IndexOutOfRangeException");
+				raise_exception(StandardTypes::IndexOutOfRangeException, L"Index was outside the bounds of the array.");
 				break;
 			}
 
@@ -2102,7 +2154,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 			// element access costs no shape-cache probe
 			if (instance.get_shape()->get_element_shape() == nullptr) [[unlikely]]
 			{
-				raise_runtime_exception(L"InvalidOperationException: array value carries no element shape");
+				raise_exception(StandardTypes::InvalidOperationException, L"array value carries no element shape");
 				break;
 			}
 
@@ -2118,20 +2170,20 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 			if (instance == nullptr) [[unlikely]]
 			{
-				raise_runtime_exception(L"NullReferenceException");
+				raise_exception(StandardTypes::NullReferenceException, L"Object reference not set to an instance of an object.");
 				break;
 			}
 
 			std::int64_t length = instance.as_length();
 			if (static_cast<std::uint64_t>(index) >= static_cast<std::uint64_t>(length)) [[unlikely]]
 			{
-				raise_runtime_exception(L"IndexOutOfRangeException");
+				raise_exception(StandardTypes::IndexOutOfRangeException, L"Index was outside the bounds of the array.");
 				break;
 			}
 
 			if (instance.get_shape()->get_element_shape() == nullptr) [[unlikely]]
 			{
-				raise_runtime_exception(L"InvalidOperationException: array value carries no element shape");
+				raise_exception(StandardTypes::InvalidOperationException, L"array value carries no element shape");
 				break;
 			}
 
@@ -2144,7 +2196,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 			ObjectInstance instance = frame->pop_entry();
 			if (instance == nullptr)
 			{
-				raise_runtime_exception(L"NullReferenceException");
+				raise_exception(StandardTypes::NullReferenceException, L"Object reference not set to an instance of an object.");
 				break;
 			}
 
@@ -2188,7 +2240,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 			if (storage.get_memory() == nullptr)
 			{
-				raise_runtime_exception(L"InvalidOperationException: static access on an unresolved type");
+				raise_exception(StandardTypes::InvalidOperationException, L"static access on an unresolved type");
 				break;
 			}
 
@@ -2212,7 +2264,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 			if (storage.get_memory() == nullptr)
 			{
-				raise_runtime_exception(L"InvalidOperationException: static access on an unresolved type");
+				raise_exception(StandardTypes::InvalidOperationException, L"static access on an unresolved type");
 				break;
 			}
 
@@ -2273,7 +2325,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 			ObjectInstance instance = frame->pop_entry();
 			if (instance == nullptr) [[unlikely]]
 			{
-				raise_runtime_exception(L"NullReferenceException");
+				raise_exception(StandardTypes::NullReferenceException, L"Object reference not set to an instance of an object.");
 				break;
 			}
 			push_instance(frame, instance.get_field(fieldSlot));
@@ -2457,7 +2509,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 				}
 			}
 
-			raise_runtime_exception(L"InvalidCastException");
+			raise_exception(StandardTypes::InvalidCastException, L"Specified cast is not valid.");
 			break;
 		}
 
@@ -2477,7 +2529,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 			PrimitiveStatus status = PrimitiveMath::convert(m_primitiveShapes, value, type, targetShape, result);
 			if (status != PrimitiveStatus::Success)
 			{
-				raise_runtime_exception(L"InvalidCastException");
+				raise_exception(StandardTypes::InvalidCastException, L"Specified cast is not valid.");
 				break;
 			}
 

@@ -271,6 +271,13 @@ namespace shard
 		void propagate(ObjectInstance exception);
 
 		/// <summary>
+		/// Raises an instance of any IThrowable exception struct (standard or library-defined),
+		/// initializing its message and stack trace before propagating it on the active frame.
+		/// </summary>
+		void throw_exception(StructSymbol* exceptionType, std::wstring_view message = L"");
+		void throw_exception(StandardTypes exceptionType, std::wstring_view message = L"");
+
+		/// <summary>
 		/// Raises a RuntimeException with the given message. The engine builds the instance, roots
 		/// it before allocating the message string, and hands it to the same propagate path, so a
 		/// callback only has to say what went wrong.
@@ -278,11 +285,20 @@ namespace shard
 		void throw_runtime(std::wstring_view message);
 
 		/// <summary>
-		/// The standard argument faults, spelled the way the framework's libraries report them: the
-		/// exception type name is the message prefix.
+		/// Convenience helpers for throwing core standard exception types directly.
 		/// </summary>
-		void throw_argument_null(std::wstring_view message);
-		void throw_argument_out_of_range(std::wstring_view message);
+		void throw_null_reference(std::wstring_view message = L"");
+		void throw_index_out_of_range(std::wstring_view message = L"");
+		void throw_divide_by_zero(std::wstring_view message = L"");
+		void throw_overflow(std::wstring_view message = L"");
+		void throw_invalid_cast(std::wstring_view message = L"");
+		void throw_invalid_operation(std::wstring_view message = L"");
+		void throw_argument(std::wstring_view message = L"");
+		void throw_argument_null(std::wstring_view message = L"");
+		void throw_argument_out_of_range(std::wstring_view message = L"");
+		void throw_not_supported(std::wstring_view message = L"");
+		void throw_object_disposed(std::wstring_view message = L"");
+		void throw_format(std::wstring_view message = L"");
 
 		// ---- allocation --------------------------------------------------------
 

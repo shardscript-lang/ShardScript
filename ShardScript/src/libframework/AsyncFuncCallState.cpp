@@ -171,6 +171,30 @@ void AsyncToken::fail(ObjectInstance exception)
 	vm->get_async().fail_state(state, exception);
 }
 
+void AsyncToken::fail(StructSymbol* exceptionType, std::wstring_view errorMessage)
+{
+	if (!is_valid())
+		return;
+
+	VirtualMachine* vm = m_vm;
+	ObjectInstance state = m_taskState;
+	m_vm = nullptr;
+	m_taskState = ObjectInstance::null();
+	vm->get_async().fail_state(state, vm->build_exception(exceptionType, errorMessage));
+}
+
+void AsyncToken::fail(StandardTypes exceptionType, std::wstring_view errorMessage)
+{
+	if (!is_valid())
+		return;
+
+	VirtualMachine* vm = m_vm;
+	ObjectInstance state = m_taskState;
+	m_vm = nullptr;
+	m_taskState = ObjectInstance::null();
+	vm->get_async().fail_state(state, vm->build_exception(exceptionType, errorMessage));
+}
+
 AsyncFuncCallState::AsyncFuncCallState(VirtualMachine& vm, CallStackFrame* frame, MethodSymbol* method, ObjectInstance taskState)
 	: m_vm(vm)
 	, m_frame(frame)
@@ -337,6 +361,24 @@ void AsyncFuncCallState::fail(ObjectInstance exception)
 
 	m_finished = true;
 	m_vm.get_async().fail_state(m_taskState, exception);
+}
+
+void AsyncFuncCallState::fail(StructSymbol* exceptionType, std::wstring_view errorMessage)
+{
+	if (m_finished)
+		return;
+
+	m_finished = true;
+	m_vm.get_async().fail_state(m_taskState, m_vm.build_exception(exceptionType, errorMessage));
+}
+
+void AsyncFuncCallState::fail(StandardTypes exceptionType, std::wstring_view errorMessage)
+{
+	if (m_finished)
+		return;
+
+	m_finished = true;
+	m_vm.get_async().fail_state(m_taskState, m_vm.build_exception(exceptionType, errorMessage));
 }
 
 AsyncToken AsyncFuncCallState::defer()

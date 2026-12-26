@@ -533,7 +533,10 @@ struct VirtualMachine::Dispatch
 				}
 
 				frame->m_evalTop = leftEntry;
-				vm->raise_runtime_exception(status == IntMathStatus::DivideByZero ? L"DivideByZeroException" : L"OverflowException");
+				if (status == IntMathStatus::DivideByZero)
+					vm->raise_exception(StandardTypes::DivideByZeroException, L"Attempted to divide by zero.");
+				else
+					vm->raise_exception(StandardTypes::OverflowException, L"Arithmetic operation resulted in an overflow.");
 				[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 			}
 
@@ -584,7 +587,7 @@ struct VirtualMachine::Dispatch
 				if (val == (std::numeric_limits<std::int64_t>::min)()) [[unlikely]]
 				{
 					frame->m_evalTop = topEntry;
-					vm->raise_runtime_exception(L"OverflowException");
+					vm->raise_exception(StandardTypes::OverflowException, L"Arithmetic operation resulted in an overflow.");
 					[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 				}
 
@@ -745,7 +748,7 @@ struct VirtualMachine::Dispatch
 		const ObjectInstance value = frame->pop_entry();
 		if (value == nullptr) [[unlikely]]
 		{
-			vm->raise_runtime_exception(L"InvalidOperationException: nullable value is null");
+			vm->raise_exception(StandardTypes::InvalidOperationException, L"nullable value is null");
 			[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 		}
 
@@ -770,7 +773,7 @@ struct VirtualMachine::Dispatch
 				if (objPtr == nullptr) [[unlikely]]
 				{
 					frame->m_evalTop = instanceEntry;
-					vm->raise_runtime_exception(L"NullReferenceException");
+					vm->raise_exception(StandardTypes::NullReferenceException, L"Object reference not set to an instance of an object.");
 					[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 				}
 
@@ -834,7 +837,7 @@ struct VirtualMachine::Dispatch
 		const ObjectInstance instance = frame->pop_entry();
 		if (instance == nullptr) [[unlikely]]
 		{
-			vm->raise_runtime_exception(L"NullReferenceException");
+			vm->raise_exception(StandardTypes::NullReferenceException, L"Object reference not set to an instance of an object.");
 			[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 		}
 
@@ -867,7 +870,7 @@ struct VirtualMachine::Dispatch
 					if (objPtr == nullptr) [[unlikely]]
 					{
 						frame->m_evalTop = instanceEntry;
-						vm->raise_runtime_exception(L"NullReferenceException");
+						vm->raise_exception(StandardTypes::NullReferenceException, L"Object reference not set to an instance of an object.");
 						[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 					}
 
@@ -922,7 +925,7 @@ struct VirtualMachine::Dispatch
 			ObjectInstance instance = frame->pop_entry();
 			if (instance == nullptr) [[unlikely]]
 			{
-				vm->raise_runtime_exception(L"NullReferenceException");
+				vm->raise_exception(StandardTypes::NullReferenceException, L"Object reference not set to an instance of an object.");
 				[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 			}
 
@@ -934,7 +937,7 @@ struct VirtualMachine::Dispatch
 			ObjectInstance instance = frame->pop_entry();
 			if (instance == nullptr) [[unlikely]]
 			{
-				vm->raise_runtime_exception(L"NullReferenceException");
+				vm->raise_exception(StandardTypes::NullReferenceException, L"Object reference not set to an instance of an object.");
 				[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 			}
 
@@ -970,7 +973,7 @@ struct VirtualMachine::Dispatch
 				if (arrayPtr == nullptr) [[unlikely]]
 				{
 					frame->m_evalTop = arrayEntry;
-					vm->raise_runtime_exception(L"NullReferenceException");
+					vm->raise_exception(StandardTypes::NullReferenceException, L"Object reference not set to an instance of an object.");
 					[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 				}
 
@@ -981,7 +984,7 @@ struct VirtualMachine::Dispatch
 				if (static_cast<std::uint64_t>(index) >= static_cast<std::uint64_t>(length)) [[unlikely]]
 				{
 					frame->m_evalTop = arrayEntry;
-					vm->raise_runtime_exception(L"IndexOutOfRangeException");
+					vm->raise_exception(StandardTypes::IndexOutOfRangeException, L"Index was outside the bounds of the array.");
 					[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 				}
 
@@ -1024,20 +1027,20 @@ struct VirtualMachine::Dispatch
 		const ObjectInstance instance = frame->pop_entry();
 		if (instance == nullptr) [[unlikely]]
 		{
-			vm->raise_runtime_exception(L"NullReferenceException");
+			vm->raise_exception(StandardTypes::NullReferenceException, L"Object reference not set to an instance of an object.");
 			[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 		}
 
 		const std::int64_t length = instance.as_length();
 		if (static_cast<std::uint64_t>(index) >= static_cast<std::uint64_t>(length)) [[unlikely]]
 		{
-			vm->raise_runtime_exception(L"IndexOutOfRangeException");
+			vm->raise_exception(StandardTypes::IndexOutOfRangeException, L"Index was outside the bounds of the array.");
 			[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 		}
 
 		if (instance.get_shape()->get_element_shape() == nullptr) [[unlikely]]
 		{
-			vm->raise_runtime_exception(L"InvalidOperationException: array value carries no element shape");
+			vm->raise_exception(StandardTypes::InvalidOperationException, L"array value carries no element shape");
 			[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 		}
 
@@ -1069,7 +1072,7 @@ struct VirtualMachine::Dispatch
 				if (arrayPtr == nullptr) [[unlikely]]
 				{
 					frame->m_evalTop = arrayEntry;
-					vm->raise_runtime_exception(L"NullReferenceException");
+					vm->raise_exception(StandardTypes::NullReferenceException, L"Object reference not set to an instance of an object.");
 					[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 				}
 
@@ -1080,7 +1083,7 @@ struct VirtualMachine::Dispatch
 				if (static_cast<std::uint64_t>(index) >= static_cast<std::uint64_t>(length)) [[unlikely]]
 				{
 					frame->m_evalTop = arrayEntry;
-					vm->raise_runtime_exception(L"IndexOutOfRangeException");
+					vm->raise_exception(StandardTypes::IndexOutOfRangeException, L"Index was outside the bounds of the array.");
 					[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 				}
 
@@ -1118,20 +1121,20 @@ struct VirtualMachine::Dispatch
 		ObjectInstance instance = frame->pop_entry();
 		if (instance == nullptr) [[unlikely]]
 		{
-			vm->raise_runtime_exception(L"NullReferenceException");
+			vm->raise_exception(StandardTypes::NullReferenceException, L"Object reference not set to an instance of an object.");
 			[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 		}
 
 		const std::int64_t length = instance.as_length();
 		if (static_cast<std::uint64_t>(index) >= static_cast<std::uint64_t>(length)) [[unlikely]]
 		{
-			vm->raise_runtime_exception(L"IndexOutOfRangeException");
+			vm->raise_exception(StandardTypes::IndexOutOfRangeException, L"Index was outside the bounds of the array.");
 			[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 		}
 
 		if (instance.get_shape()->get_element_shape() == nullptr) [[unlikely]]
 		{
-			vm->raise_runtime_exception(L"InvalidOperationException: array value carries no element shape");
+			vm->raise_exception(StandardTypes::InvalidOperationException, L"array value carries no element shape");
 			[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 		}
 
@@ -1146,7 +1149,7 @@ struct VirtualMachine::Dispatch
 		const ObjectInstance instance = frame->pop_entry();
 		if (instance == nullptr) [[unlikely]]
 		{
-			vm->raise_runtime_exception(L"NullReferenceException");
+			vm->raise_exception(StandardTypes::NullReferenceException, L"Object reference not set to an instance of an object.");
 			[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 		}
 
@@ -1636,7 +1639,7 @@ struct VirtualMachine::Dispatch
 		const ObjectInstance instance = frame->pop_entry();
 		if (instance == nullptr) [[unlikely]]
 		{
-			vm->raise_runtime_exception(L"NullReferenceException");
+			vm->raise_exception(StandardTypes::NullReferenceException, L"Object reference not set to an instance of an object.");
 			[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 		}
 
@@ -1675,7 +1678,7 @@ struct VirtualMachine::Dispatch
 						[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 					}
 					frame->m_evalTop = leftEntry;
-					vm->raise_runtime_exception(L"OverflowException");
+					vm->raise_exception(StandardTypes::OverflowException, L"Arithmetic operation resulted in an overflow.");
 					[[clang::musttail]] return handle_interruption(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 				}
 

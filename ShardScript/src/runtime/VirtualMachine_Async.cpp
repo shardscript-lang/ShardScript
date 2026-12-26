@@ -336,7 +336,7 @@ ObjectInstance AsyncRuntime::await(ObjectInstance task)
 	ObjectInstance state = task_state_of(task);
 	if (state == nullptr)
 	{
-		vm.raise_runtime_exception(L"await target is not a Task");
+		vm.raise_exception(StandardTypes::InvalidOperationException, L"await target is not a Task");
 		return ObjectInstance::null();
 	}
 
@@ -484,7 +484,7 @@ ObjectInstance AsyncRuntime::continue_with(ObjectInstance task, ObjectInstance c
 	ObjectInstance sourceState = task_state_of(task);
 	if (sourceState == nullptr)
 	{
-		vm.raise_runtime_exception(L"ContinueWith target is not a Task");
+		vm.raise_exception(StandardTypes::InvalidOperationException, L"ContinueWith target is not a Task");
 		return ObjectInstance::null();
 	}
 
@@ -712,7 +712,7 @@ void VirtualMachine::deliver_await_result(CallStackFrame* frame)
 	ObjectInstance state = state_from_payload(m_collector, payload);
 	if (state == nullptr)
 	{
-		raise_runtime_exception(L"awaited task state is no longer available");
+		raise_exception(StandardTypes::InvalidOperationException, L"awaited task state is no longer available");
 		return;
 	}
 
@@ -737,14 +737,14 @@ void VirtualMachine::execute_await(CallStackFrame* frame, ByteCodeDecoder& decod
 	ObjectInstance task = frame->pop_entry();
 	if (task == nullptr)
 	{
-		raise_runtime_exception(L"NullReferenceException");
+		raise_exception(StandardTypes::NullReferenceException, L"Object reference not set to an instance of an object.");
 		return;
 	}
 
 	ObjectInstance state = task_state_of(task);
 	if (state == nullptr)
 	{
-		raise_runtime_exception(L"await target is not a Task");
+		raise_exception(StandardTypes::InvalidOperationException, L"await target is not a Task");
 		return;
 	}
 

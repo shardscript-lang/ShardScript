@@ -576,19 +576,79 @@ ObjectInstance FuncCallState::allocate_byte_array(std::int64_t length)
 {
 	return m_vm.get_collector().allocate_byte_array(length);
 }
+void FuncCallState::throw_exception(StructSymbol* exceptionType, std::wstring_view message)
+{
+	m_vm.raise_exception(exceptionType, message);
+}
+
+void FuncCallState::throw_exception(StandardTypes exceptionType, std::wstring_view message)
+{
+	m_vm.raise_exception(exceptionType, message);
+}
+
 void FuncCallState::throw_runtime(std::wstring_view message)
 {
-	m_vm.raise_runtime_exception(message);
+	m_vm.raise_exception(StandardTypes::RuntimeException, message);
+}
+
+void FuncCallState::throw_null_reference(std::wstring_view message)
+{
+	m_vm.raise_exception(StandardTypes::NullReferenceException, message);
+}
+
+void FuncCallState::throw_index_out_of_range(std::wstring_view message)
+{
+	m_vm.raise_exception(StandardTypes::IndexOutOfRangeException, message);
+}
+
+void FuncCallState::throw_divide_by_zero(std::wstring_view message)
+{
+	m_vm.raise_exception(StandardTypes::DivideByZeroException, message);
+}
+
+void FuncCallState::throw_overflow(std::wstring_view message)
+{
+	m_vm.raise_exception(StandardTypes::OverflowException, message);
+}
+
+void FuncCallState::throw_invalid_cast(std::wstring_view message)
+{
+	m_vm.raise_exception(StandardTypes::InvalidCastException, message);
+}
+
+void FuncCallState::throw_invalid_operation(std::wstring_view message)
+{
+	m_vm.raise_exception(StandardTypes::InvalidOperationException, message);
+}
+
+void FuncCallState::throw_argument(std::wstring_view message)
+{
+	m_vm.raise_exception(StandardTypes::ArgumentException, message);
 }
 
 void FuncCallState::throw_argument_null(std::wstring_view message)
 {
-	throw_runtime(gmt::wstring(L"ArgumentNullException: ") + gmt::wstring(message));
+	m_vm.raise_exception(StandardTypes::ArgumentNullException, message);
 }
 
 void FuncCallState::throw_argument_out_of_range(std::wstring_view message)
 {
-	throw_runtime(gmt::wstring(L"ArgumentOutOfRangeException: ") + gmt::wstring(message));
+	m_vm.raise_exception(StandardTypes::ArgumentOutOfRangeException, message);
+}
+
+void FuncCallState::throw_not_supported(std::wstring_view message)
+{
+	m_vm.raise_exception(StandardTypes::NotSupportedException, message);
+}
+
+void FuncCallState::throw_object_disposed(std::wstring_view message)
+{
+	m_vm.raise_exception(StandardTypes::ObjectDisposedException, message);
+}
+
+void FuncCallState::throw_format(std::wstring_view message)
+{
+	m_vm.raise_exception(StandardTypes::FormatException, message);
 }
 
 InvokeResult FuncCallState::try_invoke_method(MethodSymbol* method, std::span<const ObjectInstance> args)

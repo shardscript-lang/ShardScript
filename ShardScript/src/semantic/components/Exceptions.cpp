@@ -1,6 +1,8 @@
 #include <shard/semantic/SymbolTable.hpp>
+#include <shard/semantic/SymbolBuilder.hpp>
 
 #include <shard/semantic/symbols/AccessorSymbol.hpp>
+#include <shard/semantic/symbols/ConstructorSymbol.hpp>
 #include <shard/semantic/symbols/FieldSymbol.hpp>
 #include <shard/semantic/symbols/ParameterSymbol.hpp>
 #include <shard/semantic/symbols/PropertySymbol.hpp>
@@ -14,55 +16,53 @@ using namespace shard;
 
 namespace
 {
-	static void read_reference_field(FuncCallState& context, StandardTypes fieldSlot)
-	{
-		SymbolTable& table = context.get_vm().get_model().get_table();
-		FieldSymbol* field = static_cast<FieldSymbol*>(table.get_standard_type(fieldSlot));
+	constexpr std::uint32_t ExceptionMessageSlot = 0;
+	constexpr std::uint32_t ExceptionStackTraceSlot = 1;
 
+	void exception_message_get(FuncCallState& context)
+	{
 		// get_field returns a view onto the slot storage; reference payloads
 		// are pointers and must be dereferenced before boxing the result
-		ObjectInstance slot = context.get_argument(0).get_field(field);
+		ObjectInstance slot = context.get_argument(0).get_field(ExceptionMessageSlot);
 		context.set_return(ObjectInstance(slot.get_shape(), slot.as_pointer()));
 	}
 
-	static void write_reference_field(FuncCallState& context, StandardTypes fieldSlot)
+	void exception_stack_trace_get(FuncCallState& context)
 	{
-		SymbolTable& table = context.get_vm().get_model().get_table();
-		FieldSymbol* field = static_cast<FieldSymbol*>(table.get_standard_type(fieldSlot));
-		context.get_argument(0).set_field(field, context.get_argument(1));
+		ObjectInstance slot = context.get_argument(0).get_field(ExceptionStackTraceSlot);
+		context.set_return(ObjectInstance(slot.get_shape(), slot.as_pointer()));
 	}
 
-	static void runtime_exception_message_get(FuncCallState& context)
+	void exception_stack_trace_set(FuncCallState& context)
 	{
-		read_reference_field(context, StandardTypes::RuntimeException_MessageField);
+		context.get_argument(0).set_field(ExceptionStackTraceSlot, context.get_argument(1));
 	}
 
-	static void runtime_exception_stack_trace_get(FuncCallState& context)
+	void exception_ctor_default(FuncCallState& context)
 	{
-		read_reference_field(context, StandardTypes::RuntimeException_StackTraceField);
+		ObjectInstance self = context.get_argument(0);
+		if (self == nullptr)
+			return;
+
+		self.set_field(ExceptionMessageSlot, context.get_vm().create_string(L""));
+		self.set_field(ExceptionStackTraceSlot, context.get_vm().create_string(L""));
 	}
 
-	static void runtime_exception_stack_trace_set(FuncCallState& context)
+	void exception_ctor_message(FuncCallState& context)
 	{
-		write_reference_field(context, StandardTypes::RuntimeException_StackTraceField);
+		ObjectInstance self = context.get_argument(0);
+		if (self == nullptr)
+			return;
+
+		ObjectInstance message = context.get_argument(1);
+		if (message == nullptr)
+			message = context.get_vm().create_string(L"");
+
+		self.set_field(ExceptionMessageSlot, message);
+		self.set_field(ExceptionStackTraceSlot, context.get_vm().create_string(L""));
 	}
 
-	static void undefined_behaviour_message_get(FuncCallState& context)
-	{
-		read_reference_field(context, StandardTypes::UndefinedBehaviour_MessageField);
-	}
-
-	static void undefined_behaviour_stack_trace_get(FuncCallState& context)
-	{
-		read_reference_field(context, StandardTypes::UndefinedBehaviour_StackTraceField);
-	}
-
-	static void undefined_behaviour_stack_trace_set(FuncCallState& context)
-	{
-		write_reference_field(context, StandardTypes::UndefinedBehaviour_StackTraceField);
-	}
-
-	static FieldSymbol* make_backing_field(SymbolTable& table, StructSymbol* owner, const wchar_t* name)
+	FieldSymbol* make_backing_field(SymbolTable& table, StructSymbol* owner, const wchar_t* name)
 	{
 		FieldSymbol* field = table.emplace<FieldSymbol>(name, owner);
 		field->set_return_type(table.get_string_primitive());
@@ -73,7 +73,7 @@ namespace
 		return field;
 	}
 
-	static void make_throwable_property(SymbolTable& table, StructSymbol* owner, const wchar_t* name, FuncHandler getterCallback, FuncHandler setterCallback = nullptr)
+	void make_throwable_property(SymbolTable& table, StructSymbol* owner, const wchar_t* name, FuncHandler getterCallback, FuncHandler setterCallback = nullptr)
 	{
 		PropertySymbol* property = table.emplace<PropertySymbol>(name, SyntaxKind::PropertyDeclaration, owner);
 		property->set_return_type(table.get_string_primitive());
@@ -109,43 +109,92 @@ namespace
 
 		owner->properties.push_back(property);
 	}
+
+	void make_exception_constructors(SymbolTable& table, StructSymbol* owner)
+	{
+		SymbolBuilder<StructSymbol> builder(table, owner);
+
+		builder.add_constructor(ACS_PUBLIC)
+			.set_callback(&exception_ctor_default);
+
+		builder.add_constructor(ACS_PUBLIC)
+			.add_parameter(L"message", table.get_string_primitive(), EscapeContract::INSTANCE_BOUNDED)
+			.set_callback(&exception_ctor_message);
+	}
+
+	struct ExceptionLayout
+	{
+		StructSymbol* type = nullptr;
+		FieldSymbol* messageField = nullptr;
+		FieldSymbol* stackTraceField = nullptr;
+	};
+
+	ExceptionLayout populate_exception_struct(SymbolTable& table, StructSymbol* exception, StructSymbol* throwable)
+	{
+		exception->interfaces.push_back(throwable);
+
+		FieldSymbol* messageField = make_backing_field(table, exception, L"_message");
+		FieldSymbol* stackTraceField = make_backing_field(table, exception, L"_stackTrace");
+
+		make_throwable_property(table, exception, L"message", &exception_message_get);
+		make_throwable_property(table, exception, L"stack_trace", &exception_stack_trace_get, &exception_stack_trace_set);
+		make_exception_constructors(table, exception);
+
+		return { exception, messageField, stackTraceField };
+	}
+
+	ExceptionLayout register_standard_exception(SymbolTable& table, NamespaceSymbol* rootNamespace, StructSymbol* throwable, const wchar_t* name, StandardTypes slot)
+	{
+		StructSymbol* exception = table.emplace<StructSymbol>(name, SyntaxKind::StructDeclaration, rootNamespace);
+		exception->set_accesibility(ACS_PUBLIC);
+
+		ExceptionLayout layout = populate_exception_struct(table, exception, throwable);
+		rootNamespace->members.push_back(exception);
+		table.set_standard_type(slot, exception);
+		return layout;
+	}
+}
+
+SymbolBuilder<StructSymbol> SymbolBuilder<NamespaceSymbol>::add_exception(std::wstring_view name, SymbolAccesibility access)
+{
+	SymbolBuilder<StructSymbol> builder(*m_table, name, m_symbol);
+	builder.get()->set_linking(LINK_INSTANCE);
+	builder.get()->set_accesibility(access);
+
+	StructSymbol* throwable = static_cast<StructSymbol*>(m_table->get_standard_type(StandardTypes::IThrowable));
+	populate_exception_struct(*m_table, builder.get(), throwable);
+	return builder;
 }
 
 void SymbolTable::resolve_exceptions()
 {
 	StructSymbol* throwable = static_cast<StructSymbol*>(get_standard_type(StandardTypes::IThrowable));
 
-	// RuntimeException
+	// RuntimeException — general fallback runtime error
 	{
-		StructSymbol* exception = m_arena.emplace_obj<StructSymbol>(L"RuntimeException", SyntaxKind::StructDeclaration, m_rootNamespace);
-		exception->interfaces.push_back(throwable);
-
-		FieldSymbol* messageField = make_backing_field(*this, exception, L"_message");
-		FieldSymbol* stackTraceField = make_backing_field(*this, exception, L"_stackTrace");
-
-		make_throwable_property(*this, exception, L"message", &runtime_exception_message_get);
-		make_throwable_property(*this, exception, L"stack_trace", &runtime_exception_stack_trace_get, &runtime_exception_stack_trace_set);
-
-		m_rootNamespace->members.push_back(exception);
-		set_standard_type(StandardTypes::RuntimeException, exception);
-		set_standard_type(StandardTypes::RuntimeException_MessageField, messageField);
-		set_standard_type(StandardTypes::RuntimeException_StackTraceField, stackTraceField);
+		ExceptionLayout layout = register_standard_exception(*this, m_rootNamespace, throwable, L"RuntimeException", StandardTypes::RuntimeException);
+		set_standard_type(StandardTypes::RuntimeException_MessageField, layout.messageField);
+		set_standard_type(StandardTypes::RuntimeException_StackTraceField, layout.stackTraceField);
 	}
 
 	// UndefinedBehaviour — the managed face of native contract violations
 	{
-		StructSymbol* undefined = m_arena.emplace_obj<StructSymbol>(L"UndefinedBehaviour", SyntaxKind::StructDeclaration, m_rootNamespace);
-		undefined->interfaces.push_back(throwable);
-
-		FieldSymbol* messageField = make_backing_field(*this, undefined, L"_message");
-		FieldSymbol* stackTraceField = make_backing_field(*this, undefined, L"_stackTrace");
-
-		make_throwable_property(*this, undefined, L"message", &undefined_behaviour_message_get);
-		make_throwable_property(*this, undefined, L"stack_trace", &undefined_behaviour_stack_trace_get, &undefined_behaviour_stack_trace_set);
-
-		m_rootNamespace->members.push_back(undefined);
-		set_standard_type(StandardTypes::UndefinedBehaviour, undefined);
-		set_standard_type(StandardTypes::UndefinedBehaviour_MessageField, messageField);
-		set_standard_type(StandardTypes::UndefinedBehaviour_StackTraceField, stackTraceField);
+		ExceptionLayout layout = register_standard_exception(*this, m_rootNamespace, throwable, L"UndefinedBehaviour", StandardTypes::UndefinedBehaviour);
+		set_standard_type(StandardTypes::UndefinedBehaviour_MessageField, layout.messageField);
+		set_standard_type(StandardTypes::UndefinedBehaviour_StackTraceField, layout.stackTraceField);
 	}
+
+	// Core VM & universal standard exceptions
+	register_standard_exception(*this, m_rootNamespace, throwable, L"NullReferenceException", StandardTypes::NullReferenceException);
+	register_standard_exception(*this, m_rootNamespace, throwable, L"IndexOutOfRangeException", StandardTypes::IndexOutOfRangeException);
+	register_standard_exception(*this, m_rootNamespace, throwable, L"DivideByZeroException", StandardTypes::DivideByZeroException);
+	register_standard_exception(*this, m_rootNamespace, throwable, L"OverflowException", StandardTypes::OverflowException);
+	register_standard_exception(*this, m_rootNamespace, throwable, L"InvalidCastException", StandardTypes::InvalidCastException);
+	register_standard_exception(*this, m_rootNamespace, throwable, L"InvalidOperationException", StandardTypes::InvalidOperationException);
+	register_standard_exception(*this, m_rootNamespace, throwable, L"ArgumentException", StandardTypes::ArgumentException);
+	register_standard_exception(*this, m_rootNamespace, throwable, L"ArgumentNullException", StandardTypes::ArgumentNullException);
+	register_standard_exception(*this, m_rootNamespace, throwable, L"ArgumentOutOfRangeException", StandardTypes::ArgumentOutOfRangeException);
+	register_standard_exception(*this, m_rootNamespace, throwable, L"NotSupportedException", StandardTypes::NotSupportedException);
+	register_standard_exception(*this, m_rootNamespace, throwable, L"ObjectDisposedException", StandardTypes::ObjectDisposedException);
+	register_standard_exception(*this, m_rootNamespace, throwable, L"FormatException", StandardTypes::FormatException);
 }

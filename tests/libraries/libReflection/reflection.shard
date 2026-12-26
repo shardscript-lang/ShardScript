@@ -195,7 +195,7 @@ func test_primitives() -> void
         notFound: Type = Type.get_type("NoSuchTypeAnywhere");
         println("FAIL: missing type did not throw " + notFound.name);
     }
-    catch error: RuntimeException
+    catch error: TypeNotFoundException
     {
         println("missing type threw");
     }

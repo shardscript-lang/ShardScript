@@ -308,7 +308,19 @@ extern "C"
 		shard_StandardTypes_UndefinedBehaviour = 46,
 		shard_StandardTypes_UndefinedBehaviour_MessageField = 47,
 		shard_StandardTypes_UndefinedBehaviour_StackTraceField = 48,
-		shard_StandardTypes_Count = 49
+		shard_StandardTypes_NullReferenceException = 49,
+		shard_StandardTypes_IndexOutOfRangeException = 50,
+		shard_StandardTypes_DivideByZeroException = 51,
+		shard_StandardTypes_OverflowException = 52,
+		shard_StandardTypes_InvalidCastException = 53,
+		shard_StandardTypes_InvalidOperationException = 54,
+		shard_StandardTypes_ArgumentException = 55,
+		shard_StandardTypes_ArgumentNullException = 56,
+		shard_StandardTypes_ArgumentOutOfRangeException = 57,
+		shard_StandardTypes_NotSupportedException = 58,
+		shard_StandardTypes_ObjectDisposedException = 59,
+		shard_StandardTypes_FormatException = 60,
+		shard_StandardTypes_Count = 61
 	} shard_StandardTypes_t;
 
 	typedef enum shard_EscapeContract

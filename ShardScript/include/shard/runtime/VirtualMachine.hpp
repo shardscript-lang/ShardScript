@@ -288,7 +288,11 @@ namespace shard
 		// ---- raising -----------------------------------------------------------
 
 		ObjectInstance create_string(std::wstring_view value);
+		ObjectInstance build_exception(StructSymbol* exceptionType, std::wstring_view message = L"");
+		ObjectInstance build_exception(StandardTypes exceptionType, std::wstring_view message = L"");
 		ObjectInstance build_runtime_exception(std::wstring_view message);
+		void raise_exception(StructSymbol* exceptionType, std::wstring_view message = L"");
+		void raise_exception(StandardTypes exceptionType, std::wstring_view message = L"");
 		void raise_runtime_exception(std::wstring_view message);
 		void raise_exception(ObjectInstance exception);
 

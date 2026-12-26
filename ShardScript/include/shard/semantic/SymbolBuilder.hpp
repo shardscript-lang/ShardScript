@@ -85,6 +85,7 @@ namespace shard
 
 		SymbolBuilder<MethodSymbol> add_method(std::wstring_view name, StructSymbol* returnType, SymbolLinking linking, SymbolAccesibility access = ACS_PUBLIC);
 		SymbolBuilder<StructSymbol> add_struct(std::wstring_view name, SymbolLinking linking = LINK_INSTANCE, SymbolAccesibility access = ACS_PUBLIC);
+		SymbolBuilder<StructSymbol> add_exception(std::wstring_view name, SymbolAccesibility access = ACS_PUBLIC);
 		SymbolBuilder<InterfaceSymbol> add_interface(std::wstring_view name, SymbolAccesibility access = ACS_PUBLIC);
 		SymbolBuilder<DelegateTypeSymbol> add_delegate(std::wstring_view name, StructSymbol* returnType, SymbolAccesibility access = ACS_PUBLIC);
 		SymbolBuilder<EnumSymbol> add_enum(std::wstring_view name, bool isFlags = false, SymbolAccesibility access = ACS_PUBLIC);

@@ -72,6 +72,19 @@ namespace shard
 		UndefinedBehaviour_MessageField,
 		UndefinedBehaviour_StackTraceField,
 
+		NullReferenceException,
+		IndexOutOfRangeException,
+		DivideByZeroException,
+		OverflowException,
+		InvalidCastException,
+		InvalidOperationException,
+		ArgumentException,
+		ArgumentNullException,
+		ArgumentOutOfRangeException,
+		NotSupportedException,
+		ObjectDisposedException,
+		FormatException,
+
 		Count
 	};
 }
