@@ -23,7 +23,7 @@ gmt::wstring UsingDirectiveSyntax::get_qualifier_string() const
 
 	std::wstringstream qualifierString;
 	for (std::size_t i = 0; i < qualifier.size() - 1; ++i)
-		qualifierString << qualifier[i].get_lexeme() << L".";
+		qualifierString << qualifier[i].get_lexeme() << L"::";
 
 	qualifierString << qualifier.back().get_lexeme();
 	return gmt::wstring(qualifierString.str());

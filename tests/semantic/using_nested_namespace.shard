@@ -1,0 +1,10 @@
+using stdio;
+using my::nested;
+
+func Main() -> void
+{
+    boxed: Box<int> = new Box<int>();
+    boxed.Value = Echo<int>(42);
+    println(boxed.Value);
+    println(Echo(99));
+}

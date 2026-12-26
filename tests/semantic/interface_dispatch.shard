@@ -2,7 +2,7 @@ using stdio;
 
 interface IWidget
 {
-    Count -> int { get; set; }
+    count -> int { get; set; }
     func Get() -> int;
     func Name() -> string;
 }
@@ -16,7 +16,7 @@ struct Widget : IWidget
         this.Value = value;
     }
 
-    public Count -> int
+    public count -> int
     {
         get
         {
@@ -52,9 +52,9 @@ struct Resource : IDisposable
 func Show(item: IWidget) -> void
 {
     println(item.Get());
-    println(item.Count);
-    item.Count = 9;
-    println(item.Count);
+    println(item.count);
+    item.count = 9;
+    println(item.count);
     println(item.Name());
 }
 

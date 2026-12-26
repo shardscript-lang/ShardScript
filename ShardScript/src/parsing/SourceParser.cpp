@@ -533,7 +533,7 @@ UsingDirectiveSyntax* SourceParser::read_using_directive(SourceProvider& reader,
 		qualifier.push_back(reader.current());
 		reader.consume();
 
-		if (!try_match(reader, { TokenType::Delimeter, TokenType::Semicolon }, L"Expected '.' or ';'", 3))
+		if (!try_match(reader, { TokenType::NamespaceQualifier, TokenType::Semicolon }, L"Expected '::' or ';'", 3))
 			break;
 
 		SyntaxToken separatorToken = reader.current();
@@ -569,11 +569,11 @@ NamespaceDirectiveSyntax* SourceParser::read_namespace_directive(SourceProvider&
 		reader.consume();
 	}
 
-	while (reader.can_consume() && reader.current().get_type() == TokenType::Delimeter)
+	while (reader.can_consume() && reader.current().get_type() == TokenType::NamespaceQualifier)
 	{
-		reader.consume(); // consume '.'
+		reader.consume(); // consume '::'
 		if (!try_match_identifier(reader, 5))
-			break; // error recovery: expected identifier after '.'
+			break; // error recovery: expected identifier after '::'
 
 		qualifier.push_back(reader.current());
 		reader.consume();

@@ -1,4 +1,4 @@
-namespace my.nested;
+namespace my::nested;
 
 public struct Box<T>
 {
