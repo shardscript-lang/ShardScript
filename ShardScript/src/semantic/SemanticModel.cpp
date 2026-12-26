@@ -19,7 +19,7 @@
 #include <shard/semantic/symbols/StructSymbol.hpp>
 #include <shard/semantic/symbols/TypeParameterSymbol.hpp>
 
-#include <gmt/Concat.hpp>
+#include <gmt/Strings.hpp>
 #include <gmt/Containers.hpp>
 #include <gmt/SmallVector.hpp>
 
@@ -661,13 +661,13 @@ gmt::wstring SemanticModel::get_type_display_name(const StructSymbol* type) cons
 	if (type->get_kind() == SyntaxKind::ArrayType)
 	{
 		const ArrayTypeSymbol* array = gmt::as<ArrayTypeSymbol>(type);
-		return gmt::wconcat(get_type_display_name(array->get_underlaying_type()), L"[]");
+		return gmt::formatw(L"{}[]", get_type_display_name(array->get_underlaying_type()));
 	}
 
 	if (type->get_kind() == SyntaxKind::NullableType)
 	{
 		const NullableTypeSymbol* nullable = gmt::as<NullableTypeSymbol>(type);
-		return gmt::wconcat(get_type_display_name(nullable->get_underlaying_type()), L"?");
+		return gmt::formatw(L"{}?", get_type_display_name(nullable->get_underlaying_type()));
 	}
 
 	return gmt::wstring(type->get_name());

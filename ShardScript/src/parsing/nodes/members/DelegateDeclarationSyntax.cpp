@@ -18,11 +18,6 @@ const TypeSyntax* DelegateDeclarationSyntax::get_return_type() const
 	return m_returnType;
 }
 
-SyntaxToken DelegateDeclarationSyntax::get_semicolon() const
-{
-	return m_semicolonToken;
-}
-
 void DelegateDeclarationSyntax::set_parameters_list(ParametersListSyntax* parametersList)
 {
 	m_parametersList = parametersList;
@@ -33,17 +28,13 @@ void DelegateDeclarationSyntax::set_return_type(TypeSyntax* returnType)
 	m_returnType = returnType;
 }
 
-void DelegateDeclarationSyntax::set_semicolon(const SyntaxToken& token)
-{
-	m_semicolonToken = token;
-}
-
 TextLocation DelegateDeclarationSyntax::get_location() const
 {
 	TextLocation location = get_declare_token().get_location();
 
-	if (!m_semicolonToken.is_missing())
-		return TextLocation(location, m_semicolonToken.get_location());
+	SyntaxToken semicolon = get_semicolon();
+	if (!semicolon.is_missing())
+		return TextLocation(location, semicolon.get_location());
 
 	if (!get_identifier().is_missing())
 		return TextLocation(location, get_identifier().get_location());

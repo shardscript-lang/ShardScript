@@ -87,7 +87,7 @@
 #include <shard/parsing/nodes/directives/NamespaceDirectiveSyntax.hpp>
 
 #include <gmt/Arena.hpp>
-#include <gmt/Concat.hpp>
+#include <gmt/Strings.hpp>
 #include <gmt/InlineVector.hpp>
 
 #include <algorithm>
@@ -402,7 +402,7 @@ bool SourceParser::try_match_identifier(SourceProvider& reader, int maxSkips)
 
 	if (is_reserved_identifier(current.get_type()))
 	{
-		m_diagnostics.report_error(current, gmt::wconcat(L"'", current.get_lexeme(), L"' is a reserved keyword and cannot be used as an identifier"));
+		m_diagnostics.report_error(current, gmt::formatw(L"'{}' is a reserved keyword and cannot be used as an identifier", current.get_lexeme()));
 		return false;
 	}
 
@@ -446,7 +446,7 @@ TranslationUnitSyntax* SourceParser::read_compilation_unit(SourceProvider& reade
 	{
 		if (!progress.progressed())
 		{
-			m_diagnostics.report_error(reader.current(), gmt::wconcat(L"Unexpected token '", reader.current().get_lexeme(), L"'; stopping parse of compilation unit"));
+			m_diagnostics.report_error(reader.current(), gmt::formatw(L"Unexpected token '{}'; stopping parse of compilation unit", reader.current().get_lexeme()));
 			break;
 		}
 
@@ -497,7 +497,7 @@ TranslationUnitSyntax* SourceParser::read_compilation_unit(SourceProvider& reade
 					break;
 				}
 
-				m_diagnostics.report_error(token, gmt::wconcat(L"Unexpected token '", token.get_lexeme(), L"' at top level"));
+				m_diagnostics.report_error(token, gmt::formatw(L"Unexpected token '{}' at top level", token.get_lexeme()));
 				reader.consume();
 				try_synchronize(reader);
 				break;
@@ -798,7 +798,7 @@ StructDeclarationSyntax* SourceParser::read_struct_declaration(SourceProvider& r
 			{
 				if (!progress.progressed())
 				{
-					m_diagnostics.report_error(reader.current(), gmt::wconcat(L"Unexpected token '", reader.current().get_lexeme(), L"' in struct body; stopping parse of struct"));
+					m_diagnostics.report_error(reader.current(), gmt::formatw(L"Unexpected token '{}' in struct body; stopping parse of struct", reader.current().get_lexeme()));
 					break;
 				}
 
@@ -807,7 +807,7 @@ StructDeclarationSyntax* SourceParser::read_struct_declaration(SourceProvider& r
 
 				if (!can_start_member_declaration(reader.current().get_type()))
 				{
-					m_diagnostics.report_error(reader.current(), gmt::wconcat(L"Unexpected token '", reader.current().get_lexeme(), L"' in struct body"));
+					m_diagnostics.report_error(reader.current(), gmt::formatw(L"Unexpected token '{}' in struct body", reader.current().get_lexeme()));
 					reader.consume();
 					try_synchronize(reader);
 					continue;
@@ -868,7 +868,7 @@ InterfaceDeclarationSyntax* SourceParser::read_interface_declaration(SourceProvi
 			{
 				if (!progress.progressed())
 				{
-					m_diagnostics.report_error(reader.current(), gmt::wconcat(L"Unexpected token '", reader.current().get_lexeme(), L"' in interface body; stopping parse of interface"));
+					m_diagnostics.report_error(reader.current(), gmt::formatw(L"Unexpected token '{}' in interface body; stopping parse of interface", reader.current().get_lexeme()));
 					break;
 				}
 
@@ -877,7 +877,7 @@ InterfaceDeclarationSyntax* SourceParser::read_interface_declaration(SourceProvi
 
 				if (!can_start_member_declaration(reader.current().get_type()))
 				{
-					m_diagnostics.report_error(reader.current(), gmt::wconcat(L"Unexpected token '", reader.current().get_lexeme(), L"' in interface body"));
+					m_diagnostics.report_error(reader.current(), gmt::formatw(L"Unexpected token '{}' in interface body", reader.current().get_lexeme()));
 					reader.consume();
 					try_synchronize(reader);
 					continue;
@@ -957,7 +957,7 @@ EnumDeclarationSyntax* SourceParser::read_enum_declaration(SourceProvider& reade
 			{
 				if (!progress.progressed())
 				{
-					m_diagnostics.report_error(reader.current(), gmt::wconcat(L"Unexpected token '", reader.current().get_lexeme(), L"' in enum body; stopping parse of enum"));
+					m_diagnostics.report_error(reader.current(), gmt::formatw(L"Unexpected token '{}' in enum body; stopping parse of enum", reader.current().get_lexeme()));
 					break;
 				}
 
@@ -1171,7 +1171,7 @@ PropertyDeclarationSyntax* SourceParser::read_property_declaration(SourceProvide
 	{
 		if (!progress.progressed())
 		{
-			m_diagnostics.report_error(reader.current(), gmt::wconcat(L"Unexpected token '", reader.current().get_lexeme(), L"' in property accessors; stopping parse of property"));
+			m_diagnostics.report_error(reader.current(), gmt::formatw(L"Unexpected token '{}' in property accessors; stopping parse of property", reader.current().get_lexeme()));
 			break;
 		}
 
@@ -1252,7 +1252,7 @@ IndexatorDeclarationSyntax* SourceParser::read_indexator_declaration(SourceProvi
 	{
 		if (!progress.progressed())
 		{
-			m_diagnostics.report_error(reader.current(), gmt::wconcat(L"Unexpected token '", reader.current().get_lexeme(), L"' in indexer accessors; stopping parse of indexer"));
+			m_diagnostics.report_error(reader.current(), gmt::formatw(L"Unexpected token '{}' in indexer accessors; stopping parse of indexer", reader.current().get_lexeme()));
 			break;
 		}
 
@@ -1616,7 +1616,7 @@ TypeSyntax* SourceParser::read_type(SourceProvider& reader, SyntaxNode* parent)
 	}
 	else
 	{
-		m_diagnostics.report_error(current, gmt::wconcat(L"Unexpected token '", current.get_lexeme(), L"' in type"));
+		m_diagnostics.report_error(current, gmt::formatw(L"Unexpected token '{}' in type", current.get_lexeme()));
 		return nullptr;
 	}
 
@@ -2274,7 +2274,7 @@ StatementsBlockSyntax* SourceParser::read_statements_block(SourceProvider& reade
 	{
 		if (!progress.progressed())
 		{
-			m_diagnostics.report_error(reader.current(), gmt::wconcat(L"Unexpected token '", reader.current().get_lexeme(), L"' in statement block; stopping parse of block"));
+			m_diagnostics.report_error(reader.current(), gmt::formatw(L"Unexpected token '{}' in statement block; stopping parse of block", reader.current().get_lexeme()));
 			break;
 		}
 
@@ -2285,7 +2285,7 @@ StatementsBlockSyntax* SourceParser::read_statements_block(SourceProvider& reade
 		// else is junk the block skips in one pass instead of one error per token
 		if (!can_start_statement(reader.current().get_type()))
 		{
-			m_diagnostics.report_error(reader.current(), gmt::wconcat(L"Unexpected token '", reader.current().get_lexeme(), L"' in statement block"));
+			m_diagnostics.report_error(reader.current(), gmt::formatw(L"Unexpected token '{}' in statement block", reader.current().get_lexeme()));
 			reader.consume();
 			try_synchronize(reader);
 			continue;
@@ -3437,14 +3437,14 @@ void SourceParser::read_member_modifiers(SourceProvider& reader, std::pmr::vecto
 		reader.consume();
 		if (seenMask & maskBit)
 		{
-			m_diagnostics.report_error(current, gmt::wconcat(L"Duplicate modifier '", current.get_lexeme(), L"'"));
+			m_diagnostics.report_error(current, gmt::formatw(L"Duplicate modifier '{}'", current.get_lexeme()));
 			continue;
 		}
 
 		seenMask |= maskBit;
 		if (groupOrder < currentGroupOrder)
 		{
-			m_diagnostics.report_error(current, gmt::wconcat(L"Modifier '", current.get_lexeme(), L"' is out of order"));
+			m_diagnostics.report_error(current, gmt::formatw(L"Modifier '{}' is out of order", current.get_lexeme()));
 			continue;
 		}
 

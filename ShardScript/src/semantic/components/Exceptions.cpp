@@ -16,26 +16,26 @@ using namespace shard;
 
 namespace
 {
-	constexpr std::uint32_t ExceptionMessageSlot = 0;
-	constexpr std::uint32_t ExceptionStackTraceSlot = 1;
+	constexpr std::uint32_t EXCEPTION_MESSAGE_SLOT = 0;
+	constexpr std::uint32_t EXCEPTION_STACK_TRACE_SLOT = 1;
 
 	void exception_message_get(FuncCallState& context)
 	{
 		// get_field returns a view onto the slot storage; reference payloads
 		// are pointers and must be dereferenced before boxing the result
-		ObjectInstance slot = context.get_argument(0).get_field(ExceptionMessageSlot);
+		ObjectInstance slot = context.get_argument(0).get_field(EXCEPTION_MESSAGE_SLOT);
 		context.set_return(ObjectInstance(slot.get_shape(), slot.as_pointer()));
 	}
 
 	void exception_stack_trace_get(FuncCallState& context)
 	{
-		ObjectInstance slot = context.get_argument(0).get_field(ExceptionStackTraceSlot);
+		ObjectInstance slot = context.get_argument(0).get_field(EXCEPTION_STACK_TRACE_SLOT);
 		context.set_return(ObjectInstance(slot.get_shape(), slot.as_pointer()));
 	}
 
 	void exception_stack_trace_set(FuncCallState& context)
 	{
-		context.get_argument(0).set_field(ExceptionStackTraceSlot, context.get_argument(1));
+		context.get_argument(0).set_field(EXCEPTION_STACK_TRACE_SLOT, context.get_argument(1));
 	}
 
 	void exception_ctor_default(FuncCallState& context)
@@ -44,8 +44,8 @@ namespace
 		if (self == nullptr)
 			return;
 
-		self.set_field(ExceptionMessageSlot, context.get_vm().create_string(L""));
-		self.set_field(ExceptionStackTraceSlot, context.get_vm().create_string(L""));
+		self.set_field(EXCEPTION_MESSAGE_SLOT, context.get_vm().create_string(L""));
+		self.set_field(EXCEPTION_STACK_TRACE_SLOT, context.get_vm().create_string(L""));
 	}
 
 	void exception_ctor_message(FuncCallState& context)
@@ -58,8 +58,8 @@ namespace
 		if (message == nullptr)
 			message = context.get_vm().create_string(L"");
 
-		self.set_field(ExceptionMessageSlot, message);
-		self.set_field(ExceptionStackTraceSlot, context.get_vm().create_string(L""));
+		self.set_field(EXCEPTION_MESSAGE_SLOT, message);
+		self.set_field(EXCEPTION_STACK_TRACE_SLOT, context.get_vm().create_string(L""));
 	}
 
 	FieldSymbol* make_backing_field(SymbolTable& table, StructSymbol* owner, const wchar_t* name)

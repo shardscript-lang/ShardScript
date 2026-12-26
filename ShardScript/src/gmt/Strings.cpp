@@ -17,9 +17,9 @@ namespace gmt
 			return { };
 
 #ifdef _WIN32
-		const int size = ::WideCharToMultiByte(
+		const std::int32_t size = ::WideCharToMultiByte(
 			CP_UTF8, 0,
-			wstr.data(), static_cast<int>(wstr.size()),
+			wstr.data(), static_cast<std::int32_t>(wstr.size()),
 			nullptr, 0,
 			nullptr, nullptr);
 
@@ -29,17 +29,17 @@ namespace gmt
 		gmt::string result(static_cast<std::size_t>(size), '\0');
 		::WideCharToMultiByte(
 			CP_UTF8, 0,
-			wstr.data(), static_cast<int>(wstr.size()),
+			wstr.data(), static_cast<std::int32_t>(wstr.size()),
 			result.data(), size,
 			nullptr, nullptr);
 
 		return result;
 #else
 		const gmt::wstring terminated(wstr);
-		const std::size_t buffer_size = wstr.size() * 4 + 1;
-		gmt::string result(buffer_size, '\0');
+		const std::size_t bufferSize = wstr.size() * 4 + 1;
+		gmt::string result(bufferSize, '\0');
 
-		const std::size_t converted = std::wcstombs(result.data(), terminated.c_str(), buffer_size);
+		const std::size_t converted = std::wcstombs(result.data(), terminated.c_str(), bufferSize);
 		if (converted == static_cast<std::size_t>(-1))
 			return { };
 
@@ -62,9 +62,9 @@ namespace gmt
 			return { };
 
 #ifdef _WIN32
-		const int size = ::MultiByteToWideChar(
+		const std::int32_t size = ::MultiByteToWideChar(
 			CP_UTF8, 0,
-			narrow.data(), static_cast<int>(narrow.size()),
+			narrow.data(), static_cast<std::int32_t>(narrow.size()),
 			nullptr, 0);
 
 		if (size <= 0)
@@ -73,16 +73,16 @@ namespace gmt
 		gmt::wstring result(static_cast<std::size_t>(size), L'\0');
 		::MultiByteToWideChar(
 			CP_UTF8, 0,
-			narrow.data(), static_cast<int>(narrow.size()),
+			narrow.data(), static_cast<std::int32_t>(narrow.size()),
 			result.data(), size);
 
 		return result;
 #else
 		const gmt::string terminated(narrow);
-		const std::size_t buffer_size = narrow.size() + 1;
-		gmt::wstring result(buffer_size, L'\0');
+		const std::size_t bufferSize = narrow.size() + 1;
+		gmt::wstring result(bufferSize, L'\0');
 
-		const std::size_t converted = std::mbstowcs(result.data(), terminated.c_str(), buffer_size);
+		const std::size_t converted = std::mbstowcs(result.data(), terminated.c_str(), bufferSize);
 		if (converted == static_cast<std::size_t>(-1))
 			return { };
 
@@ -105,29 +105,29 @@ namespace gmt
 			return { };
 
 #ifdef _WIN32
-		const int size = ::WideCharToMultiByte(
+		const std::int32_t size = ::WideCharToMultiByte(
 			CP_ACP, 0,
-			wstr.data(), static_cast<int>(wstr.size()),
+			wstr.data(), static_cast<std::int32_t>(wstr.size()),
 			nullptr, 0,
 			nullptr, nullptr);
 
 		if (size <= 0)
 			return { };
-		
+
 		gmt::string result(static_cast<std::size_t>(size), '\0');
 		::WideCharToMultiByte(
 			CP_ACP, 0,
-			wstr.data(), static_cast<int>(wstr.size()),
+			wstr.data(), static_cast<std::int32_t>(wstr.size()),
 			result.data(), size,
 			nullptr, nullptr);
 
 		return result;
 #else
 		const gmt::wstring terminated(wstr);
-		const std::size_t buffer_size = wstr.size() * 4 + 1;
-		gmt::string result(buffer_size, '\0');
+		const std::size_t bufferSize = wstr.size() * 4 + 1;
+		gmt::string result(bufferSize, '\0');
 
-		const std::size_t converted = std::wcstombs(result.data(), terminated.c_str(), buffer_size);
+		const std::size_t converted = std::wcstombs(result.data(), terminated.c_str(), bufferSize);
 		if (converted == static_cast<std::size_t>(-1))
 			return { };
 
@@ -150,9 +150,9 @@ namespace gmt
 			return { };
 
 #ifdef _WIN32
-		const int size = ::MultiByteToWideChar(
+		const std::int32_t size = ::MultiByteToWideChar(
 			CP_ACP, 0,
-			narrow.data(), static_cast<int>(narrow.size()),
+			narrow.data(), static_cast<std::int32_t>(narrow.size()),
 			nullptr, 0);
 
 		if (size <= 0)
@@ -161,16 +161,16 @@ namespace gmt
 		gmt::wstring result(static_cast<std::size_t>(size), L'\0');
 		::MultiByteToWideChar(
 			CP_ACP, 0,
-			narrow.data(), static_cast<int>(narrow.size()),
+			narrow.data(), static_cast<std::int32_t>(narrow.size()),
 			result.data(), size);
 
 		return result;
 #else
 		const gmt::string terminated(narrow);
-		const std::size_t buffer_size = narrow.size() + 1;
-		gmt::wstring result(buffer_size, L'\0');
+		const std::size_t bufferSize = narrow.size() + 1;
+		gmt::wstring result(bufferSize, L'\0');
 
-		const std::size_t converted = std::mbstowcs(result.data(), terminated.c_str(), buffer_size);
+		const std::size_t converted = std::mbstowcs(result.data(), terminated.c_str(), bufferSize);
 		if (converted == static_cast<std::size_t>(-1))
 			return { };
 

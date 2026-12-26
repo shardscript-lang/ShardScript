@@ -13,18 +13,20 @@
 #include <shard/semantic/symbols/NamespaceSymbol.hpp>
 #include <shard/semantic/symbols/StructSymbol.hpp>
 
+#include <gmt/Containers.hpp>
+#include <gmt/Strings.hpp>
+
 #include <emscripten.h>
 
 #include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <exception>
-#include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
 using namespace shard;
 
@@ -32,39 +34,39 @@ namespace
 {
 	enum class ValueKind : std::uint8_t
 	{
-		Void,
-		Bool,
-		Int,
-		Float,
-		Char,
-		Byte,
-		Nint,
-		String,
-		Printable
+		VOID,
+		BOOL,
+		INT,
+		FLOAT,
+		CHAR,
+		BYTE,
+		NINT,
+		STRING,
+		PRINTABLE
 	};
 
 	struct ParamSpec
 	{
-		ValueKind kind = ValueKind::String;
+		ValueKind kind = ValueKind::STRING;
 		bool nullable = false;
 	};
 
 	struct RegisteredMethod
 	{
 		std::uint32_t callbackId = 0;
-		std::vector<ParamSpec> params;
-		ParamSpec returnType{ ValueKind::Void, false };
+		gmt::vector<ParamSpec> params;
+		ParamSpec returnType{ ValueKind::VOID, false };
 	};
 
 	constexpr std::size_t MAX_TRAMPOLINES = 256;
 
-	std::vector<RegisteredMethod> g_registry;
-	std::string g_lastError;
-	std::string g_diagnosticsJson;
-	std::string g_domainError;
-	std::string g_statsJson;
+	gmt::vector<RegisteredMethod> g_registry;
+	gmt::string g_lastError;
+	gmt::string g_diagnosticsJson;
+	gmt::string g_domainError;
+	gmt::string g_statsJson;
 
-	void append_utf8_codepoint(std::string& out, char32_t cp)
+	void append_utf8_codepoint(gmt::string& out, char32_t cp)
 	{
 		if (cp <= 0x7Fu)
 		{
@@ -94,27 +96,33 @@ namespace
 		}
 	}
 
-	std::string wstring_to_utf8(std::wstring_view input)
+	gmt::string wstring_to_utf8(std::wstring_view input)
 	{
-		std::string out;
+		gmt::string out;
 		out.reserve(input.size());
 
 		for (std::size_t i = 0; i < input.size(); ++i)
 		{
 			if constexpr (sizeof(wchar_t) == 2)
 			{
-				const auto unit = static_cast<std::uint16_t>(input[i]);
-				if (unit >= 0xD800u && unit <= 0xDBFFu && i + 1 < input.size())
+				const std::uint16_t unit = static_cast<std::uint16_t>(input[i]);
+				const bool isHighSurrogate = (unit >= 0xD800u) && (unit <= 0xDBFFu);
+
+				if (isHighSurrogate && (i + 1) < input.size())
 				{
-					const auto low = static_cast<std::uint16_t>(input[i + 1]);
-					if (low >= 0xDC00u && low <= 0xDFFFu)
+					const std::uint16_t low = static_cast<std::uint16_t>(input[i + 1]);
+					const bool isLowSurrogate = (low >= 0xDC00u) && (low <= 0xDFFFu);
+
+					if (isLowSurrogate)
 					{
 						++i;
-						const char32_t cp = 0x10000u + (((static_cast<char32_t>(unit) - 0xD800u) << 10) | (static_cast<char32_t>(low) - 0xDC00u));
-						append_utf8_codepoint(out, cp);
+						const char32_t highBits = (static_cast<char32_t>(unit) - 0xD800u) << 10;
+						const char32_t lowBits = static_cast<char32_t>(low) - 0xDC00u;
+						append_utf8_codepoint(out, 0x10000u + (highBits | lowBits));
 						continue;
 					}
 				}
+
 				append_utf8_codepoint(out, static_cast<char32_t>(unit));
 			}
 			else
@@ -151,27 +159,28 @@ namespace
 		if (input == nullptr)
 			return out;
 
-		const auto* bytes = reinterpret_cast<const unsigned char*>(input);
+		const auto* bytes = reinterpret_cast<const std::uint8_t*>(input);
 		const std::size_t len = std::strlen(input);
 		out.reserve(len);
 
 		std::size_t i = 0;
 		while (i < len)
 		{
-			const unsigned char lead = bytes[i];
+			const std::uint8_t lead = bytes[i];
+
 			if (lead < 0x80u)
 			{
 				append_wstring_codepoint(out, static_cast<char32_t>(lead));
 				++i;
 			}
-			else if ((lead & 0xE0u) == 0xC0u && i + 1 < len)
+			else if ((lead & 0xE0u) == 0xC0u && (i + 1) < len)
 			{
 				const char32_t cp = (static_cast<char32_t>(lead & 0x1Fu) << 6)
 					| static_cast<char32_t>(bytes[i + 1] & 0x3Fu);
 				append_wstring_codepoint(out, cp);
 				i += 2;
 			}
-			else if ((lead & 0xF0u) == 0xE0u && i + 2 < len)
+			else if ((lead & 0xF0u) == 0xE0u && (i + 2) < len)
 			{
 				const char32_t cp = (static_cast<char32_t>(lead & 0x0Fu) << 12)
 					| (static_cast<char32_t>(bytes[i + 1] & 0x3Fu) << 6)
@@ -179,7 +188,7 @@ namespace
 				append_wstring_codepoint(out, cp);
 				i += 3;
 			}
-			else if ((lead & 0xF8u) == 0xF0u && i + 3 < len)
+			else if ((lead & 0xF8u) == 0xF0u && (i + 3) < len)
 			{
 				const char32_t cp = (static_cast<char32_t>(lead & 0x07u) << 18)
 					| (static_cast<char32_t>(bytes[i + 1] & 0x3Fu) << 12)
@@ -198,21 +207,45 @@ namespace
 		return out;
 	}
 
-	void append_json_string(std::string& out, std::string_view value)
+	void append_json_string(gmt::string& out, std::string_view value)
 	{
 		out.push_back('"');
-		for (const unsigned char ch : value)
+
+		for (const char rawCh : value)
 		{
+			const auto ch = static_cast<std::uint8_t>(rawCh);
 			switch (ch)
 			{
-				case '"':  out += "\\\""; break;
-				case '\\': out += "\\\\"; break;
-				case '\b': out += "\\b"; break;
-				case '\f': out += "\\f"; break;
-				case '\n': out += "\\n"; break;
-				case '\r': out += "\\r"; break;
-				case '\t': out += "\\t"; break;
+				case '"':
+					out += "\\\"";
+					break;
+
+				case '\\':
+					out += "\\\\";
+					break;
+
+				case '\b':
+					out += "\\b";
+					break;
+
+				case '\f':
+					out += "\\f";
+					break;
+
+				case '\n':
+					out += "\\n";
+					break;
+
+				case '\r':
+					out += "\\r";
+					break;
+
+				case '\t':
+					out += "\\t";
+					break;
+
 				default:
+				{
 					if (ch < 0x20u)
 					{
 						char buf[7];
@@ -221,66 +254,143 @@ namespace
 					}
 					else
 					{
-						out.push_back(static_cast<char>(ch));
+						out.push_back(rawCh);
 					}
 					break;
+				}
 			}
 		}
+
 		out.push_back('"');
 	}
 
-	std::string format_double_json(double value)
+	gmt::string format_double_json(double value)
 	{
 		if (std::isnan(value))
 			return "\"NaN\"";
+
 		if (std::isinf(value))
-			return value > 0 ? "\"Infinity\"" : "\"-Infinity\"";
+			return value > 0.0 ? "\"Infinity\"" : "\"-Infinity\"";
 
 		char buf[64];
 		std::snprintf(buf, sizeof(buf), "%.17g", value);
-		return std::string(buf);
+		return gmt::string(buf);
 	}
 
 	bool parse_type_spec(std::string_view raw, ParamSpec& outSpec)
 	{
 		while (!raw.empty() && raw.front() == ' ')
 			raw.remove_prefix(1);
+
 		while (!raw.empty() && raw.back() == ' ')
 			raw.remove_suffix(1);
 
 		outSpec.nullable = false;
+
 		if (!raw.empty() && raw.back() == '?')
 		{
 			outSpec.nullable = true;
 			raw.remove_suffix(1);
 		}
 
-		if (raw == "void")           { outSpec.kind = ValueKind::Void;      return !outSpec.nullable; }
-		if (raw == "bool")           { outSpec.kind = ValueKind::Bool;      return true; }
-		if (raw == "int")            { outSpec.kind = ValueKind::Int;       return true; }
-		if (raw == "float")          { outSpec.kind = ValueKind::Float;     return true; }
-		if (raw == "char")           { outSpec.kind = ValueKind::Char;      return true; }
-		if (raw == "byte")           { outSpec.kind = ValueKind::Byte;      return true; }
-		if (raw == "nint")           { outSpec.kind = ValueKind::Nint;      return true; }
-		if (raw == "string")         { outSpec.kind = ValueKind::String;    return true; }
-		if (raw == "IPrintable")     { outSpec.kind = ValueKind::Printable; return true; }
+		if (raw == "void")
+		{
+			outSpec.kind = ValueKind::VOID;
+			return !outSpec.nullable;
+		}
+
+		if (raw == "bool")
+		{
+			outSpec.kind = ValueKind::BOOL;
+			return true;
+		}
+
+		if (raw == "int")
+		{
+			outSpec.kind = ValueKind::INT;
+			return true;
+		}
+
+		if (raw == "float")
+		{
+			outSpec.kind = ValueKind::FLOAT;
+			return true;
+		}
+
+		if (raw == "char")
+		{
+			outSpec.kind = ValueKind::CHAR;
+			return true;
+		}
+
+		if (raw == "byte")
+		{
+			outSpec.kind = ValueKind::BYTE;
+			return true;
+		}
+
+		if (raw == "nint")
+		{
+			outSpec.kind = ValueKind::NINT;
+			return true;
+		}
+
+		if (raw == "string")
+		{
+			outSpec.kind = ValueKind::STRING;
+			return true;
+		}
+
+		if (raw == "IPrintable")
+		{
+			outSpec.kind = ValueKind::PRINTABLE;
+			return true;
+		}
+
 		return false;
 	}
 
 	StructSymbol* resolve_struct_type(SymbolTable& table, const ParamSpec& spec)
 	{
 		StructSymbol* base = nullptr;
+
 		switch (spec.kind)
 		{
-			case ValueKind::Void:      base = table.get_void_primitive(); break;
-			case ValueKind::Bool:      base = table.get_boolean_primitive(); break;
-			case ValueKind::Int:       base = table.get_integer_primitive(); break;
-			case ValueKind::Float:     base = table.get_float_primitive(); break;
-			case ValueKind::Char:      base = table.get_char_primitive(); break;
-			case ValueKind::Byte:      base = table.get_byte_primitive(); break;
-			case ValueKind::Nint:      base = table.get_nint_primitive(); break;
-			case ValueKind::String:    base = table.get_string_primitive(); break;
-			case ValueKind::Printable: base = static_cast<StructSymbol*>(table.get_standard_type(StandardTypes::IPrintable)); break;
+			case ValueKind::VOID:
+				base = table.get_void_primitive();
+				break;
+
+			case ValueKind::BOOL:
+				base = table.get_boolean_primitive();
+				break;
+
+			case ValueKind::INT:
+				base = table.get_integer_primitive();
+				break;
+
+			case ValueKind::FLOAT:
+				base = table.get_float_primitive();
+				break;
+
+			case ValueKind::CHAR:
+				base = table.get_char_primitive();
+				break;
+
+			case ValueKind::BYTE:
+				base = table.get_byte_primitive();
+				break;
+
+			case ValueKind::NINT:
+				base = table.get_nint_primitive();
+				break;
+
+			case ValueKind::STRING:
+				base = table.get_string_primitive();
+				break;
+
+			case ValueKind::PRINTABLE:
+				base = static_cast<StructSymbol*>(table.get_standard_type(StandardTypes::IPrintable));
+				break;
 		}
 
 		if (base == nullptr)
@@ -296,89 +406,109 @@ namespace
 	{
 		switch (kind)
 		{
-			case ValueKind::Void:      return "void";
-			case ValueKind::Bool:      return "bool";
-			case ValueKind::Int:       return "int";
-			case ValueKind::Float:     return "float";
-			case ValueKind::Char:      return "char";
-			case ValueKind::Byte:      return "byte";
-			case ValueKind::Nint:      return "nint";
-			case ValueKind::String:    return "string";
-			case ValueKind::Printable: return "string";
+			case ValueKind::VOID:
+				return "void";
+
+			case ValueKind::BOOL:
+				return "bool";
+
+			case ValueKind::INT:
+				return "int";
+
+			case ValueKind::FLOAT:
+				return "float";
+
+			case ValueKind::CHAR:
+				return "char";
+
+			case ValueKind::BYTE:
+				return "byte";
+
+			case ValueKind::NINT:
+				return "nint";
+
+			case ValueKind::STRING:
+			case ValueKind::PRINTABLE:
+				return "string";
 		}
+
 		return "void";
 	}
 
-	bool serialize_argument(FuncCallState& state, std::size_t index, const ParamSpec& spec, std::string& out)
+	bool serialize_argument(FuncCallState& state, std::size_t index, const ParamSpec& spec, gmt::string& out)
 	{
 		if (spec.nullable)
 		{
 			if (!state.get_nullable_has_value(index))
 			{
-				out += "{\"kind\":\"";
-				out += kind_name(spec.kind);
-				out += "\",\"nullable\":true,\"isNull\":true,\"value\":null}";
+				out += gmt::format("{{\"kind\":\"{}\",\"nullable\":true,\"isNull\":true,\"value\":null}}", kind_name(spec.kind));
 				return true;
 			}
 
 			ObjectInstance nullableVal = state.get_nullable_argument(index);
-			out += "{\"kind\":\"";
-			out += kind_name(spec.kind);
-			out += "\",\"nullable\":true,\"isNull\":false,\"value\":";
+			out += gmt::format("{{\"kind\":\"{}\",\"nullable\":true,\"isNull\":false,\"value\":", kind_name(spec.kind));
 
 			switch (spec.kind)
 			{
-				case ValueKind::Bool:
+				case ValueKind::BOOL:
 				{
-					bool v = false;
-					std::memcpy(&v, nullableVal.get_memory(), sizeof(v));
-					out += v ? "true" : "false";
+					bool value = false;
+					std::memcpy(&value, nullableVal.get_memory(), sizeof(value));
+					out += value ? "true" : "false";
 					break;
 				}
-				case ValueKind::Int:
+
+				case ValueKind::INT:
 				{
-					std::int64_t v = 0;
-					std::memcpy(&v, nullableVal.get_memory(), sizeof(v));
-					append_json_string(out, std::to_string(v));
+					std::int64_t value = 0;
+					std::memcpy(&value, nullableVal.get_memory(), sizeof(value));
+					append_json_string(out, gmt::format("{}", value));
 					break;
 				}
-				case ValueKind::Float:
+
+				case ValueKind::FLOAT:
 				{
-					double v = 0.0;
-					std::memcpy(&v, nullableVal.get_memory(), sizeof(v));
-					out += format_double_json(v);
+					double value = 0.0;
+					std::memcpy(&value, nullableVal.get_memory(), sizeof(value));
+					out += format_double_json(value);
 					break;
 				}
-				case ValueKind::Char:
+
+				case ValueKind::CHAR:
 				{
-					wchar_t v = L'\0';
-					std::memcpy(&v, nullableVal.get_memory(), sizeof(v));
-					append_json_string(out, wstring_to_utf8(std::wstring_view(&v, 1)));
+					wchar_t value = L'\0';
+					std::memcpy(&value, nullableVal.get_memory(), sizeof(value));
+					append_json_string(out, wstring_to_utf8(std::wstring_view(&value, 1)));
 					break;
 				}
-				case ValueKind::Byte:
+
+				case ValueKind::BYTE:
 				{
-					std::uint8_t v = 0;
-					std::memcpy(&v, nullableVal.get_memory(), sizeof(v));
-					out += std::to_string(static_cast<int>(v));
+					std::uint8_t value = 0;
+					std::memcpy(&value, nullableVal.get_memory(), sizeof(value));
+					out += gmt::format("{}", static_cast<std::uint32_t>(value));
 					break;
 				}
-				case ValueKind::Nint:
+
+				case ValueKind::NINT:
 				{
-					std::uintptr_t v = 0;
-					std::memcpy(&v, nullableVal.get_memory(), sizeof(v));
-					append_json_string(out, std::to_string(v));
+					std::uintptr_t value = 0;
+					std::memcpy(&value, nullableVal.get_memory(), sizeof(value));
+					append_json_string(out, gmt::format("{}", value));
 					break;
 				}
-				case ValueKind::String:
+
+				case ValueKind::STRING:
 				{
 					append_json_string(out, wstring_to_utf8(nullableVal.as_string()));
 					break;
 				}
-				case ValueKind::Printable:
+
+				case ValueKind::PRINTABLE:
 				{
 					SymbolTable& table = state.get_vm().get_model().get_table();
 					auto* contract = static_cast<MethodSymbol*>(table.get_standard_type(StandardTypes::IPrintable_ToString));
+
 					if (contract == nullptr)
 					{
 						state.throw_runtime(L"IPrintable.ToString is not available in this program image");
@@ -395,7 +525,8 @@ namespace
 					append_json_string(out, wstring_to_utf8(res.get_value().as_string()));
 					break;
 				}
-				case ValueKind::Void:
+
+				case ValueKind::VOID:
 					out += "null";
 					break;
 			}
@@ -404,7 +535,7 @@ namespace
 			return true;
 		}
 
-		if (spec.kind == ValueKind::Printable)
+		if (spec.kind == ValueKind::PRINTABLE)
 		{
 			ObjectInstance val = state.get_argument(index);
 			if (val == nullptr)
@@ -415,6 +546,7 @@ namespace
 
 			SymbolTable& table = state.get_vm().get_model().get_table();
 			auto* contract = static_cast<MethodSymbol*>(table.get_standard_type(StandardTypes::IPrintable_ToString));
+
 			if (contract == nullptr)
 			{
 				state.throw_runtime(L"IPrintable.ToString is not available in this program image");
@@ -434,36 +566,44 @@ namespace
 			return true;
 		}
 
-		out += "{\"kind\":\"";
-		out += kind_name(spec.kind);
-		out += "\",\"nullable\":false,\"isNull\":false,\"value\":";
+		out += gmt::format("{{\"kind\":\"{}\",\"nullable\":false,\"isNull\":false,\"value\":", kind_name(spec.kind));
 
 		switch (spec.kind)
 		{
-			case ValueKind::Bool:
+			case ValueKind::BOOL:
 				out += state.get_boolean_argument(index) ? "true" : "false";
 				break;
-			case ValueKind::Int:
-				append_json_string(out, std::to_string(state.get_integer_argument(index)));
+
+			case ValueKind::INT:
+				append_json_string(out, gmt::format("{}", state.get_integer_argument(index)));
 				break;
-			case ValueKind::Float:
+
+			case ValueKind::FLOAT:
 				out += format_double_json(state.get_float_argument(index));
 				break;
-			case ValueKind::Char:
+
+			case ValueKind::CHAR:
 			{
 				const wchar_t ch = state.get_char_argument(index);
 				append_json_string(out, wstring_to_utf8(std::wstring_view(&ch, 1)));
 				break;
 			}
-			case ValueKind::Byte:
-				out += std::to_string(static_cast<int>(static_cast<std::uint8_t>(state.get_argument(index).as_integer())));
+
+			case ValueKind::BYTE:
+			{
+				const auto byteVal = static_cast<std::uint8_t>(state.get_argument(index).as_integer());
+				out += gmt::format("{}", static_cast<std::uint32_t>(byteVal));
 				break;
-			case ValueKind::Nint:
-				append_json_string(out, std::to_string(state.get_nint_argument(index)));
+			}
+
+			case ValueKind::NINT:
+				append_json_string(out, gmt::format("{}", state.get_nint_argument(index)));
 				break;
-			case ValueKind::String:
+
+			case ValueKind::STRING:
 				append_json_string(out, wstring_to_utf8(state.get_string_argument(index)));
 				break;
+
 			default:
 				out += "null";
 				break;
@@ -473,7 +613,7 @@ namespace
 		return true;
 	}
 
-	EM_JS(char*, shard_js_invoke_native, (std::uint32_t callbackId, const char* argsJsonPtr, int* outIsNull, int* outHasError), {
+	EM_JS(char*, shard_js_invoke_native, (std::uint32_t callbackId, const char* argsJsonPtr, std::int32_t* outIsNull, std::int32_t* outHasError), {
 		const argsJson = UTF8ToString(argsJsonPtr);
 		if (typeof Module.onNativeCall !== 'function') {
 			setValue(outHasError, 1, 'i32');
@@ -506,7 +646,7 @@ namespace
 		}
 
 		const RegisteredMethod& entry = g_registry[slot];
-		std::string argsJson;
+		gmt::string argsJson;
 		argsJson.reserve(128);
 		argsJson.push_back('[');
 
@@ -521,11 +661,11 @@ namespace
 
 		argsJson.push_back(']');
 
-		int isNull = 0;
-		int hasError = 0;
+		std::int32_t isNull = 0;
+		std::int32_t hasError = 0;
 		char* resultPtr = shard_js_invoke_native(entry.callbackId, argsJson.c_str(), &isNull, &hasError);
 
-		std::string resultText;
+		gmt::string resultText;
 		if (resultPtr != nullptr)
 		{
 			resultText.assign(resultPtr);
@@ -538,7 +678,7 @@ namespace
 			return;
 		}
 
-		if (entry.returnType.kind == ValueKind::Void)
+		if (entry.returnType.kind == ValueKind::VOID)
 			return;
 
 		if (entry.returnType.nullable && isNull != 0)
@@ -551,16 +691,17 @@ namespace
 
 		switch (entry.returnType.kind)
 		{
-			case ValueKind::Bool:
+			case ValueKind::BOOL:
 			{
-				const bool value = (resultText == "true" || resultText == "1");
+				const bool value = (resultText == "true") || (resultText == "1");
 				if (entry.returnType.nullable)
 					state.set_return_nullable_boolean(true, value);
 				else
 					state.set_return_boolean(value);
 				break;
 			}
-			case ValueKind::Int:
+
+			case ValueKind::INT:
 			{
 				const std::int64_t value = std::strtoll(resultText.c_str(), nullptr, 10);
 				if (entry.returnType.nullable)
@@ -569,7 +710,8 @@ namespace
 					state.set_return_integer(value);
 				break;
 			}
-			case ValueKind::Float:
+
+			case ValueKind::FLOAT:
 			{
 				const double value = std::strtod(resultText.c_str(), nullptr);
 				if (entry.returnType.nullable)
@@ -578,7 +720,8 @@ namespace
 					state.set_return_float(value);
 				break;
 			}
-			case ValueKind::Char:
+
+			case ValueKind::CHAR:
 			{
 				const wchar_t ch = wideResult.empty() ? L'\0' : wideResult[0];
 				if (entry.returnType.nullable)
@@ -587,7 +730,8 @@ namespace
 					state.set_return_char(ch);
 				break;
 			}
-			case ValueKind::Byte:
+
+			case ValueKind::BYTE:
 			{
 				const auto value = static_cast<std::uint8_t>(std::strtoul(resultText.c_str(), nullptr, 10));
 				if (entry.returnType.nullable)
@@ -596,7 +740,8 @@ namespace
 					state.set_return_byte(value);
 				break;
 			}
-			case ValueKind::Nint:
+
+			case ValueKind::NINT:
 			{
 				const auto value = static_cast<std::uintptr_t>(std::strtoull(resultText.c_str(), nullptr, 10));
 				if (entry.returnType.nullable)
@@ -605,7 +750,8 @@ namespace
 					state.set_return_nint(value);
 				break;
 			}
-			case ValueKind::String:
+
+			case ValueKind::STRING:
 			{
 				if (entry.returnType.nullable)
 					state.set_return_nullable_string(true, wideResult);
@@ -613,6 +759,7 @@ namespace
 					state.set_return_string(wideResult);
 				break;
 			}
+
 			default:
 				break;
 		}
@@ -635,7 +782,8 @@ namespace
 	void update_diagnostics_json(CompilationContext& ctx)
 	{
 		const auto diagnostics = ctx.get_diagnostics().get_diagnostics();
-		std::string json;
+
+		gmt::string json;
 		json.reserve(diagnostics.size() * 128 + 2);
 		json.push_back('[');
 
@@ -650,22 +798,28 @@ namespace
 			const char* severity = "error";
 			switch (diag.get_severity())
 			{
-				case DiagnosticSeverity::Info:    severity = "info"; break;
-				case DiagnosticSeverity::Warning: severity = "warning"; break;
-				case DiagnosticSeverity::Error:   severity = "error"; break;
+				case DiagnosticSeverity::Info:
+					severity = "info";
+					break;
+
+				case DiagnosticSeverity::Warning:
+					severity = "warning";
+					break;
+
+				case DiagnosticSeverity::Error:
+					severity = "error";
+					break;
 			}
 
 			json += "{\"severity\":";
 			append_json_string(json, severity);
 			json += ",\"file\":";
 			append_json_string(json, wstring_to_utf8(loc.get_filename()));
-			json += ",\"line\":";
-			json += std::to_string(loc.get_line());
-			json += ",\"column\":";
-			json += std::to_string(loc.get_offset());
-			json += ",\"length\":";
-			json += std::to_string(loc.get_length());
-			json += ",\"message\":";
+			json += gmt::format(
+				",\"line\":{},\"column\":{},\"length\":{},\"message\":",
+				loc.get_line(),
+				loc.get_offset(),
+				loc.get_length());
 			append_json_string(json, wstring_to_utf8(diag.get_description()));
 			json.push_back('}');
 		}
@@ -694,6 +848,7 @@ extern "C"
 	CompilationContext* shard_wasm_create_context()
 	{
 		g_lastError.clear();
+
 		try
 		{
 			return new CompilationContext();
@@ -717,7 +872,7 @@ extern "C"
 	}
 
 	EMSCRIPTEN_KEEPALIVE
-	int shard_wasm_register_method(
+	std::int32_t shard_wasm_register_method(
 		CompilationContext* ctx,
 		const char* namespaceName,
 		const char* methodName,
@@ -726,7 +881,11 @@ extern "C"
 		std::uint32_t callbackId)
 	{
 		g_lastError.clear();
-		if (ctx == nullptr || namespaceName == nullptr || methodName == nullptr || returnTypeName == nullptr)
+
+		const bool missingContextOrNamespace = (ctx == nullptr) || (namespaceName == nullptr);
+		const bool missingSignature = (methodName == nullptr) || (returnTypeName == nullptr);
+
+		if (missingContextOrNamespace || missingSignature)
 		{
 			g_lastError = "Null argument passed to shard_wasm_register_method";
 			return 0;
@@ -743,11 +902,11 @@ extern "C"
 			ParamSpec returnSpec{};
 			if (!parse_type_spec(returnTypeName, returnSpec))
 			{
-				g_lastError = std::string("Unsupported return type: ") + returnTypeName;
+				g_lastError = gmt::format("Unsupported return type: {}", returnTypeName);
 				return 0;
 			}
 
-			std::vector<ParamSpec> params;
+			gmt::vector<ParamSpec> params;
 			if (paramTypesCsv != nullptr && paramTypesCsv[0] != '\0')
 			{
 				std::string_view remaining(paramTypesCsv);
@@ -759,11 +918,12 @@ extern "C"
 						: remaining.substr(0, comma);
 
 					ParamSpec paramSpec{};
-					if (!parse_type_spec(token, paramSpec) || paramSpec.kind == ValueKind::Void)
+					if (!parse_type_spec(token, paramSpec) || paramSpec.kind == ValueKind::VOID)
 					{
-						g_lastError = std::string("Unsupported parameter type: ") + std::string(token);
+						g_lastError = gmt::format("Unsupported parameter type: {}", token);
 						return 0;
 					}
+
 					params.push_back(paramSpec);
 
 					if (comma == std::string_view::npos)
@@ -775,14 +935,16 @@ extern "C"
 
 			SymbolTable& table = ctx->get_semantic_model().get_table();
 			StructSymbol* returnType = resolve_struct_type(table, returnSpec);
+
 			if (returnType == nullptr)
 			{
-				g_lastError = std::string("Could not resolve return type in SymbolTable: ") + returnTypeName;
+				g_lastError = gmt::format("Could not resolve return type in SymbolTable: {}", returnTypeName);
 				return 0;
 			}
 
-			std::vector<StructSymbol*> paramSymbols;
+			gmt::vector<StructSymbol*> paramSymbols;
 			paramSymbols.reserve(params.size());
+
 			for (const ParamSpec& spec : params)
 			{
 				StructSymbol* sym = resolve_struct_type(table, spec);
@@ -791,6 +953,7 @@ extern "C"
 					g_lastError = "Could not resolve parameter type in SymbolTable";
 					return 0;
 				}
+
 				paramSymbols.push_back(sym);
 			}
 
@@ -799,11 +962,13 @@ extern "C"
 
 			SymbolBuilder<NamespaceSymbol> ns(table, utf8_to_wstring(namespaceName));
 			SymbolBuilder<MethodSymbol> method = ns.add_method(utf8_to_wstring(methodName), returnType, LINK_STATIC);
+
 			for (std::size_t i = 0; i < paramSymbols.size(); ++i)
 			{
-				const gmt::wstring paramName = utf8_to_wstring(("arg" + std::to_string(i)).c_str());
+				const gmt::wstring paramName = gmt::formatw(L"arg{}", i);
 				method.add_parameter(paramName, paramSymbols[i], EscapeContract::BORROWED_REFERENCE);
 			}
+
 			method.set_callback(g_trampolines[slot]);
 			return 1;
 		}
@@ -820,10 +985,12 @@ extern "C"
 	}
 
 	EMSCRIPTEN_KEEPALIVE
-	int shard_wasm_parse_source(CompilationContext* ctx, const char* name, const char* source)
+	std::int32_t shard_wasm_parse_source(CompilationContext* ctx, const char* name, const char* source)
 	{
 		g_lastError.clear();
-		if (ctx == nullptr || name == nullptr || source == nullptr)
+
+		const bool missingInputs = (name == nullptr) || (source == nullptr);
+		if (ctx == nullptr || missingInputs)
 		{
 			g_lastError = "Null argument passed to shard_wasm_parse_source";
 			return 0;
@@ -848,9 +1015,10 @@ extern "C"
 	}
 
 	EMSCRIPTEN_KEEPALIVE
-	int shard_wasm_analyze(CompilationContext* ctx)
+	std::int32_t shard_wasm_analyze(CompilationContext* ctx)
 	{
 		g_lastError.clear();
+
 		if (ctx == nullptr)
 		{
 			g_lastError = "Null CompilationContext";
@@ -876,9 +1044,10 @@ extern "C"
 	}
 
 	EMSCRIPTEN_KEEPALIVE
-	int shard_wasm_emit(CompilationContext* ctx)
+	std::int32_t shard_wasm_emit(CompilationContext* ctx)
 	{
 		g_lastError.clear();
+
 		if (ctx == nullptr)
 		{
 			g_lastError = "Null CompilationContext";
@@ -907,6 +1076,7 @@ extern "C"
 	ApplicationDomain* shard_wasm_compile(CompilationContext* ctx)
 	{
 		g_lastError.clear();
+
 		if (ctx == nullptr)
 		{
 			g_lastError = "Null CompilationContext";
@@ -934,16 +1104,15 @@ extern "C"
 	void shard_wasm_destroy_domain(ApplicationDomain* domain)
 	{
 		if (domain != nullptr)
-		{
 			gmt::object_deleter<ApplicationDomain>{}(domain);
-		}
 	}
 
 	EMSCRIPTEN_KEEPALIVE
-	int shard_wasm_run(ApplicationDomain* domain)
+	std::int32_t shard_wasm_run(ApplicationDomain* domain)
 	{
 		g_lastError.clear();
 		g_domainError.clear();
+
 		if (domain == nullptr)
 		{
 			g_lastError = "Null ApplicationDomain";
@@ -956,11 +1125,13 @@ extern "C"
 			machine.run();
 
 			GarbageCollector& collector = machine.get_collector();
-			g_statsJson = "{\"allocations\":" + std::to_string(collector.get_total_allocations())
-				+ ",\"allocatedBytes\":" + std::to_string(collector.get_total_allocated_bytes())
-				+ ",\"collections\":" + std::to_string(collector.get_total_collections())
-				+ ",\"instances\":" + std::to_string(collector.get_instance_count())
-				+ ",\"mappedBytes\":" + std::to_string(collector.get_mapped_bytes()) + "}";
+			g_statsJson = gmt::format(
+				"{{\"allocations\":{},\"allocatedBytes\":{},\"collections\":{},\"instances\":{},\"mappedBytes\":{}}}",
+				collector.get_total_allocations(),
+				collector.get_total_allocated_bytes(),
+				collector.get_total_collections(),
+				collector.get_instance_count(),
+				collector.get_mapped_bytes());
 
 			if (machine.get_has_unhandled_exception())
 			{
@@ -988,6 +1159,7 @@ extern "C"
 	{
 		if (ctx != nullptr)
 			update_diagnostics_json(*ctx);
+
 		return g_diagnosticsJson.c_str();
 	}
 

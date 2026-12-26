@@ -53,7 +53,6 @@
 #include <gmt/InlineVector.hpp>
 #include <gmt/Interner.hpp>
 #include <gmt/Strings.hpp>
-#include <gmt/Concat.hpp>
 #include <gmt/SharedLibrary.hpp>
 
 // --- Core / Platform ---

@@ -51,7 +51,7 @@
 #include <shard/semantic/symbols/TypeParameterSymbol.hpp>
 #include <shard/semantic/symbols/VariableSymbol.hpp>
 
-#include <gmt/Concat.hpp>
+#include <gmt/Strings.hpp>
 #include <gmt/Containers.hpp>
 
 using namespace shard;
@@ -260,7 +260,7 @@ void ControlFlowAnalyzer::report_missing_return(const TextLocation& location, St
 
 	get_diagnostics().report_error(
 		location,
-		gmt::wconcat(L"Method must return a value of type '", get_model().get_type_display_name(returnType), L"'"));
+		gmt::formatw(L"Method must return a value of type '{}'", get_model().get_type_display_name(returnType)));
 }
 
 ControlFlowAnalyzer::FlowState ControlFlowAnalyzer::merge_branches(FlowState a, FlowState b)
@@ -800,7 +800,7 @@ void ControlFlowAnalyzer::analyze_expression_for_use(const ExpressionSyntax* exp
 			{
 				get_diagnostics().report_error(
 					identifier->get_identifier(),
-					gmt::wconcat(L"Use of unassigned local variable '", symbol->get_name(), L"'"));
+					gmt::formatw(L"Use of unassigned local variable '{}'", symbol->get_name()));
 			}
 
 			break;
@@ -1209,7 +1209,7 @@ void ControlFlowAnalyzer::report_edge_diagnostics(const CallEdge& edge)
 					gmt::wstring typeName = (thrownType == nullptr) ? L"unknown" : get_model().get_type_display_name(thrownType);
 					get_diagnostics().report_error(
 						edge.callSite,
-						gmt::wconcat(L"Await on '", callee->get_name(), L"' may throw '", typeName, L"'"));
+						gmt::formatw(L"Await on '{}' may throw '{}'", callee->get_name(), typeName));
 				}
 			}
 		}
@@ -1226,7 +1226,7 @@ void ControlFlowAnalyzer::report_edge_diagnostics(const CallEdge& edge)
 				gmt::wstring typeName = (thrownType == nullptr) ? L"unknown" : get_model().get_type_display_name(thrownType);
 				get_diagnostics().report_error(
 					edge.callSite,
-					gmt::wconcat(L"Call to '", callee->get_name(), L"' may throw '", typeName, L"'"));
+					gmt::formatw(L"Call to '{}' may throw '{}'", callee->get_name(), typeName));
 			}
 		}
 	}
@@ -1240,8 +1240,8 @@ void ControlFlowAnalyzer::report_edge_diagnostics(const CallEdge& edge)
 	if (!edge.isTryWrapped && !enclosedByCatch && throwsUnknown)
 	{
 		gmt::wstring message = callee->get_is_async() && edge.isAwaited
-			? gmt::wconcat(L"Await on '", callee->get_name(), L"' may throw an exception")
-			: gmt::wconcat(L"Call to '", callee->get_name(), L"' may throw an exception");
+			? gmt::formatw(L"Await on '{}' may throw an exception", callee->get_name())
+			: gmt::formatw(L"Call to '{}' may throw an exception", callee->get_name());
 
 		get_diagnostics().report_error(edge.callSite, message);
 	}

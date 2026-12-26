@@ -28,7 +28,9 @@ namespace shard
 		std::uint32_t control = 0;
 		std::uint32_t payloadBytes = 0;
 #if defined(UINTPTR_MAX) && UINTPTR_MAX == 0xFFFFFFFFu
-		// Keep ObjectHeader 16 bytes on 32-bit targets (e.g. wasm32) so payloads remain 16-byte aligned.
+		/// <summary>
+		/// Pads ObjectHeader to 16 bytes on 32-bit targets so payloads remain 16-byte aligned.
+		/// </summary>
 		std::uint32_t _reserved = 0;
 #endif
 

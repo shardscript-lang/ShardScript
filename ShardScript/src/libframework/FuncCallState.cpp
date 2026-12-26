@@ -576,6 +576,7 @@ ObjectInstance FuncCallState::allocate_byte_array(std::int64_t length)
 {
 	return m_vm.get_collector().allocate_byte_array(length);
 }
+
 void FuncCallState::throw_exception(StructSymbol* exceptionType, std::wstring_view message)
 {
 	m_vm.raise_exception(exceptionType, message);

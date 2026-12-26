@@ -31,7 +31,7 @@
 #include <shard/semantic/symbols/TypeParameterSymbol.hpp>
 #include <shard/semantic/symbols/VariableSymbol.hpp>
 
-#include <gmt/Concat.hpp>
+#include <gmt/Strings.hpp>
 #include <gmt/Containers.hpp>
 
 #include <gmt/InlineVector.hpp>
@@ -141,7 +141,7 @@ StructSymbol* ExpressionBinder::analyze_member_access_expression(const MemberAcc
 
 	if (!currentType->is_type())
 	{
-		diagnostics.report_error(location, gmt::wconcat(L"Cannot access member on non-type '", get_model().get_type_display_name(currentType), L"'"));
+		diagnostics.report_error(location, gmt::formatw(L"Cannot access member on non-type '{}'", get_model().get_type_display_name(currentType)));
 		return table.get_error_type();
 	}
 
@@ -195,7 +195,7 @@ StructSymbol* ExpressionBinder::analyze_member_access_expression(const MemberAcc
 				return accessOperator->get_return_type();
 			}
 
-			diagnostics.report_error(location, gmt::wconcat(L"Member '", memberName, L"' not found in type '", get_model().get_type_display_name(currentType), L"'"));
+			diagnostics.report_error(location, gmt::formatw(L"Member '{}' not found in type '{}'", memberName, get_model().get_type_display_name(currentType)));
 			return table.get_error_type();
 		}
 	}
@@ -245,7 +245,7 @@ StructSymbol* ExpressionBinder::resolve_symbol_type(SyntaxSymbol* symbol, Syntax
 			FieldSymbol* field = static_cast<FieldSymbol*>(symbol);
 			if (!is_symbol_accessible(field, table.lookup_node(field), node))
 			{
-				diagnostics.report_error(location, gmt::wconcat(L"Field '", memberName, L"' is inaccessible due to its protection level"));
+				diagnostics.report_error(location, gmt::formatw(L"Field '{}' is inaccessible due to its protection level", memberName));
 				return table.get_error_type();
 			}
 
@@ -253,7 +253,7 @@ StructSymbol* ExpressionBinder::resolve_symbol_type(SyntaxSymbol* symbol, Syntax
 
 			if (fieldType == nullptr)
 			{
-				diagnostics.report_error(location, gmt::wconcat(L"Field '", memberName, L"' type not resolved"));
+				diagnostics.report_error(location, gmt::formatw(L"Field '{}' type not resolved", memberName));
 				return table.get_error_type();
 			}
 
@@ -267,7 +267,7 @@ StructSymbol* ExpressionBinder::resolve_symbol_type(SyntaxSymbol* symbol, Syntax
 			{
 				if (field->get_linking() == LINK_INSTANCE && !has_implicit_this())
 				{
-					diagnostics.report_error(location, gmt::wconcat(L"Cannot access instance field '", field->get_full_name(), L"' from a static context"));
+					diagnostics.report_error(location, gmt::formatw(L"Cannot access instance field '{}' from a static context", field->get_full_name()));
 					return table.get_error_type();
 				}
 			}
@@ -275,10 +275,10 @@ StructSymbol* ExpressionBinder::resolve_symbol_type(SyntaxSymbol* symbol, Syntax
 			{
 				bool staticContext = get_is_static_context(previous);
 				if (staticContext && field->get_linking() == LINK_INSTANCE)
-					diagnostics.report_error(location, gmt::wconcat(L"Cannot access instance field '", field->get_full_name(), L"' from a static context"));
+					diagnostics.report_error(location, gmt::formatw(L"Cannot access instance field '{}' from a static context", field->get_full_name()));
 
 				if (!staticContext && field->get_linking() == LINK_STATIC && !field->get_is_enum_value())
-					diagnostics.report_error(location, gmt::wconcat(L"Cannot access static field '", field->get_full_name(), L"' on an instance"));
+					diagnostics.report_error(location, gmt::formatw(L"Cannot access static field '{}' on an instance", field->get_full_name()));
 			}
 
 			return fieldType;
@@ -289,7 +289,7 @@ StructSymbol* ExpressionBinder::resolve_symbol_type(SyntaxSymbol* symbol, Syntax
 			MethodSymbol* method = static_cast<MethodSymbol*>(symbol);
 			if (!is_symbol_accessible(method, table.lookup_node(method), node))
 			{
-				diagnostics.report_error(location, gmt::wconcat(L"Method '", memberName, L"' is inaccessible due to its protection level"));
+				diagnostics.report_error(location, gmt::formatw(L"Method '{}' is inaccessible due to its protection level", memberName));
 				return table.get_error_type();
 			}
 
@@ -313,7 +313,7 @@ StructSymbol* ExpressionBinder::resolve_symbol_type(SyntaxSymbol* symbol, Syntax
 
 		default:
 		{
-			diagnostics.report_error(location, gmt::wconcat(L"Symbol '", memberName, L"' is not a variable, parameter or field"));
+			diagnostics.report_error(location, gmt::formatw(L"Symbol '{}' is not a variable, parameter or field", memberName));
 			return table.get_error_type();
 		}
 	}
@@ -387,7 +387,7 @@ StructSymbol* ExpressionBinder::analyze_identifier_expression(SyntaxToken identi
 	{
 		if (is_ambiguous_name(memberName))
 		{
-			diagnostics.report_error(location, gmt::wconcat(L"Ambiguous reference: '", memberName, L"' is defined in multiple imported namespaces"));
+			diagnostics.report_error(location, gmt::formatw(L"Ambiguous reference: '{}' is defined in multiple imported namespaces", memberName));
 			return table.get_error_type();
 		}
 
@@ -412,14 +412,14 @@ StructSymbol* ExpressionBinder::analyze_identifier_expression(SyntaxToken identi
 
 		if (symbol == nullptr)
 		{
-			diagnostics.report_error(location, gmt::wconcat(L"Symbol '", memberName, L"' not found in current scope"));
+			diagnostics.report_error(location, gmt::formatw(L"Symbol '{}' not found in current scope", memberName));
 			return table.get_error_type();
 		}
 	}
 
 	if (!is_symbol_accessible(symbol, table.lookup_node(symbol), node))
 	{
-		diagnostics.report_error(location, gmt::wconcat(L"Symbol '", memberName, L"' is inaccessible due to its protection level"));
+		diagnostics.report_error(location, gmt::formatw(L"Symbol '{}' is inaccessible due to its protection level", memberName));
 		return table.get_error_type();
 	}
 
@@ -508,7 +508,7 @@ void ExpressionBinder::visit_qualified_name_type(const QualifiedNameTypeSyntax* 
 			}
 		}
 
-		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Symbol '", memberName, L"' not found in namespace '", namespaceSymbol->get_full_name(), L"'"));
+		get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Symbol '{}' not found in namespace '{}'", memberName, namespaceSymbol->get_full_name()));
 		set_expression_type(node, table.get_error_type());
 		return;
 	}
@@ -544,19 +544,19 @@ void ExpressionBinder::visit_qualified_name_type(const QualifiedNameTypeSyntax* 
 			const QualifiedNameTypeSyntax* nextQual = (chain.size() == 0) ? node : chain[chain.size() - 1];
 			if (leftSymbol != nullptr && leftSymbol->is_type())
 			{
-				get_diagnostics().report_error(nextQual->get_qualifier_token(), gmt::wconcat(L"Cannot use '::' to access member '", nextQual->get_identifier().get_lexeme(), L"' on type '", leftName, L"'; use '.' instead"));
+				get_diagnostics().report_error(nextQual->get_qualifier_token(), gmt::formatw(L"Cannot use '::' to access member '{}' on type '{}'; use '.' instead", nextQual->get_identifier().get_lexeme(), leftName));
 				set_expression_type(node, table.get_error_type());
 				return;
 			}
 
 			if (leftSymbol != nullptr)
 			{
-				get_diagnostics().report_error(nextQual->get_qualifier_token(), gmt::wconcat(L"Cannot use '::' on '", leftName, L"'; '::' is only for namespace qualification, use '.' for member access"));
+				get_diagnostics().report_error(nextQual->get_qualifier_token(), gmt::formatw(L"Cannot use '::' on '{}'; '::' is only for namespace qualification, use '.' for member access", leftName));
 				set_expression_type(node, table.get_error_type());
 				return;
 			}
 
-			get_diagnostics().report_error(current->get_location(), gmt::wconcat(L"Namespace '", leftName, L"' not found"));
+			get_diagnostics().report_error(current->get_location(), gmt::formatw(L"Namespace '{}' not found", leftName));
 			set_expression_type(node, table.get_error_type());
 			return;
 		}
@@ -585,17 +585,17 @@ void ExpressionBinder::visit_qualified_name_type(const QualifiedNameTypeSyntax* 
 
 			if (member->is_type())
 			{
-				get_diagnostics().report_error(nextQual->get_qualifier_token(), gmt::wconcat(L"Cannot use '::' to access member '", nextQual->get_identifier().get_lexeme(), L"' on type '", segmentName, L"'; use '.' instead"));
+				get_diagnostics().report_error(nextQual->get_qualifier_token(), gmt::formatw(L"Cannot use '::' to access member '{}' on type '{}'; use '.' instead", nextQual->get_identifier().get_lexeme(), segmentName));
 				set_expression_type(node, table.get_error_type());
 				return;
 			}
 
-			get_diagnostics().report_error(nextQual->get_qualifier_token(), gmt::wconcat(L"Cannot use '::' on '", segmentName, L"'; '::' is only for namespace qualification, use '.' for member access"));
+			get_diagnostics().report_error(nextQual->get_qualifier_token(), gmt::formatw(L"Cannot use '::' on '{}'; '::' is only for namespace qualification, use '.' for member access", segmentName));
 			set_expression_type(node, table.get_error_type());
 			return;
 		}
 
-		get_diagnostics().report_error(segment->get_identifier().get_location(), gmt::wconcat(L"Namespace '", segmentName, L"' not found in '", currentNamespace->get_full_name(), L"'"));
+		get_diagnostics().report_error(segment->get_identifier().get_location(), gmt::formatw(L"Namespace '{}' not found in '{}'", segmentName, currentNamespace->get_full_name()));
 		set_expression_type(node, table.get_error_type());
 		return;
 	}
@@ -625,13 +625,13 @@ StructSymbol* ExpressionBinder::analyze_property_access_expression(SyntaxToken i
 
 	if ((property->get_return_type() == nullptr))
 	{
-		diagnostics.report_error(location, gmt::wconcat(L"Property '", memberName, L"' type not resolved"));
+		diagnostics.report_error(location, gmt::formatw(L"Property '{}' type not resolved", memberName));
 		return get_symbol_table().get_error_type();
 	}
 
 	if (!is_symbol_accessible(property, get_symbol_table().lookup_node(property), callSite))
 	{
-		diagnostics.report_error(location, gmt::wconcat(L"Property '", memberName, L"' is inaccessible due to its protection level"));
+		diagnostics.report_error(location, gmt::formatw(L"Property '{}' is inaccessible due to its protection level", memberName));
 		return get_symbol_table().get_error_type();
 	}
 
@@ -640,13 +640,13 @@ StructSymbol* ExpressionBinder::analyze_property_access_expression(SyntaxToken i
 
 	if (accessor == nullptr)
 	{
-		diagnostics.report_error(location, gmt::wconcat(L"Property '", memberName, L"' does not have a ", requiresSetter ? L"set" : L"get", L" accessor"));
+		diagnostics.report_error(location, gmt::formatw(L"Property '{}' does not have a {} accessor", memberName, requiresSetter ? L"set" : L"get"));
 		return get_symbol_table().get_error_type();
 	}
 
 	if (!is_symbol_accessible(accessor, get_symbol_table().lookup_node(accessor), callSite))
 	{
-		diagnostics.report_error(location, gmt::wconcat(L"Property '", memberName, L"' accessor is inaccessible due to its protection level"));
+		diagnostics.report_error(location, gmt::formatw(L"Property '{}' accessor is inaccessible due to its protection level", memberName));
 		return get_symbol_table().get_error_type();
 	}
 
@@ -661,13 +661,13 @@ StructSymbol* ExpressionBinder::analyze_property_access_expression(SyntaxToken i
 				AccessorSymbol* getter = property->get_getter();
 				if (getter == nullptr)
 				{
-					diagnostics.report_error(location, gmt::wconcat(L"Property '", memberName, L"' does not have a get accessor"));
+					diagnostics.report_error(location, gmt::formatw(L"Property '{}' does not have a get accessor", memberName));
 					return get_symbol_table().get_error_type();
 				}
 
 				if (!is_symbol_accessible(getter, get_symbol_table().lookup_node(getter), callSite))
 				{
-					diagnostics.report_error(location, gmt::wconcat(L"Property '", memberName, L"' accessor is inaccessible due to its protection level"));
+					diagnostics.report_error(location, gmt::formatw(L"Property '{}' accessor is inaccessible due to its protection level", memberName));
 					return get_symbol_table().get_error_type();
 				}
 			}
@@ -678,7 +678,7 @@ StructSymbol* ExpressionBinder::analyze_property_access_expression(SyntaxToken i
 	{
 		if (accessor->get_linking() == LINK_INSTANCE && !has_implicit_this())
 		{
-			diagnostics.report_error(location, gmt::wconcat(L"Cannot access instance property '", memberName, L"' from a static context"));
+			diagnostics.report_error(location, gmt::formatw(L"Cannot access instance property '{}' from a static context", memberName));
 			return get_symbol_table().get_error_type();
 		}
 	}
@@ -687,13 +687,13 @@ StructSymbol* ExpressionBinder::analyze_property_access_expression(SyntaxToken i
 		bool staticContext = get_is_static_context(previous);
 		if (staticContext && accessor->get_linking() == LINK_INSTANCE)
 		{
-			diagnostics.report_error(location, gmt::wconcat(L"Cannot access instance property '", memberName, L"' from a static context"));
+			diagnostics.report_error(location, gmt::formatw(L"Cannot access instance property '{}' from a static context", memberName));
 			return get_symbol_table().get_error_type();
 		}
 
 		if (!staticContext && accessor->get_linking() == LINK_STATIC)
 		{
-			diagnostics.report_error(location, gmt::wconcat(L"Cannot access static property '", memberName, L"' on an instance"));
+			diagnostics.report_error(location, gmt::formatw(L"Cannot access static property '{}' on an instance", memberName));
 			return get_symbol_table().get_error_type();
 		}
 	}
@@ -742,7 +742,7 @@ StructSymbol* ExpressionBinder::analyze_field_keyword_expression(const SyntaxNod
 	FieldSymbol* backingField = propertySymbol->get_backing_field();
 	if ((backingField->get_return_type() == nullptr))
 	{
-		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Backing field type not resolved for property '", propertySymbol->get_name(), L"'"));
+		get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Backing field type not resolved for property '{}'", propertySymbol->get_name()));
 		return nullptr;
 	}
 
@@ -795,7 +795,7 @@ StructSymbol* ExpressionBinder::analyze_indexator_expression(const IndexatorExpr
 				visit_expression(argument->get_expression());
 				StructSymbol* argumentType = get_expression_type(argument->get_expression());
 				if (argumentType != nullptr && !get_model().is_error_type(argumentType) && argumentType != get_symbol_table().get_integer_primitive())
-					get_diagnostics().report_error(argument->get_location(), gmt::wconcat(L"Array index must be of type 'int', but got '", get_model().get_type_display_name(argumentType), L"'"));
+					get_diagnostics().report_error(argument->get_location(), gmt::formatw(L"Array index must be of type 'int', but got '{}'", get_model().get_type_display_name(argumentType)));
 			}
 		}
 
@@ -909,7 +909,7 @@ IndexatorSymbol* ExpressionBinder::resolve_indexator(const IndexatorExpressionSy
 
 	if (selected == nullptr)
 	{
-		diagnostics.report_error(location, gmt::wconcat(L"No indexer for type '", get_model().get_type_display_name(currentType), L"' accepts the supplied arguments"));
+		diagnostics.report_error(location, gmt::formatw(L"No indexer for type '{}' accepts the supplied arguments", get_model().get_type_display_name(currentType)));
 		return nullptr;
 	}
 

@@ -254,12 +254,12 @@ CallStackFrame* CallStackFrame::create(MethodSymbol* method, const FrameLayout* 
 	}
 
 	// Eval entries must always fit 64-bit scalars (int, float) even on 32-bit targets like wasm32.
-	constexpr std::size_t MinEvalSlotPayload = sizeof(std::uint64_t);
+	constexpr std::size_t MIN_EVAL_SLOT_PAYLOAD = sizeof(std::uint64_t);
 	std::size_t evalSlotPayload = layout != nullptr ? layout->get_eval_slot_payload() : 0;
 	if (layout == nullptr || !layout->is_complete())
-		evalSlotPayload = (std::max)(evalSlotPayload, MinEvalSlotPayload);
+		evalSlotPayload = (std::max)(evalSlotPayload, MIN_EVAL_SLOT_PAYLOAD);
 
-	std::size_t evalStride = EntryHeaderSize + gmt::align_up((std::max)(evalSlotPayload, MinEvalSlotPayload), MinEvalSlotPayload);
+	std::size_t evalStride = EntryHeaderSize + gmt::align_up((std::max)(evalSlotPayload, MIN_EVAL_SLOT_PAYLOAD), MIN_EVAL_SLOT_PAYLOAD);
 	std::size_t evalCapacity = 64;
 	if (layout != nullptr && layout->is_complete())
 	{

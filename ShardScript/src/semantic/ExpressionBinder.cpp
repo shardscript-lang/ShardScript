@@ -57,7 +57,7 @@
 #include <shard/semantic/symbols/TypeParameterSymbol.hpp>
 #include <shard/semantic/symbols/VariableSymbol.hpp>
 
-#include <gmt/Concat.hpp>
+#include <gmt/Strings.hpp>
 #include <gmt/Containers.hpp>
 
 #include <gmt/InlineVector.hpp>
@@ -189,7 +189,7 @@ void ExpressionBinder::visit_using_directive(const UsingDirectiveSyntax* node)
 	NamespaceSymbol* symbol = find_namespace_by_name(node->get_qualifier());
 	if (symbol == nullptr)
 	{
-		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Namespace '", node->get_qualifier_string(), L"' was not found"));
+		get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Namespace '{}' was not found", node->get_qualifier_string()));
 		return;
 	}
 
@@ -203,7 +203,7 @@ void ExpressionBinder::import_namespace(const UsingDirectiveSyntax* node, Namesp
 	if (scope->get_imported_namespaces().count(namespaceSymbol) != 0)
 	{
 		if (reportErrors)
-			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Namespace '", namespaceSymbol->get_name(), L"' is already imported"));
+			get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Namespace '{}' is already imported", namespaceSymbol->get_name()));
 
 		return;
 	}
@@ -480,19 +480,13 @@ bool ExpressionBinder::is_unboxed_scalar_into_reference_storage(const StructSymb
 gmt::wstring ExpressionBinder::unboxed_scalar_storage_error(const StructSymbol* sourceType, std::wstring_view variableName)
 {
 	SemanticModel& model = get_model();
-	return gmt::wconcat(
-		L"Cannot store scalar value of type '", model.get_type_display_name(sourceType),
-		L"' in reference-typed local '", variableName,
-		L"': boxing value types is a temporary compiler limitation");
+	return gmt::formatw(L"Cannot store scalar value of type '{}' in reference-typed local '{}': boxing value types is a temporary compiler limitation", model.get_type_display_name(sourceType), variableName);
 }
 
 gmt::wstring ExpressionBinder::unboxed_scalar_storage_target_error(const StructSymbol* sourceType, const StructSymbol* targetType)
 {
 	SemanticModel& model = get_model();
-	return gmt::wconcat(
-		L"Cannot store scalar value of type '", model.get_type_display_name(sourceType),
-		L"' in reference-shaped storage of type '", model.get_type_display_name(targetType),
-		L"': boxing value types is a temporary compiler limitation");
+	return gmt::formatw(L"Cannot store scalar value of type '{}' in reference-shaped storage of type '{}': boxing value types is a temporary compiler limitation", model.get_type_display_name(sourceType), model.get_type_display_name(targetType));
 }
 
 void ExpressionBinder::visit_field_declaration(const FieldDeclarationSyntax* node)
@@ -511,7 +505,7 @@ void ExpressionBinder::visit_field_declaration(const FieldDeclarationSyntax* nod
 
 	if (returnType == nullptr)
 	{
-		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Type of field '", symbol->get_name(), L"' could not be resolved"));
+		get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Type of field '{}' could not be resolved", symbol->get_name()));
 		return;
 	}
 
@@ -527,7 +521,7 @@ void ExpressionBinder::visit_field_declaration(const FieldDeclarationSyntax* nod
 
 	if (initializerType == nullptr)
 	{
-		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Initializer type for field '", symbol->get_name(), L"' could not be determined"));
+		get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Initializer type for field '{}' could not be determined", symbol->get_name()));
 		return;
 	}
 
@@ -536,7 +530,7 @@ void ExpressionBinder::visit_field_declaration(const FieldDeclarationSyntax* nod
 
 	if (!model.is_assignable_to(returnType, initializerType))
 	{
-		get_diagnostics().report_error(location, gmt::wconcat(L"Cannot initialize field '", symbol->get_name(), L"' of type '", model.get_type_display_name(returnType), L"' with a value of type '", model.get_type_display_name(initializerType), L"'"));
+		get_diagnostics().report_error(location, gmt::formatw(L"Cannot initialize field '{}' of type '{}' with a value of type '{}'", symbol->get_name(), model.get_type_display_name(returnType), model.get_type_display_name(initializerType)));
 		return;
 	}
 
@@ -565,7 +559,7 @@ void ExpressionBinder::visit_property_declaration(const PropertyDeclarationSynta
 	const ExpressionSyntax* initializer = node->get_expression();
 
 	if (returnType == get_symbol_table().get_void_primitive())
-		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Property '", node->get_identifier().get_lexeme(), L"' cannot have type 'void'"));
+		get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Property '{}' cannot have type 'void'", node->get_identifier().get_lexeme()));
 
 	if (initializer != nullptr)
 	{
@@ -596,7 +590,7 @@ void ExpressionBinder::visit_property_declaration(const PropertyDeclarationSynta
 			}
 			else if (!model.is_error_type(returnType) && !model.is_error_type(initializerType))
 			{
-				get_diagnostics().report_error(initializer->get_location(), gmt::wconcat(L"Cannot initialize property '", symbol->get_name(), L"' of type '", model.get_type_display_name(returnType), L"' with a value of type '", model.get_type_display_name(initializerType), L"'"));
+				get_diagnostics().report_error(initializer->get_location(), gmt::formatw(L"Cannot initialize property '{}' of type '{}' with a value of type '{}'", symbol->get_name(), model.get_type_display_name(returnType), model.get_type_display_name(initializerType)));
 			}
 		}
 	}
@@ -612,7 +606,7 @@ void ExpressionBinder::visit_property_declaration(const PropertyDeclarationSynta
 	pop_scope();
 
 	if (initializer != nullptr && symbol->get_backing_field() == nullptr && symbol->get_parent() != nullptr && symbol->get_parent()->get_kind() != SyntaxKind::InterfaceDeclaration)
-		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Property '", symbol->get_name(), L"' cannot have an initializer because it has no backing field"));
+		get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Property '{}' cannot have an initializer because it has no backing field", symbol->get_name()));
 }
 
 void ExpressionBinder::visit_indexator_declaration(const IndexatorDeclarationSyntax* node)
@@ -723,7 +717,7 @@ void ExpressionBinder::visit_variable_statement(const VariableStatementSyntax* n
 
 		if (!model.is_assignable_to(symbolType, expressionType))
 		{
-			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Cannot assign 'null' to non-nullable type '", model.get_type_display_name(symbolType), L"'"));
+			get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Cannot assign 'null' to non-nullable type '{}'", model.get_type_display_name(symbolType)));
 			return;
 		}
 
@@ -739,7 +733,7 @@ void ExpressionBinder::visit_variable_statement(const VariableStatementSyntax* n
 
 	if (!model.is_assignable_to(symbolType, expressionType))
 	{
-		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Cannot assign value of type '", model.get_type_display_name(expressionType), L"' to variable '", symbol->get_name(), L"' of type '", model.get_type_display_name(symbolType), L"'"));
+		get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Cannot assign value of type '{}' to variable '{}' of type '{}'", model.get_type_display_name(expressionType), symbol->get_name(), model.get_type_display_name(symbolType)));
 		return;
 	}
 
@@ -1019,7 +1013,7 @@ void ExpressionBinder::visit_return_statement(const ReturnStatementSyntax* node)
 
 	if (expression == nullptr)
 	{
-		get_diagnostics().report_error(location, gmt::wconcat(L"Return statement must return a value of type '", model.get_type_display_name(returnType), L"'"));
+		get_diagnostics().report_error(location, gmt::formatw(L"Return statement must return a value of type '{}'", model.get_type_display_name(returnType)));
 		return;
 	}
 
@@ -1040,7 +1034,7 @@ void ExpressionBinder::visit_return_statement(const ReturnStatementSyntax* node)
 	else if (returnType->get_kind() != SyntaxKind::TypeParameter)
 	{
 		if (!model.is_assignable_to(returnType, expressionType))
-			get_diagnostics().report_error(location, gmt::wconcat(L"Cannot return value of type '", model.get_type_display_name(expressionType), L"' from a function returning '", model.get_type_display_name(returnType), L"'"));
+			get_diagnostics().report_error(location, gmt::formatw(L"Cannot return value of type '{}' from a function returning '{}'", model.get_type_display_name(expressionType), model.get_type_display_name(returnType)));
 		else if (is_unboxed_scalar_into_reference_storage(returnType, expressionType))
 			get_diagnostics().report_error(location, unboxed_scalar_storage_target_error(expressionType, returnType));
 		else
@@ -1065,7 +1059,7 @@ void ExpressionBinder::visit_if_statement(const IfStatementSyntax* node)
 		if (conditionType == nullptr)
 			get_diagnostics().report_error(node->get_location(), L"Condition of 'if' could not be determined");
 		else if (!get_model().is_error_type(conditionType) && conditionType != get_symbol_table().get_boolean_primitive())
-			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Condition of 'if' must be of type 'bool', but got '", get_model().get_type_display_name(conditionType), L"'"));
+			get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Condition of 'if' must be of type 'bool', but got '{}'", get_model().get_type_display_name(conditionType)));
 	}
 
 	if (!(node->get_block() == nullptr))
@@ -1087,7 +1081,7 @@ void ExpressionBinder::visit_unless_statement(const UnlessStatementSyntax* node)
 		if (conditionType == nullptr)
 			get_diagnostics().report_error(node->get_location(), L"Condition of 'unless' could not be determined");
 		else if (!get_model().is_error_type(conditionType) && conditionType != get_symbol_table().get_boolean_primitive())
-			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Condition of 'unless' must be of type 'bool', but got '", get_model().get_type_display_name(conditionType), L"'"));
+			get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Condition of 'unless' must be of type 'bool', but got '{}'", get_model().get_type_display_name(conditionType)));
 	}
 
 	if (!(node->get_block() == nullptr))
@@ -1118,7 +1112,7 @@ void ExpressionBinder::visit_while_statement(const WhileStatementSyntax* node)
 		if (conditionType == nullptr)
 			get_diagnostics().report_error(node->get_location(), L"Condition of 'while' loop could not be determined");
 		else if (!get_model().is_error_type(conditionType) && conditionType != get_symbol_table().get_boolean_primitive())
-			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Condition of 'while' loop must be of type 'bool', but got '", get_model().get_type_display_name(conditionType), L"'"));
+			get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Condition of 'while' loop must be of type 'bool', but got '{}'", get_model().get_type_display_name(conditionType)));
 	}
 
 	if (!(node->get_block() == nullptr))
@@ -1137,7 +1131,7 @@ void ExpressionBinder::visit_until_statement(const UntilStatementSyntax* node)
 		if (conditionType == nullptr)
 			get_diagnostics().report_error(node->get_location(), L"Condition of 'until' loop could not be determined");
 		else if (!get_model().is_error_type(conditionType) && conditionType != get_symbol_table().get_boolean_primitive())
-			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Condition of 'until' loop must be of type 'bool', but got '", get_model().get_type_display_name(conditionType), L"'"));
+			get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Condition of 'until' loop must be of type 'bool', but got '{}'", get_model().get_type_display_name(conditionType)));
 	}
 
 	if (!(node->get_block() == nullptr))
@@ -1208,7 +1202,7 @@ void ExpressionBinder::visit_for_in_statement(const ForInStatementSyntax* node)
 		}
 		else if (!get_model().is_error_type(rangeType))
 		{
-			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Cannot iterate over value of type '", get_model().get_type_display_name(rangeType), L"'; expected an array, range, 'IEnumerable', or indexable collection"));
+			get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Cannot iterate over value of type '{}'; expected an array, range, 'IEnumerable', or indexable collection", get_model().get_type_display_name(rangeType)));
 		}
 	}
 
@@ -1253,7 +1247,7 @@ void ExpressionBinder::visit_throw_statement(const ThrowStatementSyntax* node)
 
 	StructSymbol* throwable = static_cast<StructSymbol*>(get_symbol_table().get_standard_type(StandardTypes::IThrowable));
 	if (!get_model().is_assignable_to(throwable, thrownType))
-		get_diagnostics().report_error(expression->get_location(), gmt::wconcat(L"Cannot throw value of type '", get_model().get_type_display_name(thrownType), L"': type must implement 'IThrowable'"));
+		get_diagnostics().report_error(expression->get_location(), gmt::formatw(L"Cannot throw value of type '{}': type must implement 'IThrowable'", get_model().get_type_display_name(thrownType)));
 }
 
 void ExpressionBinder::visit_catch_clause(const CatchClauseSyntax* node)
@@ -1355,7 +1349,7 @@ void ExpressionBinder::visit_arrow_clause(const ArrowClauseSyntax* node)
 	}
 
 	if (!model.is_assignable_to(returnType, expressionType))
-		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Cannot return value of type '", model.get_type_display_name(expressionType), L"' from a function returning '", model.get_type_display_name(returnType), L"'"));
+		get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Cannot return value of type '{}' from a function returning '{}'", model.get_type_display_name(expressionType), model.get_type_display_name(returnType)));
 	else if (is_unboxed_scalar_into_reference_storage(returnType, expressionType))
 		get_diagnostics().report_error(node->get_location(), unboxed_scalar_storage_target_error(expressionType, returnType));
 	else
@@ -1403,7 +1397,7 @@ void ExpressionBinder::visit_if_expression(const IfExpressionSyntax* node)
 			type = elseType;
 		else if (!model.is_assignable_to(thenType, elseType))
 		{
-			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Branches of conditional expression have incompatible types '", model.get_type_display_name(thenType), L"' and '", model.get_type_display_name(elseType), L"'"));
+			get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Branches of conditional expression have incompatible types '{}' and '{}'", model.get_type_display_name(thenType), model.get_type_display_name(elseType)));
 			type = get_symbol_table().get_error_type();
 		}
 	}

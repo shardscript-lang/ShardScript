@@ -30,7 +30,6 @@
 #include <shard/semantic/symbols/TypeParameterSymbol.hpp>
 
 #include <gmt/Allocator.hpp>
-#include <gmt/Concat.hpp>
 #include <gmt/Containers.hpp>
 #include <gmt/SmallVector.hpp>
 #include <gmt/Strings.hpp>
@@ -848,7 +847,7 @@ ObjectInstance VirtualMachine::invoke(MethodSymbol* method, std::span<const Obje
 			break;
 	}
 
-	throw std::runtime_error(("Method calling convention was 'None': " + std::string(method->get_name().begin(), method->get_name().end())).c_str());
+	throw std::runtime_error(gmt::format("Method calling convention was 'None': {}", method->get_name()).c_str());
 }
 
 ObjectInstance VirtualMachine::try_invoke(MethodSymbol* method, std::span<const ObjectInstance> arguments, ObjectInstance& outException, std::byte* destination, std::size_t destinationBytes, std::span<const RuntimeTypeArgument> typeArguments)
@@ -1099,7 +1098,7 @@ ObjectInstance VirtualMachine::invoke_virtual(MethodSymbol* interfaceMethod, std
 {
 	if (arguments.empty())
 	{
-		raise_runtime_exception(gmt::wconcat(L"virtual member '", interfaceMethod->get_name(), L"' was invoked without a receiver"));
+		raise_runtime_exception(gmt::formatw(L"virtual member '{}' was invoked without a receiver", interfaceMethod->get_name()));
 		return ObjectInstance::null();
 	}
 
@@ -1111,7 +1110,7 @@ ObjectInstance VirtualMachine::invoke_virtual(MethodSymbol* interfaceMethod, std
 		std::optional<std::uint32_t> slot = m_pragmatic.get_interface_slot(interfaceMethod);
 		if (!slot.has_value())
 		{
-			raise_runtime_exception(gmt::wconcat(L"virtual member '", interfaceMethod->get_name(), L"' has no vtable slot"));
+			raise_runtime_exception(gmt::formatw(L"virtual member '{}' has no vtable slot", interfaceMethod->get_name()));
 			return ObjectInstance::null();
 		}
 
@@ -1164,7 +1163,7 @@ MethodSymbol* VirtualMachine::resolve_interface_target(std::span<const ObjectIns
 		return implementation;
 
 	// a miss is a compiler bug, not a dispatch failure
-	raise_runtime_exception(gmt::wconcat(L"interface method '", interfaceMethod->get_name(), L"' has no vtable entry"));
+	raise_runtime_exception(gmt::formatw(L"interface method '{}' has no vtable entry", interfaceMethod->get_name()));
 	return nullptr;
 }
 
@@ -1324,7 +1323,7 @@ gmt::wstring VirtualMachine::get_unhandled_message() const
 			if (text.empty())
 				return gmt::wstring(typeName);
 
-			return gmt::wconcat(typeName, L": ", text);
+			return gmt::formatw(L"{}: {}", typeName, text);
 		}
 	}
 
@@ -1392,7 +1391,7 @@ void VirtualMachine::handle_binary_math_slow(CallStackFrame* frame, OpCode opcod
 
 		if ((opcode == OpCode::MATH_ADDITION) && (leftString || rightString))
 		{
-			gmt::wstring text = gmt::wconcat(PrimitiveMath::to_display_string(m_primitiveShapes, left), PrimitiveMath::to_display_string(m_primitiveShapes, right));
+			gmt::wstring text = gmt::formatw(L"{}{}", PrimitiveMath::to_display_string(m_primitiveShapes, left), PrimitiveMath::to_display_string(m_primitiveShapes, right));
 			ObjectInstance combined = create_string(text);
 			push_instance(frame, combined);
 			return;
@@ -1727,7 +1726,7 @@ void VirtualMachine::handle_call_delegate(CallStackFrame* frame, DelegateTypeSym
 
 void VirtualMachine::handle_invalid_opcode(std::uint16_t rawOpcode)
 {
-	throw std::runtime_error(gmt::wide_to_utf8(gmt::wconcat(L"unsupported opcode ", std::to_wstring(rawOpcode))).c_str());
+	throw std::runtime_error(gmt::format("unsupported opcode {}", rawOpcode).c_str());
 }
 
 void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decoder, OpCode opcode)
@@ -2594,7 +2593,7 @@ void VirtualMachine::process_code(CallStackFrame* frame, ByteCodeDecoder& decode
 
 		default:
 		{
-			throw std::runtime_error(gmt::wide_to_utf8(gmt::wconcat(L"unsupported opcode ", std::to_wstring(static_cast<std::uint16_t>(opcode)))).c_str());
+			throw std::runtime_error(gmt::format("unsupported opcode {}", static_cast<std::uint16_t>(opcode)).c_str());
 		}
 	}
 }

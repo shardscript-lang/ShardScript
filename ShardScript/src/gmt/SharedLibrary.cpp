@@ -2,7 +2,6 @@
 #include <gmt/SharedLibrary.hpp>
 
 #include <gmt/Strings.hpp>
-#include <gmt/Concat.hpp>
 
 #include <stdexcept>
 
@@ -20,7 +19,7 @@ namespace
 {
 	gmt::string build_load_error(const std::filesystem::path& path, const gmt::string& systemMessage)
 	{
-		gmt::string message = gmt::concat("Failed to load library \"", path.string(), "\"");
+		gmt::string message = gmt::format("Failed to load library \"{}\"", path.string());
 		if (!systemMessage.empty())
 			message += ": " + systemMessage;
 

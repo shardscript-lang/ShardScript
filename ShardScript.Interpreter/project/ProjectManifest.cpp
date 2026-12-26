@@ -5,7 +5,7 @@
 #include "../utilities/whereami.h"
 
 #include <gmt/Containers.hpp>
-#include <gmt/Concat.hpp>
+#include <gmt/Strings.hpp>
 
 #include <nlohmann/json.hpp>
 #include <toml.hpp>
@@ -291,7 +291,7 @@ namespace shard::interpreter
 		}
 		catch (const toml::parse_error& err)
 		{
-			errorMessage = gmt::concat("Failed to parse '", resolvedFile.string(), "': ", err.description());
+			errorMessage = gmt::format("Failed to parse '{}': {}", resolvedFile.string(), err.description());
 			return std::nullopt;
 		}
 

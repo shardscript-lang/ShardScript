@@ -5,6 +5,7 @@
 	#include <uv.h>
 #endif
 
+#include <cstdint>
 #include <cstdlib>
 
 #if defined(__EMSCRIPTEN__) && !defined(SHARD_NO_MIMALLOC)
@@ -15,7 +16,7 @@
 	#include <mimalloc.h>
 #endif
 
-static int shard_ensure_allocators_replaced()
+static std::int32_t shard_ensure_allocators_replaced() noexcept
 {
 	static bool replaced = false;
 	if (replaced)
@@ -30,7 +31,7 @@ static int shard_ensure_allocators_replaced()
 	return 0;
 }
 
-static int shard_replace_allocators_dummy = shard_ensure_allocators_replaced();
+static std::int32_t shard_replace_allocators_dummy = shard_ensure_allocators_replaced();
 
 void* gmt::mem_alloc(std::size_t bytes)
 {

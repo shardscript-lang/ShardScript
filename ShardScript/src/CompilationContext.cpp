@@ -20,7 +20,6 @@
 
 #include <gmt/Containers.hpp>
 
-#include <gmt/Concat.hpp>
 #include <gmt/Strings.hpp>
 
 #include <optional>
@@ -115,7 +114,7 @@ namespace
 		if (lib->version.empty())
 			return lib->name;
 
-		return gmt::wconcat(lib->name, L"@", lib->version);
+		return gmt::formatw(L"{}@{}", lib->name, lib->version);
 	}
 
 	bool resolve_library_dependencies(
@@ -146,7 +145,7 @@ namespace
 				{
 					diagnostics.report_error(
 						SyntaxToken(),
-						gmt::wconcat(L"Library '", get_library_display_name(&lib), L"' depends on '", depName, L"' which was not found"));
+						gmt::formatw(L"Library '{}' depends on '{}' which was not found", get_library_display_name(&lib), depName));
 
 					return false;
 				}
@@ -159,7 +158,7 @@ namespace
 					{
 						diagnostics.report_error(
 							SyntaxToken(),
-							gmt::wconcat(L"Library '", get_library_display_name(&lib), L"' has invalid version expression '", versionExpr, L"' for dependency '", depName, L"'"));
+							gmt::formatw(L"Library '{}' has invalid version expression '{}' for dependency '{}'", get_library_display_name(&lib), versionExpr, depName));
 
 						return false;
 					}
@@ -201,7 +200,7 @@ namespace
 				{
 					diagnostics.report_error(
 						SyntaxToken(),
-						gmt::wconcat(L"Library '", get_library_display_name(&lib), L"' requires '", depName, L" ", versionExpr, L"' but no matching version was found"));
+						gmt::formatw(L"Library '{}' requires '{} {}' but no matching version was found", get_library_display_name(&lib), depName, versionExpr));
 
 					return false;
 				}
@@ -265,7 +264,7 @@ namespace
 			gmt::wstring cycleNodeName = get_library_display_name(cycleNode);
 			diagnostics.report_error(
 				SyntaxToken(),
-				gmt::wconcat(L"Circular library dependency detected involving '", cycleNodeName, L"'"));
+				gmt::formatw(L"Circular library dependency detected involving '{}'", cycleNodeName));
 
 			return false;
 		}
@@ -293,7 +292,7 @@ void CompilationContext::enrich_tree(SourceProvider& provider)
 	parser.FromSourceProvider(provider);
 }
 
-void CompilationContext::parse_file(const std::filesystem::path path)
+void CompilationContext::parse_file(const std::filesystem::path& path)
 {
 	FileReader reader(gmt::wstring(path.wstring()));
 	LexicalAnalyzer lexer(reader);
@@ -357,7 +356,7 @@ void CompilationContext::add_libraries(const gmt::vector<std::filesystem::path>&
 		ResolvedLibrary lib;
 		if (!try_read_library_metadata(path, lib, keepAlive))
 		{
-			m_diagnostics.report_warning(SyntaxToken(), gmt::wconcat(L"Not a ShardScript library: '", path.wstring(), L"'"));
+			m_diagnostics.report_warning(SyntaxToken(), gmt::formatw(L"Not a ShardScript library: '{}'", path.wstring()));
 			continue;
 		}
 

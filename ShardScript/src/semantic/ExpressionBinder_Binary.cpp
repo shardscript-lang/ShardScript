@@ -19,7 +19,7 @@
 #include <shard/semantic/symbols/StructSymbol.hpp>
 #include <shard/semantic/symbols/VariableSymbol.hpp>
 
-#include <gmt/Concat.hpp>
+#include <gmt/Strings.hpp>
 #include <gmt/Containers.hpp>
 
 #include <span>
@@ -348,7 +348,7 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 
 		if (!model.is_assignable_to(leftType, rightType))
 		{
-			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Cannot assign value of type '", model.get_type_display_name(rightType), L"' to target of type '", model.get_type_display_name(leftType), L"'"));
+			get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Cannot assign value of type '{}' to target of type '{}'", model.get_type_display_name(rightType), model.get_type_display_name(leftType)));
 			return leftType;
 		}
 
@@ -440,7 +440,7 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 	{
 		if (leftIsNull || leftType->get_kind() != SyntaxKind::NullableType)
 		{
-			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Left operand of '?\?' must be nullable, but got '", model.get_type_display_name(leftType), L"'"));
+			get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Left operand of '?\?' must be nullable, but got '{}'", model.get_type_display_name(leftType)));
 			return leftType;
 		}
 
@@ -456,14 +456,14 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 		{
 			StructSymbol* rightUnderlaying = gmt::as<NullableTypeSymbol>(rightType)->get_underlaying_type();
 			if (!SemanticModel::are_types_equal(underlaying, rightUnderlaying))
-				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Fallback operand of '?\?' has type '", model.get_type_display_name(rightType), L"', which is not compatible with '", model.get_type_display_name(leftType), L"'"));
+				get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Fallback operand of '?\?' has type '{}', which is not compatible with '{}'", model.get_type_display_name(rightType), model.get_type_display_name(leftType)));
 
 			return leftType;
 		}
 
 		if (!model.is_assignable_to(underlaying, rightType))
 		{
-			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Fallback operand of '?\?' has type '", model.get_type_display_name(rightType), L"', which is not assignable to '", model.get_type_display_name(underlaying), L"'"));
+			get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Fallback operand of '?\?' has type '{}', which is not assignable to '{}'", model.get_type_display_name(rightType), model.get_type_display_name(underlaying)));
 			return leftType;
 		}
 
@@ -485,14 +485,14 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 			std::wstring_view operatorName = op == TokenType::PowOperator ? L"^" : L"-";
 			if (!leftIsEnum || !rightIsEnum || !SemanticModel::are_types_equal(leftType, rightType))
 			{
-				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", operatorName, L"' cannot be applied to operands of type '", model.get_type_display_name(leftType), L"' and '", model.get_type_display_name(rightType), L"'"));
+				get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Operator '{}' cannot be applied to operands of type '{}' and '{}'", operatorName, model.get_type_display_name(leftType), model.get_type_display_name(rightType)));
 				return errorType;
 			}
 
 			EnumSymbol* enumSymbol = static_cast<EnumSymbol*>(leftType);
 			if (!enumSymbol->get_is_flags())
 			{
-				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", operatorName, L"' requires a flags enum, but '", model.get_type_display_name(leftType), L"' is not a flags enum"));
+				get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Operator '{}' requires a flags enum, but '{}' is not a flags enum", operatorName, model.get_type_display_name(leftType)));
 				return errorType;
 			}
 
@@ -549,7 +549,7 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 		if ((!isRightPrimitive || !isLeftPrimitive) && !operatorIsEquality && !enumBitwise)
 		{
 			StructSymbol* errorOperandType = !isLeftPrimitive ? leftType : rightType;
-			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' is not defined for type '", model.get_type_display_name(errorOperandType), L"'"));
+			get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Operator '{}' is not defined for type '{}'", get_operator_method_name(op), model.get_type_display_name(errorOperandType)));
 			return errorType;
 		}
 	}
@@ -569,7 +569,7 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 
 			if (!comparable)
 			{
-				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' cannot be applied to operands of type '", model.get_type_display_name(leftType), L"' and '", model.get_type_display_name(rightType), L"'"));
+				get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Operator '{}' cannot be applied to operands of type '{}' and '{}'", get_operator_method_name(op), model.get_type_display_name(leftType), model.get_type_display_name(rightType)));
 			}
 
 			return table.get_boolean_primitive();
@@ -590,14 +590,14 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 			{
 				if (!leftIsEnum || !rightIsEnum || !SemanticModel::are_types_equal(leftType, rightType))
 				{
-					get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' cannot be applied to operands of type '", model.get_type_display_name(leftType), L"' and '", model.get_type_display_name(rightType), L"'"));
+					get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Operator '{}' cannot be applied to operands of type '{}' and '{}'", get_operator_method_name(op), model.get_type_display_name(leftType), model.get_type_display_name(rightType)));
 					return leftType;
 				}
 
 				EnumSymbol* enumSymbol = static_cast<EnumSymbol*>(leftType);
 				if (!enumSymbol->get_is_flags())
 				{
-					get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Cannot combine values of non-flags enum '", model.get_type_display_name(leftType), L"'"));
+					get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Cannot combine values of non-flags enum '{}'", model.get_type_display_name(leftType)));
 					return leftType;
 				}
 
@@ -612,7 +612,7 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 
 			if (!boolOp && !bitwiseOp)
 			{
-				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' cannot be applied to operands of type '", model.get_type_display_name(leftType), L"' and '", model.get_type_display_name(rightType), L"'"));
+				get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Operator '{}' cannot be applied to operands of type '{}' and '{}'", get_operator_method_name(op), model.get_type_display_name(leftType), model.get_type_display_name(rightType)));
 				return errorType;
 			}
 
@@ -627,7 +627,7 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 
 			if (!is_integral_primitive(leftType, table) || !is_integral_primitive(rightType, table))
 			{
-				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' cannot be applied to operands of type '", model.get_type_display_name(leftType), L"' and '", model.get_type_display_name(rightType), L"'"));
+				get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Operator '{}' cannot be applied to operands of type '{}' and '{}'", get_operator_method_name(op), model.get_type_display_name(leftType), model.get_type_display_name(rightType)));
 				return errorType;
 			}
 
@@ -644,7 +644,7 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 
 			if (!is_numeric_primitive(leftType, table) || !is_numeric_primitive(rightType, table))
 			{
-				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' cannot be applied to operands of type '", model.get_type_display_name(leftType), L"' and '", model.get_type_display_name(rightType), L"'"));
+				get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Operator '{}' cannot be applied to operands of type '{}' and '{}'", get_operator_method_name(op), model.get_type_display_name(leftType), model.get_type_display_name(rightType)));
 				return errorType;
 			}
 
@@ -665,7 +665,7 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 
 			if (!is_numeric_primitive(leftType, table) || !is_numeric_primitive(rightType, table))
 			{
-				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' cannot be applied to operands of type '", model.get_type_display_name(leftType), L"' and '", model.get_type_display_name(rightType), L"'"));
+				get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Operator '{}' cannot be applied to operands of type '{}' and '{}'", get_operator_method_name(op), model.get_type_display_name(leftType), model.get_type_display_name(rightType)));
 				return errorType;
 			}
 
@@ -682,7 +682,7 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 
 			if (!is_numeric_primitive(leftType, table) || !is_numeric_primitive(rightType, table))
 			{
-				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' cannot be applied to operands of type '", model.get_type_display_name(leftType), L"' and '", model.get_type_display_name(rightType), L"'"));
+				get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Operator '{}' cannot be applied to operands of type '{}' and '{}'", get_operator_method_name(op), model.get_type_display_name(leftType), model.get_type_display_name(rightType)));
 				return errorType;
 			}
 
@@ -700,7 +700,7 @@ StructSymbol* ExpressionBinder::analyze_binary_expression(const BinaryExpression
 		{
 			if (!is_numeric_primitive(leftType, table) || !is_numeric_primitive(rightType, table))
 			{
-				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' cannot be applied to operands of type '", model.get_type_display_name(leftType), L"' and '", model.get_type_display_name(rightType), L"'"));
+				get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Operator '{}' cannot be applied to operands of type '{}' and '{}'", get_operator_method_name(op), model.get_type_display_name(leftType), model.get_type_display_name(rightType)));
 				return errorType;
 			}
 
@@ -756,7 +756,7 @@ StructSymbol* ExpressionBinder::analyze_unary_expression(const UnaryExpressionSy
 			return operatorMethod->get_return_type();
 		}
 
-		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' is not defined for type '", get_model().get_type_display_name(expressionType), L"'"));
+		get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Operator '{}' is not defined for type '{}'", get_operator_method_name(op), get_model().get_type_display_name(expressionType)));
 		return errorType;
 	}
 
@@ -766,7 +766,7 @@ StructSymbol* ExpressionBinder::analyze_unary_expression(const UnaryExpressionSy
 		{
 			if (expressionType != table.get_boolean_primitive())
 			{
-				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '!' requires operand of type 'bool', but got '", get_model().get_type_display_name(expressionType), L"'"));
+				get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Operator '!' requires operand of type 'bool', but got '{}'", get_model().get_type_display_name(expressionType)));
 				return errorType;
 			}
 
@@ -780,7 +780,7 @@ StructSymbol* ExpressionBinder::analyze_unary_expression(const UnaryExpressionSy
 		{
 			if (!is_numeric_primitive(expressionType, table))
 			{
-				get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Operator '", get_operator_method_name(op), L"' requires a numeric operand, but got '", get_model().get_type_display_name(expressionType), L"'"));
+				get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Operator '{}' requires a numeric operand, but got '{}'", get_operator_method_name(op), get_model().get_type_display_name(expressionType)));
 				return errorType;
 			}
 

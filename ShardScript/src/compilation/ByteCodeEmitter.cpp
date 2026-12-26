@@ -41,7 +41,7 @@
 #include <shard/semantic/symbols/TypeParameterSymbol.hpp>
 #include <shard/semantic/symbols/VariableSymbol.hpp>
 
-#include <gmt/Concat.hpp>
+#include <gmt/Strings.hpp>
 #include <gmt/Containers.hpp>
 #include <gmt/InlineVector.hpp>
 
@@ -515,7 +515,7 @@ void ByteCodeEmitter::unsupported(const SyntaxNode* blame, const wchar_t* featur
 	if (blame != nullptr)
 		location = blame->get_location();
 
-	get_diagnostics().report_error(location, gmt::wconcat(L"Not yet supported: ", feature));
+	get_diagnostics().report_error(location, gmt::formatw(L"Not yet supported: {}", feature));
 }
 
 void ByteCodeEmitter::emit(SyntaxTree& tree)

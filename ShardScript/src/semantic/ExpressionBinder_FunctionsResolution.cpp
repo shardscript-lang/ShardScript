@@ -35,7 +35,7 @@
 #include <shard/parsing/nodes/types/IdentifierNameTypeSyntax.hpp>
 #include <shard/parsing/nodes/types/QualifiedNameTypeSyntax.hpp>
 
-#include <gmt/Concat.hpp>
+#include <gmt/Strings.hpp>
 
 #include <optional>
 
@@ -117,13 +117,13 @@ namespace
 				return L"no arguments";
 
 			case 1:
-				return gmt::wconcat(L"argument (", (argTypes[0] == nullptr) ? L"<error>" : model.get_type_display_name(argTypes[0]), L")");
+				return gmt::formatw(L"argument ({})", (argTypes[0] == nullptr) ? L"<error>" : model.get_type_display_name(argTypes[0]));
 
 			default:
 			{
-				gmt::wstring result = gmt::wconcat(L"arguments (", model.get_type_display_name(argTypes[0]));
+				gmt::wstring result = gmt::formatw(L"arguments ({}", model.get_type_display_name(argTypes[0]));
 				for (std::size_t i = 1; i < argTypes.size(); i++)
-					result += gmt::wconcat(L", ", model.get_type_display_name(argTypes[i]));
+					result += gmt::formatw(L", {}", model.get_type_display_name(argTypes[i]));
 
 				result += L")";
 				return result;
@@ -197,12 +197,12 @@ int ExpressionBinder::conversion_score(const StructSymbol* parameter, const Stru
 
 void ExpressionBinder::report_no_matching_method(std::wstring_view methodName, SyntaxToken blameToken)
 {
-	get_diagnostics().report_error(blameToken, gmt::wconcat(L"No method named '", methodName, L"' exists in the current context"));
+	get_diagnostics().report_error(blameToken, gmt::formatw(L"No method named '{}' exists in the current context", methodName));
 }
 
 void ExpressionBinder::report_no_matching_overload(std::wstring_view methodName, std::span<StructSymbol* const> argTypes, SyntaxToken blameToken)
 {
-	get_diagnostics().report_error(blameToken, gmt::wconcat(L"Method '", methodName, L"' does not have an overload that accepts the supplied arguments (", format_argument_list(argTypes, get_model()), L")"));
+	get_diagnostics().report_error(blameToken, gmt::formatw(L"Method '{}' does not have an overload that accepts the supplied arguments ({})", methodName, format_argument_list(argTypes, get_model())));
 }
 
 bool ExpressionBinder::collect_argument_types(const InvokationExpressionSyntax* node, std::pmr::vector<StructSymbol*>& outArgTypes, std::span<StructSymbol* const> expectedTypes)
@@ -314,7 +314,7 @@ bool ExpressionBinder::match_method_arguments(SyntaxToken blameToken, std::span<
 	std::size_t expectedArguments = parameters.size() - parameterOffset;
 	if (expectedArguments != arguments.size())
 	{
-		get_diagnostics().report_error(blameToken, gmt::wconcat(L"'", blameToken.get_lexeme(), L"' expects ", std::to_wstring(expectedArguments), expectedArguments == 1 ? L" argument, but got " : L" arguments, but got ", std::to_wstring(arguments.size())));
+		get_diagnostics().report_error(blameToken, gmt::formatw(L"'{}' expects {}{}{}", blameToken.get_lexeme(), expectedArguments, expectedArguments == 1 ? L" argument, but got " : L" arguments, but got ", arguments.size()));
 		return false;
 	}
 
@@ -325,7 +325,7 @@ bool ExpressionBinder::match_method_arguments(SyntaxToken blameToken, std::span<
 
 		if ((parameter == nullptr) || (argument == nullptr) || (argument->get_expression() == nullptr))
 		{
-			get_diagnostics().report_error(blameToken, gmt::wconcat(L"Invalid argument #", std::to_wstring(i - parameterOffset + 1), L" for '", blameToken.get_lexeme(), L"'"));
+			get_diagnostics().report_error(blameToken, gmt::formatw(L"Invalid argument #{} for '{}'", i - parameterOffset + 1, blameToken.get_lexeme()));
 			return false;
 		}
 
@@ -339,7 +339,7 @@ bool ExpressionBinder::match_method_arguments(SyntaxToken blameToken, std::span<
 
 		if (conversion_score(parameterType, argumentType) < 0)
 		{
-			get_diagnostics().report_error(argument->get_location(), gmt::wconcat(L"Cannot pass value of type '", get_model().get_type_display_name(argumentType), L"' for parameter '", parameter->get_name(), L"' of type '", get_model().get_type_display_name(parameterType), L"'"));
+			get_diagnostics().report_error(argument->get_location(), gmt::formatw(L"Cannot pass value of type '{}' for parameter '{}' of type '{}'", get_model().get_type_display_name(argumentType), parameter->get_name(), get_model().get_type_display_name(parameterType)));
 			return false;
 		}
 	}
@@ -778,7 +778,7 @@ bool ExpressionBinder::check_method_type_constraints(MethodSymbol* method, std::
 			if (get_model().type_satisfies_constraint(argument, constraint))
 				continue;
 
-			get_diagnostics().report_error(blameToken, gmt::wconcat(L"Type argument '", get_model().get_type_display_name(argument), L"' does not satisfy the constraint '", get_model().get_type_display_name(constraint), L"' on type parameter '", typeParameter->get_name(), L"'"));
+			get_diagnostics().report_error(blameToken, gmt::formatw(L"Type argument '{}' does not satisfy the constraint '{}' on type parameter '{}'", get_model().get_type_display_name(argument), get_model().get_type_display_name(constraint), typeParameter->get_name()));
 			satisfied = false;
 		}
 	}
@@ -864,7 +864,7 @@ MethodSymbol* ExpressionBinder::resolve_method(const InvokationExpressionSyntax*
 
 	if ((node->get_arguments() == nullptr))
 	{
-		get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Call to '", methodName, L"' is missing an argument list"));
+		get_diagnostics().report_error(node->get_identifier(), gmt::formatw(L"Call to '{}' is missing an argument list", methodName));
 		return nullptr;
 	}
 
@@ -875,7 +875,7 @@ MethodSymbol* ExpressionBinder::resolve_method(const InvokationExpressionSyntax*
 	bool staticContext = (previous != nullptr) && get_is_static_context(previous);
 	if ((currentType == nullptr) && is_ambiguous_name(methodName))
 	{
-		get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Ambiguous reference: '", methodName, L"' is defined in multiple imported namespaces"));
+		get_diagnostics().report_error(node->get_identifier(), gmt::formatw(L"Ambiguous reference: '{}' is defined in multiple imported namespaces", methodName));
 		return nullptr;
 	}
 
@@ -1085,7 +1085,7 @@ MethodSymbol* ExpressionBinder::resolve_method(const InvokationExpressionSyntax*
 
 		if (!arityAccepted)
 		{
-			get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Method '", methodName, L"' does not accept ", std::to_wstring(explicitTypeArgs.get_vector().size()), L" type argument(s)"));
+			get_diagnostics().report_error(node->get_identifier(), gmt::formatw(L"Method '{}' does not accept {} type argument(s)", methodName, explicitTypeArgs.get_vector().size()));
 			return nullptr;
 		}
 	}
@@ -1156,7 +1156,7 @@ MethodSymbol* ExpressionBinder::resolve_method(const InvokationExpressionSyntax*
 
 	if (ambiguous)
 	{
-		get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"The call to '", methodName, L"' is ambiguous between multiple overloads"));
+		get_diagnostics().report_error(node->get_identifier(), gmt::formatw(L"The call to '{}' is ambiguous between multiple overloads", methodName));
 		return nullptr;
 	}
 
@@ -1164,7 +1164,7 @@ MethodSymbol* ExpressionBinder::resolve_method(const InvokationExpressionSyntax*
 	{
 		if (best->get_linking() == LINK_INSTANCE && !has_implicit_this())
 		{
-			get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Cannot call instance method '", methodName, L"' from a static context"));
+			get_diagnostics().report_error(node->get_identifier(), gmt::formatw(L"Cannot call instance method '{}' from a static context", methodName));
 			return nullptr;
 		}
 	}
@@ -1172,13 +1172,13 @@ MethodSymbol* ExpressionBinder::resolve_method(const InvokationExpressionSyntax*
 	{
 		if (staticContext && best->get_linking() == LINK_INSTANCE)
 		{
-			get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Cannot call instance method '", methodName, L"' from a static context"));
+			get_diagnostics().report_error(node->get_identifier(), gmt::formatw(L"Cannot call instance method '{}' from a static context", methodName));
 			return nullptr;
 		}
 
 		if (!staticContext && best->get_linking() == LINK_STATIC && !bestExtension)
 		{
-			get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Cannot call static method '", methodName, L"' on an instance"));
+			get_diagnostics().report_error(node->get_identifier(), gmt::formatw(L"Cannot call static method '{}' on an instance", methodName));
 			return nullptr;
 		}
 	}
@@ -1338,12 +1338,7 @@ ConstructorSymbol* ExpressionBinder::resolve_constructor(const ObjectExpressionS
 
 	if (best == nullptr)
 	{
-		get_diagnostics().report_error(node->get_new_token(), gmt::wconcat(
-			L"No constructor of '",
-			get_model().get_type_display_name(createdType),
-			L"' accepts the supplied arguments (",
-			format_argument_list(argTypes.get_vector(), get_model()),
-			L")")
+		get_diagnostics().report_error(node->get_new_token(), gmt::formatw(L"No constructor of '{}' accepts the supplied arguments ({})", get_model().get_type_display_name(createdType), format_argument_list(argTypes.get_vector(), get_model()))
 		);
 
 		return nullptr;
@@ -1420,7 +1415,7 @@ void ExpressionBinder::visit_object_creation_expression(const ObjectExpressionSy
 				if (!sizeIsInteger)
 				{
 					if (sizeType != nullptr)
-						get_diagnostics().report_error(node->get_array_size()->get_location(), gmt::wconcat(L"Array size must be of type 'int', but got '", get_model().get_type_display_name(sizeType), L"'"));
+						get_diagnostics().report_error(node->get_array_size()->get_location(), gmt::formatw(L"Array size must be of type 'int', but got '{}'", get_model().get_type_display_name(sizeType)));
 					else
 						get_diagnostics().report_error(node->get_new_token(), L"Array size must be of type 'int'");
 				}
@@ -1441,12 +1436,7 @@ void ExpressionBinder::visit_object_creation_expression(const ObjectExpressionSy
 
 			if (referenceElement && !explicitlyNullable)
 			{
-				get_diagnostics().report_error(node->get_type()->get_location(), gmt::wconcat(
-					L"Cannot zero-initialize array of non-nullable reference element type '",
-					model.get_type_display_name(elementType),
-					L"'; declare the element type explicitly nullable as '",
-					model.get_type_display_name(elementType),
-					L"?'"));
+				get_diagnostics().report_error(node->get_type()->get_location(), gmt::formatw(L"Cannot zero-initialize array of non-nullable reference element type '{}'; declare the element type explicitly nullable as '{}?'", model.get_type_display_name(elementType), model.get_type_display_name(elementType)));
 			}
 		}
 
@@ -1525,7 +1515,7 @@ StructSymbol* ExpressionBinder::analyze_qualified_invokation_expression(const In
 
 	if ((node->get_arguments() == nullptr))
 	{
-		get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Call to '", methodName, L"' is missing an argument list"));
+		get_diagnostics().report_error(node->get_identifier(), gmt::formatw(L"Call to '{}' is missing an argument list", methodName));
 		return nullptr;
 	}
 
@@ -1630,14 +1620,14 @@ StructSymbol* ExpressionBinder::analyze_qualified_invokation_expression(const In
 		{
 			if (member != nullptr && member->get_name() == methodName && member->is_type())
 			{
-				get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Use 'new ", methodName, L"()' instead of '", methodName, L"()' to construct a type"));
+				get_diagnostics().report_error(node->get_identifier(), gmt::formatw(L"Use 'new {}()' instead of '{}()' to construct a type", methodName, methodName));
 				return get_symbol_table().get_error_type();
 			}
 		}
 
 		if (!(namespaceSymbol->lookup(methodName) == nullptr))
 		{
-			get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Cannot call namespace '", methodName, L"'; use '", methodName, L".Member()' to access its members"));
+			get_diagnostics().report_error(node->get_identifier(), gmt::formatw(L"Cannot call namespace '{}'; use '{}.Member()' to access its members", methodName, methodName));
 			return get_symbol_table().get_error_type();
 		}
 
@@ -1648,7 +1638,7 @@ StructSymbol* ExpressionBinder::analyze_qualified_invokation_expression(const In
 	const SyntaxNode* declaringNode = get_symbol_table().lookup_node(best);
 	if (!is_symbol_accessible(best, declaringNode, node))
 	{
-		get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Method '", methodName, L"' is not accessible"));
+		get_diagnostics().report_error(node->get_identifier(), gmt::formatw(L"Method '{}' is not accessible", methodName));
 		return get_symbol_table().get_error_type();
 	}
 
@@ -1663,7 +1653,7 @@ StructSymbol* ExpressionBinder::analyze_qualified_invokation_expression(const In
 	ensure_method_return_type(best);
 	if ((best->get_return_type() == nullptr))
 	{
-		get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Method '", methodName, L"' return type not resolved"));
+		get_diagnostics().report_error(node->get_identifier(), gmt::formatw(L"Method '{}' return type not resolved", methodName));
 		return get_symbol_table().get_error_type();
 	}
 
@@ -1719,7 +1709,7 @@ StructSymbol* ExpressionBinder::analyze_invokation_expression(const InvokationEx
 	const SyntaxNode* declaringNode = get_symbol_table().lookup_node(method);
 	if (!is_symbol_accessible(method, declaringNode, node))
 	{
-		get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Method '", methodName, L"' is not accessible"));
+		get_diagnostics().report_error(node->get_identifier(), gmt::formatw(L"Method '{}' is not accessible", methodName));
 		return get_symbol_table().get_error_type();
 	}
 
@@ -1729,7 +1719,7 @@ StructSymbol* ExpressionBinder::analyze_invokation_expression(const InvokationEx
 	ensure_method_return_type(method);
 	if ((method->get_return_type() == nullptr))
 	{
-		get_diagnostics().report_error(node->get_identifier(), gmt::wconcat(L"Method '", methodName, L"' return type not resolved"));
+		get_diagnostics().report_error(node->get_identifier(), gmt::formatw(L"Method '{}' return type not resolved", methodName));
 		return get_symbol_table().get_error_type();
 	}
 
@@ -1798,7 +1788,7 @@ void ExpressionBinder::visit_invokation_expression(const InvokationExpressionSyn
 
 		if (delegate == nullptr)
 		{
-			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Cannot invoke expression of type '", get_model().get_type_display_name(calleeType), L"'"));
+			get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Cannot invoke expression of type '{}'", get_model().get_type_display_name(calleeType)));
 
 			set_expression_type(node, get_symbol_table().get_error_type());
 			return;

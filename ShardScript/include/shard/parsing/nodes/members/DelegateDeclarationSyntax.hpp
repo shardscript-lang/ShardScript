@@ -16,7 +16,6 @@ namespace shard
 	{
 		ParametersListSyntax* m_parametersList = nullptr;
 		TypeSyntax* m_returnType = nullptr;
-		SyntaxToken m_semicolonToken;
 
 	public:
 		DelegateDeclarationSyntax(SyntaxNode* parent);
@@ -24,11 +23,9 @@ namespace shard
 
 		const ParametersListSyntax* get_parameters_list() const;
 		const TypeSyntax* get_return_type() const;
-		SyntaxToken get_semicolon() const;
 
 		void set_parameters_list(ParametersListSyntax* parametersList);
 		void set_return_type(TypeSyntax* returnType);
-		void set_semicolon(const SyntaxToken& token);
 
 		TextLocation get_location() const override;
 		void accept(SyntaxVisitor& visitor) const override;

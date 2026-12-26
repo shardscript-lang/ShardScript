@@ -47,7 +47,7 @@
 #include <shard/parsing/nodes/statements/TryStatementSyntax.hpp>
 #include <shard/parsing/nodes/statements/VariableStatementSyntax.hpp>
 
-#include <gmt/Concat.hpp>
+#include <gmt/Strings.hpp>
 
 #include <optional>
 #include <string>
@@ -618,7 +618,7 @@ void DeclarationCollector::visit_function_declaration(const FunctionDeclarationS
 	}
 	else
 	{
-		get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Method '", symbol->get_name(), L"' cannot be declared in this scope"));
+		get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Method '{}' cannot be declared in this scope", symbol->get_name()));
 	}
 
 	if ((node->get_body() == nullptr))
@@ -627,7 +627,7 @@ void DeclarationCollector::visit_function_declaration(const FunctionDeclarationS
 		parentIsInterface = parentIsInterface && parent->get_kind() == SyntaxKind::InterfaceDeclaration;
 
 		if (!parentIsInterface)
-			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Method '", symbol->get_name(), L"' must declare a body"));
+			get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Method '{}' must declare a body", symbol->get_name()));
 	}
 	else
 	{
@@ -635,7 +635,7 @@ void DeclarationCollector::visit_function_declaration(const FunctionDeclarationS
 		parentIsInterface = parentIsInterface && parent->get_kind() == SyntaxKind::InterfaceDeclaration;
 
 		if (parentIsInterface)
-			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Interface method '", symbol->get_name(), L"' cannot declare a body"));
+			get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Interface method '{}' cannot declare a body", symbol->get_name()));
 	}
 
 	if (symbol->get_name() == L"drop")
@@ -835,7 +835,7 @@ void DeclarationCollector::visit_property_declaration(const PropertyDeclarationS
 		}
 
 		if (isInterfaceProperty && (node->get_expression() != nullptr))
-			get_diagnostics().report_error(node->get_location(), gmt::wconcat(L"Interface property '", symbol->get_name(), L"' cannot have an initializer"));
+			get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Interface property '{}' cannot have an initializer", symbol->get_name()));
 
 		const SyntaxSymbol* parent = symbol->get_parent();
 		if ((parent == nullptr) || !parent->is_type())

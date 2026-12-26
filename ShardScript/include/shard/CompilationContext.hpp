@@ -41,7 +41,7 @@ namespace shard
 		CompilationContext& operator=(const CompilationContext&) = delete;
 
 		void enrich_tree(SourceProvider& provider);
-		void parse_file(const std::filesystem::path path);
+		void parse_file(const std::filesystem::path& path);
 		void parse_source(const gmt::wstring& name, const gmt::wstring& source);
 
 		void add_lib(const std::filesystem::path& path);
