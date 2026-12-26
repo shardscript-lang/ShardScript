@@ -2,8 +2,8 @@ using stdio;
 
 func Main() -> void
 {
-    task := Task.Delay(1);
-    chained := task.ContinueWith(| | => println(4));
+    task := Task.delay(1);
+    chained := task.continue_with(| | => println(4));
     await chained;
     println(5);
 }

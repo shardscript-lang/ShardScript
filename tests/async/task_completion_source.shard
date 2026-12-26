@@ -3,6 +3,6 @@ using stdio;
 func Main() -> void
 {
     source := new TaskCompletionSource<int>();
-    source.SetResult(42);
+    source.set_result(42);
     println(await source.task);
 }

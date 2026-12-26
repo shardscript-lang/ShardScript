@@ -112,7 +112,7 @@ VirtualMachine::VirtualMachine(VirtualProgramImage& program, SemanticModel& mode
 
 	for (PropertySymbol* property : table.get_array_primitive()->properties)
 	{
-		if ((property == nullptr) || property->get_name() != L"Length")
+		if ((property == nullptr) || property->get_name() != L"length")
 			continue;
 
 		if (!(property->get_getter() == nullptr))

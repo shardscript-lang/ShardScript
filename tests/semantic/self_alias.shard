@@ -2,14 +2,14 @@ using stdio;
 
 interface IComparable<T>
 {
-    func CompareTo(other: T) -> int;
+    func compare_to(other: T) -> int;
 }
 
 struct Box<T> : IComparable<self>
 {
     public Value: T;
 
-    public func CompareTo(other: self) -> int
+    public func compare_to(other: self) -> int
     {
         return 0;
     }
@@ -52,7 +52,7 @@ func Main() -> void
 
     box: Box<int> = new Box<int>();
     box.Value = 4;
-    println(box.CompareTo(box));
+    println(box.compare_to(box));
     println(box.Clone().Value);
 
     head: Node = new Node();

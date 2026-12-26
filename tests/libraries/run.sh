@@ -74,7 +74,7 @@ else
 fi
 
 libraries=()
-for name in Mathlib Streams Collections Linq FileSystem Reflection; do
+for name in Mathlib Streams Collections Linq FileSystem Sockets Http Reflection; do
 	lib_file="$abs_bin/lib$name.$lib_ext"
 	if [ -f "$lib_file" ]; then
 		if [ "$use_win_paths" -eq 1 ] && command -v cygpath >/dev/null 2>&1; then
@@ -103,6 +103,7 @@ run_script()
 failed=0
 while IFS= read -r script; do
 	name="${script#tests/libraries/}"
+	name="${name#ShardScript.Framework/}"
 
 	normal="$(run_script "$script" --stats)"
 	read -r -a stats <<< "$(printf '%s\n' "$normal" | grep '^\[stats\]' | head -1 | tr '\n' ' ')"
@@ -110,12 +111,12 @@ while IFS= read -r script; do
 	pinned="$(run_script "$script" --gc-stress)"
 
 	if diff -q <(program_output "$normal") <(program_output "$pinned") > /dev/null; then
-		printf '%-42s ok    %s\n' "$name" "${stats[*]:-}"
+		printf '%-48s ok    %s\n' "$name" "${stats[*]:-}"
 	else
-		printf '%-42s FAIL  output changes when the collector reconciles per allocation\n' "$name"
+		printf '%-48s FAIL  output changes when the collector reconciles per allocation\n' "$name"
 		diff <(program_output "$normal") <(program_output "$pinned") | head -20 | sed 's/^/    /'
 		failed=1
 	fi
-done < <(find tests/libraries -type f -name '*.shard' | sort)
+done < <(find tests/libraries ShardScript.Framework/*/tests -type f -name '*.shard' 2>/dev/null | sort)
 
 exit $failed

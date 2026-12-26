@@ -18,8 +18,8 @@ func Main() -> void
 	{
 		stream: ReadOnlyMemoryStream = new ReadOnlyMemoryStream(source);
 		reader: BinaryReader = new BinaryReader(stream);
-		bytes: byte[] = reader.ReadBytes(256);
-		total = total + bytes.Length;
+		bytes: byte[] = reader.read_bytes(256);
+		total = total + bytes.length;
 		i = i + 1;
 	}
 	println(total);
@@ -30,41 +30,41 @@ func Main() -> void
 	i = 0;
 	while i < 200
 	{
-		bw.WriteInt32(i);
+		bw.write_int32(i);
 		i = i + 1;
 	}
-	println(writer.Length);
+	println(writer.length);
 
 	// Slice over the stream, copy_to
-	writer.Position = 0;
+	writer.position = 0;
 	slice: SliceStream = new SliceStream(writer, 0, 400);
 	drained: MemoryStream = new MemoryStream();
-	slice.CopyTo(drained);
-	println(drained.Length);
+	slice.copy_to(drained);
+	println(drained.length);
 
 	// List<int>: every Add may grow and allocate a value cell per element
 	numbers: List<int> = new List<int>();
 	i = 0;
 	while i < 200
 	{
-		numbers.Add(i * 3);
+		numbers.add(i * 3);
 		i = i + 1;
 	}
-	println(numbers.Count);
+	println(numbers.count);
 	println(numbers[199]);
 
 	// ToArray: allocate then fill with a cell per element
-	copied: int[] = numbers.ToArray();
-	println(copied.Length);
+	copied: int[] = numbers.to_array();
+	println(copied.length);
 	println(copied[100]);
 
 	// GetRange, which appends into a growing list
-	window: List<int> = numbers.GetRange(10, 30);
-	println(window.Count);
-	numbers.Capacity = 400;
-	println(numbers.Capacity);
-	numbers.TrimExcess();
-	println(numbers.Capacity);
+	window: List<int> = numbers.get_range(10, 30);
+	println(window.count);
+	numbers.capacity = 400;
+	println(numbers.capacity);
+	numbers.trim_excess();
+	println(numbers.capacity);
 
 	// LINQ: sort, chunks, windows, distinct over inputs large enough to grow
 	// the seen table and to refill the window buffer many times
@@ -77,26 +77,26 @@ func Main() -> void
 	}
 
 	sorted: int[] = values.sort().collect();
-	println(sorted.Length);
+	println(sorted.length);
 	println(sorted[0]);
 	println(sorted[119]);
 
 	chunked: int[][] = values.chunks(7).collect();
-	println(chunked.Length);
+	println(chunked.length);
 
 	windowed: int[][] = values.windows(9).collect();
-	println(windowed.Length);
-	println(windowed[111].Length);
+	println(windowed.length);
+	println(windowed[111].length);
 
 	unique: int[] = values.distinct().collect();
-	println(unique.Length);
+	println(unique.length);
 
 	byParity: int[] = values.distinct_by(|x| => x % 2).collect();
-	println(byParity.Length);
+	println(byParity.length);
 
 	pair: Pair<int[], int[]> = values.partition(|x| => x % 3 == 0);
-	println(pair.first.Length);
-	println(pair.second.Length);
+	println(pair.first.length);
+	println(pair.second.length);
 
 	println("gc stress done");
 }

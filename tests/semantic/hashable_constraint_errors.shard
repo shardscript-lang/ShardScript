@@ -10,7 +10,7 @@ struct Plain
 
 func HashOf<T>(value: T) -> int where T : IHashable
 {
-	return value.GetHashCode();
+	return value.get_hash_code();
 }
 
 func ComparableOf<T>(left: T, right: T) -> int where T : IComparable<T>

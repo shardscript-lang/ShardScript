@@ -11,8 +11,8 @@ func Main() -> void
     source := new TaskCompletionSource<int>();
     first := WaitFor(source, 1);
     second := WaitFor(source, 2);
-    await Task.Delay(10);
-    source.SetResult(10);
+    await Task.delay(10);
+    source.set_result(10);
     await first;
     await second;
 }

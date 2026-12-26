@@ -95,6 +95,11 @@ namespace shard::detail
 
 namespace shard
 {
+	inline ScopedPin FuncCallState::pin(ObjectInstance value) const
+	{
+		return ScopedPin(m_vm.get_collector(), value);
+	}
+
 	// Extracts the method arguments into a typed tuple.
 	// Supported types:
 	//	bool, std::int64_t, double, wchar_t, std::uint8_t, std::wstring_view,

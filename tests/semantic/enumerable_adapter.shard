@@ -5,13 +5,13 @@ struct IntEnumerator : IEnumerator<int>
     public Items: int[];
     public Index: int;
 
-    public func MoveNext() -> bool
+    public func move_next() -> bool
     {
         this.Index = this.Index + 1;
-        return this.Index < this.Items.Length;
+        return this.Index < this.Items.length;
     }
 
-    public Current -> int
+    public current -> int
     {
         get
         {
@@ -24,7 +24,7 @@ struct IntSequence : IEnumerable<int>
 {
     public Items: int[];
 
-    public func GetEnumerator() -> IEnumerator<int>
+    public func get_enumerator() -> IEnumerator<int>
     {
         cursor: IntEnumerator = new IntEnumerator();
         cursor.Items = this.Items;
@@ -35,12 +35,12 @@ struct IntSequence : IEnumerable<int>
 
 struct AngryEnumerator : IEnumerator<int>
 {
-    public func MoveNext() -> bool
+    public func move_next() -> bool
     {
         throw new RuntimeException();
     }
 
-    public Current -> int
+    public current -> int
     {
         get
         {
@@ -51,7 +51,7 @@ struct AngryEnumerator : IEnumerator<int>
 
 struct AngrySequence : IEnumerable<int>
 {
-    public func GetEnumerator() -> IEnumerator<int>
+    public func get_enumerator() -> IEnumerator<int>
     {
         return new AngryEnumerator();
     }

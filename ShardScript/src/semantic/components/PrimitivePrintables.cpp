@@ -50,7 +50,7 @@ namespace
 
 	static void make_printable(SymbolTable& table, StructSymbol* symbol, StructSymbol* printable, FuncHandler callback)
 	{
-		MethodSymbol* toString = table.emplace<MethodSymbol>(L"ToString", symbol);
+		MethodSymbol* toString = table.emplace<MethodSymbol>(L"to_string", symbol);
 		toString->set_return_type(table.get_string_primitive());
 		toString->set_accesibility(ACS_PUBLIC);
 		toString->set_linking(LINK_INSTANCE);

@@ -1,6 +1,6 @@
 struct Holder
 {
-    public Count: int?;
+    public count: int?;
     public Name: string?;
 }
 
@@ -16,6 +16,6 @@ func Main() -> void
     c: int? = a;
     d: int? = Takes(a);
     h: Holder = new Holder();
-    h.Count = 7;
+    h.count = 7;
     h.Name = null;
 }

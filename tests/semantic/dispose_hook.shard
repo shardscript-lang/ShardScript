@@ -18,7 +18,7 @@ struct Resource : IDisposable
         Resource.Opened = Resource.Opened + 1;
     }
 
-    public func Dispose() -> void
+    public func dispose() -> void
     {
         Resource.Released = Resource.Released + 1;
     }

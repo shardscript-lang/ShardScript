@@ -2,7 +2,7 @@ using stdio;
 
 async func Failing() -> void
 {
-    await Task.Delay(5);
+    await Task.delay(5);
     throw new RuntimeException();
 }
 

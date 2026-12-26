@@ -14,7 +14,7 @@ using namespace shard;
 void SymbolTable::resolve_enumerables()
 {
 	// the runtime wires the getter's function pointer when a virtual machine exists
-	PropertySymbol* arrayLength = m_arena.emplace_obj<PropertySymbol>(L"Length", SyntaxKind::PropertyDeclaration, m_array);
+	PropertySymbol* arrayLength = m_arena.emplace_obj<PropertySymbol>(L"length", SyntaxKind::PropertyDeclaration, m_array);
 	arrayLength->set_return_type(m_integer);
 	arrayLength->set_accesibility(ACS_PUBLIC);
 	arrayLength->set_linking(LINK_INSTANCE);
@@ -47,14 +47,14 @@ void SymbolTable::resolve_enumerables()
 	rangeCurrentField->set_accesibility(ACS_PRIVATE);
 	rangeCurrentField->set_linking(LINK_INSTANCE);
 
-	MethodSymbol* rangeMoveNext = m_arena.emplace_obj<MethodSymbol>(L"MoveNext", rangeEnumerable);
+	MethodSymbol* rangeMoveNext = m_arena.emplace_obj<MethodSymbol>(L"move_next", rangeEnumerable);
 	rangeMoveNext->set_return_type(m_boolean);
 	rangeMoveNext->set_accesibility(ACS_PUBLIC);
 	rangeMoveNext->set_linking(LINK_INSTANCE);
 	rangeMoveNext->set_calling_convention(CallingConvention::NativeSync);
 	rangeMoveNext->set_effects_computed(true);
 
-	PropertySymbol* rangeCurrent = m_arena.emplace_obj<PropertySymbol>(L"Current", SyntaxKind::PropertyDeclaration, rangeEnumerable);
+	PropertySymbol* rangeCurrent = m_arena.emplace_obj<PropertySymbol>(L"current", SyntaxKind::PropertyDeclaration, rangeEnumerable);
 	rangeCurrent->set_return_type(m_integer);
 	rangeCurrent->set_accesibility(ACS_PUBLIC);
 	rangeCurrent->set_linking(LINK_INSTANCE);
@@ -87,14 +87,14 @@ void SymbolTable::resolve_enumerables()
 	TypeParameterSymbol* indexableT = m_arena.emplace_obj<TypeParameterSymbol>(L"T", indexable);
 	indexable->type_parameters.push_back(indexableT);
 
-	PropertySymbol* indexableCount = m_arena.emplace_obj<PropertySymbol>(L"Count", SyntaxKind::PropertyDeclaration, indexable);
+	PropertySymbol* indexableCount = m_arena.emplace_obj<PropertySymbol>(L"count", SyntaxKind::PropertyDeclaration, indexable);
 	indexableCount->set_return_type(m_integer);
 	indexableCount->set_accesibility(ACS_PUBLIC);
 	indexableCount->set_linking(LINK_INSTANCE);
 
-	// accessor names follow the implementation convention ('get_Count' for
+	// accessor names follow the implementation convention ('get_count' for
 	// properties, 'get' for indexators): interface dispatch resolves by name
-	AccessorSymbol* indexableCountGetter = m_arena.emplace_obj<AccessorSymbol>(L"get_Count", indexableCount);
+	AccessorSymbol* indexableCountGetter = m_arena.emplace_obj<AccessorSymbol>(L"get_count", indexableCount);
 	indexableCountGetter->set_return_type(m_integer);
 	indexableCountGetter->set_linking(LINK_INSTANCE);
 	indexableCountGetter->set_accesibility(ACS_PUBLIC);

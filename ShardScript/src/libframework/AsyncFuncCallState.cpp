@@ -212,6 +212,21 @@ CallStackFrame* AsyncFuncCallState::get_frame() const
 	return m_frame;
 }
 
+GarbageCollector& AsyncFuncCallState::get_collector() const
+{
+	return m_vm.get_collector();
+}
+
+SymbolTable& AsyncFuncCallState::get_symbol_table() const
+{
+	return m_vm.get_model().get_table();
+}
+
+const TypeShape* AsyncFuncCallState::get_type_shape(StructSymbol* type, std::span<StructSymbol* const> genericArgs) const
+{
+	return m_vm.get_pragmatic().find_or_create_type_shape(m_vm.get_model(), type, genericArgs);
+}
+
 MethodSymbol* AsyncFuncCallState::get_method() const
 {
 	return m_method;
@@ -232,6 +247,26 @@ std::size_t AsyncFuncCallState::get_argument_count() const
 	return m_frame != nullptr ? m_frame->get_argument_count() : 0;
 }
 
+bool AsyncFuncCallState::has_argument(std::size_t index) const
+{
+	return index < get_argument_count();
+}
+
+ObjectInstance AsyncFuncCallState::self() const
+{
+	return get_argument(0);
+}
+
+FieldView AsyncFuncCallState::field(std::uint32_t slot) const
+{
+	return FieldView(get_argument(0), slot);
+}
+
+FieldView AsyncFuncCallState::field(FieldSymbol* field) const
+{
+	return FieldView(get_argument(0), field);
+}
+
 ObjectInstance AsyncFuncCallState::get_argument(std::size_t index) const
 {
 	if (m_frame == nullptr || index >= m_frame->get_argument_count())
@@ -240,14 +275,38 @@ ObjectInstance AsyncFuncCallState::get_argument(std::size_t index) const
 	return m_frame->get_local(static_cast<std::uint16_t>(index));
 }
 
+ObjectInstance AsyncFuncCallState::as_concrete(ObjectInstance value) const
+{
+	if (value.is_null())
+		return value;
+
+	const TypeShape* concrete = value.get_concrete_shape();
+	return concrete != nullptr ? value.retype(concrete) : value;
+}
+
 bool AsyncFuncCallState::get_boolean_argument(std::size_t index) const
 {
 	return get_argument(index).as_boolean();
 }
 
+bool AsyncFuncCallState::get_boolean_argument_or(std::size_t index, bool defaultValue) const
+{
+	return has_argument(index) ? get_boolean_argument(index) : defaultValue;
+}
+
+std::uint8_t AsyncFuncCallState::get_byte_argument(std::size_t index) const
+{
+	return static_cast<std::uint8_t>(get_argument(index).as_integer());
+}
+
 std::int64_t AsyncFuncCallState::get_integer_argument(std::size_t index) const
 {
 	return get_argument(index).as_integer();
+}
+
+std::int64_t AsyncFuncCallState::get_integer_argument_or(std::size_t index, std::int64_t defaultValue) const
+{
+	return has_argument(index) ? get_integer_argument(index) : defaultValue;
 }
 
 double AsyncFuncCallState::get_float_argument(std::size_t index) const
@@ -274,6 +333,27 @@ std::wstring_view AsyncFuncCallState::get_string_argument(std::size_t index) con
 	std::int64_t length = instance.as_length();
 	const wchar_t* data = reinterpret_cast<const wchar_t*>(instance.get_memory() + sizeof(std::int64_t));
 	return std::wstring_view(data, static_cast<std::size_t>(length));
+}
+
+ObjectInstance AsyncFuncCallState::allocate_instance(StructSymbol* type, std::span<StructSymbol* const> genericArgs)
+{
+	const TypeShape* shape = get_type_shape(type, genericArgs);
+	return m_vm.get_collector().allocate_instance(shape);
+}
+
+ObjectInstance AsyncFuncCallState::allocate_array(StructSymbol* elementType, std::int64_t length)
+{
+	return m_vm.get_collector().allocate_array(elementType, length);
+}
+
+ObjectInstance AsyncFuncCallState::allocate_byte_array(std::int64_t length)
+{
+	return m_vm.get_collector().allocate_byte_array(length);
+}
+
+ObjectInstance AsyncFuncCallState::create_string(std::wstring_view value)
+{
+	return m_vm.create_string(value);
 }
 
 void AsyncFuncCallState::complete()

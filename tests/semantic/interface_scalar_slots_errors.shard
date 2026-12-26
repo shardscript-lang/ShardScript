@@ -2,7 +2,7 @@ using stdio;
 
 struct Tag : IPrintable
 {
-    public func ToString() -> string
+    public func to_string() -> string
     {
         return "tag";
     }

@@ -43,8 +43,8 @@ void SymbolTable::resolve_equality()
 	StructSymbol* comparable = static_cast<StructSymbol*>(get_standard_type(StandardTypes::IComparable));
 
 	// registered in the root namespace, which doubles as the extension surface:
-	// 'Equals(left, right)' and 'left.Equals(right)' both resolve
-	MethodSymbol* equals = m_arena.emplace_obj<MethodSymbol>(L"Equals", m_rootNamespace);
+	// 'equals(left, right)' and 'left.equals(right)' both resolve
+	MethodSymbol* equals = m_arena.emplace_obj<MethodSymbol>(L"equals", m_rootNamespace);
 	equals->set_calling_convention(CallingConvention::NativeSync);
 	equals->set_function_pointer(reinterpret_cast<void*>(&equality_equals));
 	equals->set_return_type(m_boolean);

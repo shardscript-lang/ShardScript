@@ -423,6 +423,7 @@ void TypeShapeCache::build(TypeShape* shape, SemanticModel& model)
 		// non-nullable scalar fields sit directly inside the object payload; only
 		// references and nullable scalar cells occupy a pointer slot
 		offset += slot.isInline ? slot.fieldShape->get_size() : sizeof(void*);
+		field->set_slot_index(static_cast<std::uint32_t>(shape->m_slots.size()));
 		shape->m_slots.push_back(slot);
 	}
 

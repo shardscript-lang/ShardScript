@@ -49,3 +49,18 @@ void FieldSymbol::set_enum_value(std::int64_t enumValue)
 {
 	m_enumValue = enumValue;
 }
+
+bool FieldSymbol::has_slot_index() const
+{
+	return m_slotIndex != InvalidSlot;
+}
+
+std::uint32_t FieldSymbol::get_slot_index() const
+{
+	return m_slotIndex;
+}
+
+void FieldSymbol::set_slot_index(std::uint32_t slotIndex)
+{
+	m_slotIndex = slotIndex;
+}

@@ -139,7 +139,7 @@ namespace
 
 	void make_hashable(SymbolTable& table, StructSymbol* symbol, StructSymbol* hashable, FuncHandler callback)
 	{
-		MethodSymbol* getHashCode = table.emplace<MethodSymbol>(L"GetHashCode", symbol);
+		MethodSymbol* getHashCode = table.emplace<MethodSymbol>(L"get_hash_code", symbol);
 		getHashCode->set_return_type(table.get_integer_primitive());
 		getHashCode->set_accesibility(ACS_PUBLIC);
 		getHashCode->set_linking(LINK_INSTANCE);
@@ -153,7 +153,7 @@ namespace
 
 	void make_comparable(SymbolTable& table, StructSymbol* symbol, StructSymbol* comparable, FuncHandler callback)
 	{
-		MethodSymbol* compareTo = table.emplace<MethodSymbol>(L"CompareTo", symbol);
+		MethodSymbol* compareTo = table.emplace<MethodSymbol>(L"compare_to", symbol);
 		compareTo->set_return_type(table.get_integer_primitive());
 		compareTo->set_accesibility(ACS_PUBLIC);
 		compareTo->set_linking(LINK_INSTANCE);

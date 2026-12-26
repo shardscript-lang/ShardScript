@@ -2,7 +2,7 @@ using stdio;
 
 async func Delayed() -> void
 {
-    await Task.Delay(10);
+    await Task.delay(10);
     println(1);
 }
 

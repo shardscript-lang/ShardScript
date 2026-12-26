@@ -804,14 +804,35 @@ SymbolBuilder<PropertySymbol>& SymbolBuilder<PropertySymbol>::add_attribute(std:
 	return *this;
 }
 
+SymbolBuilder<PropertySymbol>& SymbolBuilder<PropertySymbol>::set_instance_escape(EscapeContract escapeContract)
+{
+	m_instanceEscape = escapeContract;
+
+	if (AccessorSymbol* getter = m_symbol->get_getter())
+		getter->set_instance_escape_contract(escapeContract);
+
+	if (AccessorSymbol* setter = m_symbol->get_setter())
+		setter->set_instance_escape_contract(escapeContract);
+
+	return *this;
+}
+
 SymbolBuilder<AccessorSymbol> SymbolBuilder<PropertySymbol>::add_getter(SymbolAccesibility access)
 {
-	return SymbolBuilder<AccessorSymbol>(*m_table, true, access, m_symbol);
+	SymbolBuilder<AccessorSymbol> builder(*m_table, true, access, m_symbol);
+	if (m_instanceEscape.has_value())
+		builder.set_instance_escape(*m_instanceEscape);
+
+	return builder;
 }
 
 SymbolBuilder<AccessorSymbol> SymbolBuilder<PropertySymbol>::add_setter(SymbolAccesibility access)
 {
-	return SymbolBuilder<AccessorSymbol>(*m_table, false, access, m_symbol);
+	SymbolBuilder<AccessorSymbol> builder(*m_table, false, access, m_symbol);
+	if (m_instanceEscape.has_value())
+		builder.set_instance_escape(*m_instanceEscape);
+
+	return builder;
 }
 
 // =========================================================================
@@ -845,16 +866,31 @@ SymbolBuilder<IndexatorSymbol>& SymbolBuilder<IndexatorSymbol>::add_attribute(st
 	return *this;
 }
 
+SymbolBuilder<IndexatorSymbol>& SymbolBuilder<IndexatorSymbol>::set_instance_escape(EscapeContract escapeContract)
+{
+	m_instanceEscape = escapeContract;
+
+	if (AccessorSymbol* getter = m_symbol->get_getter())
+		getter->set_instance_escape_contract(escapeContract);
+
+	if (AccessorSymbol* setter = m_symbol->get_setter())
+		setter->set_instance_escape_contract(escapeContract);
+
+	return *this;
+}
+
 SymbolBuilder<AccessorSymbol> SymbolBuilder<IndexatorSymbol>::add_getter(SymbolAccesibility access)
 {
 	AccessorSymbol* accessor = m_table->emplace<AccessorSymbol>(L"get", m_symbol);
 	accessor->set_return_type(m_symbol->get_return_type());
 	accessor->set_linking(m_symbol->get_linking());
 	accessor->set_accesibility(access);
+	if (m_instanceEscape.has_value())
+		accessor->set_instance_escape_contract(*m_instanceEscape);
 
 	for (ParameterSymbol* parameter : m_symbol->get_parameters())
 	{
-		ParameterSymbol* copy = m_factory.create_parameter(parameter->get_name(), accessor, parameter->get_type());
+		ParameterSymbol* copy = m_factory.create_parameter(parameter->get_name(), accessor, parameter->get_type(), parameter->get_escape_contract());
 		accessor->on_symbol_declared(copy);
 	}
 
@@ -868,10 +904,12 @@ SymbolBuilder<AccessorSymbol> SymbolBuilder<IndexatorSymbol>::add_setter(SymbolA
 	accessor->set_return_type(m_table->get_void_primitive());
 	accessor->set_linking(m_symbol->get_linking());
 	accessor->set_accesibility(access);
+	if (m_instanceEscape.has_value())
+		accessor->set_instance_escape_contract(*m_instanceEscape);
 
 	for (ParameterSymbol* parameter : m_symbol->get_parameters())
 	{
-		ParameterSymbol* copy = m_factory.create_parameter(parameter->get_name(), accessor, parameter->get_type());
+		ParameterSymbol* copy = m_factory.create_parameter(parameter->get_name(), accessor, parameter->get_type(), parameter->get_escape_contract());
 		accessor->on_symbol_declared(copy);
 	}
 

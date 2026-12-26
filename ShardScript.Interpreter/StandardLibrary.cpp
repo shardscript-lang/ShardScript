@@ -180,7 +180,7 @@ namespace
 		MethodSymbol* contract = static_cast<MethodSymbol*>(table.get_standard_type(StandardTypes::IPrintable_ToString));
 		if (contract == nullptr)
 		{
-			state.get_vm().raise_runtime_exception(L"IPrintable.ToString is not available in this program image");
+			state.get_vm().raise_runtime_exception(L"IPrintable.to_string is not available in this program image");
 			return;
 		}
 

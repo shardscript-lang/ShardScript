@@ -262,9 +262,39 @@ CallStackFrame* FuncCallState::get_frame() const
 	return m_frame;
 }
 
+GarbageCollector& FuncCallState::get_collector() const
+{
+	return m_vm.get_collector();
+}
+
+SymbolTable& FuncCallState::get_symbol_table() const
+{
+	return m_vm.get_model().get_table();
+}
+
+const TypeShape* FuncCallState::get_type_shape(StructSymbol* type, std::span<StructSymbol* const> genericArgs) const
+{
+	return m_vm.get_pragmatic().find_or_create_type_shape(m_vm.get_model(), type, genericArgs);
+}
+
+bool FuncCallState::has_exception() const
+{
+	return m_frame != nullptr && m_frame->get_interruption() == InterruptionReason::ExceptionRaised;
+}
+
 std::size_t FuncCallState::get_argument_count() const
 {
 	return m_frame != nullptr ? m_frame->get_argument_count() : 0;
+}
+
+bool FuncCallState::has_argument(std::size_t index) const
+{
+	return index < get_argument_count();
+}
+
+ObjectInstance FuncCallState::self() const
+{
+	return get_argument(0);
 }
 
 ObjectInstance FuncCallState::get_argument(std::size_t index) const
@@ -273,6 +303,15 @@ ObjectInstance FuncCallState::get_argument(std::size_t index) const
 		throw std::out_of_range("argument index out of range");
 
 	return m_frame->get_local(static_cast<std::uint16_t>(index));
+}
+
+ObjectInstance FuncCallState::as_concrete(ObjectInstance value) const
+{
+	if (value.is_null())
+		return value;
+
+	const TypeShape* concrete = value.get_concrete_shape();
+	return concrete != nullptr ? value.retype(concrete) : value;
 }
 
 Borrowed<ObjectInstance> FuncCallState::borrow_argument(std::size_t index) const
@@ -295,9 +334,19 @@ Bounded<ObjectInstance> FuncCallState::store_field(std::uint32_t slot, ObjectIns
 	return Bounded<ObjectInstance>(value);
 }
 
+Bounded<ObjectInstance> FuncCallState::store_field(FieldSymbol* field, ObjectInstance value) const
+{
+	return store_field(ObjectInstance::resolve_field_slot(field), value);
+}
+
 FieldView FuncCallState::field(std::uint32_t slot) const
 {
 	return FieldView(get_argument(0), slot);
+}
+
+FieldView FuncCallState::field(FieldSymbol* field) const
+{
+	return FieldView(get_argument(0), field);
 }
 
 ArrayView FuncCallState::array(ObjectInstance value) const
@@ -310,9 +359,24 @@ bool FuncCallState::get_boolean_argument(std::size_t index) const
 	return get_argument(index).as_boolean();
 }
 
+bool FuncCallState::get_boolean_argument_or(std::size_t index, bool defaultValue) const
+{
+	return has_argument(index) ? get_boolean_argument(index) : defaultValue;
+}
+
+std::uint8_t FuncCallState::get_byte_argument(std::size_t index) const
+{
+	return static_cast<std::uint8_t>(get_argument(index).as_integer());
+}
+
 std::int64_t FuncCallState::get_integer_argument(std::size_t index) const
 {
 	return get_argument(index).as_integer();
+}
+
+std::int64_t FuncCallState::get_integer_argument_or(std::size_t index, std::int64_t defaultValue) const
+{
+	return has_argument(index) ? get_integer_argument(index) : defaultValue;
 }
 
 double FuncCallState::get_float_argument(std::size_t index) const
@@ -339,6 +403,24 @@ std::wstring_view FuncCallState::get_string_argument(std::size_t index) const
 	std::int64_t length = instance.as_length();
 	const wchar_t* data = reinterpret_cast<const wchar_t*>(instance.get_memory() + sizeof(std::int64_t));
 	return std::wstring_view(data, static_cast<std::size_t>(length));
+}
+
+bool FuncCallState::check_slice(ObjectInstance array, std::int64_t offset, std::int64_t count)
+{
+	if (array.is_null())
+	{
+		throw_null_reference(L"buffer is null");
+		return false;
+	}
+
+	const std::int64_t length = array.array_length();
+	if (offset < 0 || count < 0 || offset + count > length)
+	{
+		throw_index_out_of_range(L"offset and count were out of bounds");
+		return false;
+	}
+
+	return true;
 }
 
 bool FuncCallState::is_nullable_argument(std::size_t index) const
@@ -567,6 +649,21 @@ void FuncCallState::propagate(ObjectInstance exception)
 	m_vm.raise_exception(exception);
 }
 
+bool FuncCallState::try_propagate(const InvokeResult& result)
+{
+	if (result.is_ok())
+		return false;
+
+	propagate(result.get_exception());
+	return true;
+}
+
+ObjectInstance FuncCallState::allocate_instance(StructSymbol* type, std::span<StructSymbol* const> genericArgs)
+{
+	const TypeShape* shape = get_type_shape(type, genericArgs);
+	return m_vm.get_collector().allocate_instance(shape);
+}
+
 ObjectInstance FuncCallState::allocate_array(StructSymbol* elementType, std::int64_t length)
 {
 	return m_vm.get_collector().allocate_array(elementType, length);
@@ -575,6 +672,39 @@ ObjectInstance FuncCallState::allocate_array(StructSymbol* elementType, std::int
 ObjectInstance FuncCallState::allocate_byte_array(std::int64_t length)
 {
 	return m_vm.get_collector().allocate_byte_array(length);
+}
+
+ObjectInstance FuncCallState::create_string(std::wstring_view value)
+{
+	return m_vm.create_string(value);
+}
+
+ObjectInstance FuncCallState::box_boolean(bool value)
+{
+	ObjectInstance instance = m_vm.get_collector().allocate_instance(m_vm.get_primitive_shapes().boolean);
+	instance.write_boolean(value);
+	return instance;
+}
+
+ObjectInstance FuncCallState::box_byte(std::uint8_t value)
+{
+	ObjectInstance instance = m_vm.get_collector().allocate_instance(m_vm.get_primitive_shapes().byte);
+	std::memcpy(instance.get_memory(), &value, sizeof(std::uint8_t));
+	return instance;
+}
+
+ObjectInstance FuncCallState::box_integer(std::int64_t value)
+{
+	ObjectInstance instance = m_vm.get_collector().allocate_instance(m_vm.get_primitive_shapes().integer);
+	instance.write_integer(value);
+	return instance;
+}
+
+ObjectInstance FuncCallState::box_float(double value)
+{
+	ObjectInstance instance = m_vm.get_collector().allocate_instance(m_vm.get_primitive_shapes().floatReal);
+	instance.write_float(value);
+	return instance;
 }
 
 void FuncCallState::throw_exception(StructSymbol* exceptionType, std::wstring_view message)

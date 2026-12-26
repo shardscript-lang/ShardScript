@@ -9,7 +9,7 @@ struct Label : IPrintable
         this.Text = text;
     }
 
-    public func ToString() -> string
+    public func to_string() -> string
     {
         return this.Text;
     }

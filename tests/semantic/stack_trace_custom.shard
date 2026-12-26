@@ -10,7 +10,7 @@ struct CustomError : IThrowable
         get { return storedMessage; }
     }
 
-    public stack_trace -> string
+    public stackTrace -> string
     {
         get { return storedTrace; }
         set { storedTrace = value; }
@@ -30,6 +30,6 @@ func Main() -> void
     }
     catch error: CustomError
     {
-        println(error.stack_trace);
+        println(error.stackTrace);
     }
 }

@@ -2,6 +2,6 @@ using stdio;
 
 func Main() -> void
 {
-    await Task.Delay(1);
+    await Task.delay(1);
     println(1);
 }

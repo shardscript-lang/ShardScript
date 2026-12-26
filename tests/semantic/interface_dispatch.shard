@@ -43,7 +43,7 @@ struct Resource : IDisposable
 {
     public Closed: bool;
 
-    public func Dispose() -> void
+    public func dispose() -> void
     {
         this.Closed = true;
     }
@@ -60,7 +60,7 @@ func Show(item: IWidget) -> void
 
 func Cleanup(item: IDisposable) -> void
 {
-    item.Dispose();
+    item.dispose();
 }
 
 func Main() -> void

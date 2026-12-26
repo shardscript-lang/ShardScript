@@ -9,6 +9,7 @@
 #include <shard/libframework/ArrayView.hpp>
 #include <shard/libframework/FieldView.hpp>
 #include <shard/libframework/NativeHandlers.hpp>
+#include <shard/libframework/ScopedPin.hpp>
 #include <shard/libframework/Sink.hpp>
 
 #include <shard/semantic/symbols/ConstructorSymbol.hpp>
@@ -171,6 +172,16 @@ namespace shard
 
 		VirtualMachine& get_vm() const;
 		CallStackFrame* get_frame() const;
+		GarbageCollector& get_collector() const;
+		SymbolTable& get_symbol_table() const;
+		const TypeShape* get_type_shape(StructSymbol* type, std::span<StructSymbol* const> genericArgs = {}) const;
+		bool has_exception() const;
+
+		/// <summary>
+		/// Pins a native local on the collector for the enclosing C++ scope so a subsequent
+		/// allocation cannot reclaim it before it is stored or returned.
+		/// </summary>
+		[[nodiscard]] ScopedPin pin(ObjectInstance value) const;
 
 		// ---- type arguments ----------------------------------------------------
 
@@ -181,7 +192,10 @@ namespace shard
 		// ---- arguments ---------------------------------------------------------
 
 		std::size_t get_argument_count() const;
+		bool has_argument(std::size_t index) const;
+		ObjectInstance self() const;
 		ObjectInstance get_argument(std::size_t index) const;
+		ObjectInstance as_concrete(ObjectInstance value) const;
 
 		/// <summary>
 		/// An argument with the claim its storage actually supports: valid for this call and no
@@ -201,12 +215,14 @@ namespace shard
 		/// as the claim the store just established.
 		/// </summary>
 		Bounded<ObjectInstance> store_field(std::uint32_t slot, ObjectInstance value) const;
+		Bounded<ObjectInstance> store_field(FieldSymbol* field, ObjectInstance value) const;
 
 		/// <summary>
 		/// One field of the receiver, for reading and for scalar writes that never needed a
 		/// claim: the same instance store_field writes a reference into.
 		/// </summary>
 		FieldView field(std::uint32_t slot) const;
+		FieldView field(FieldSymbol* field) const;
 
 		/// <summary>
 		/// An array seen as its length and its elements: a field's array, an argument, or one the
@@ -215,11 +231,20 @@ namespace shard
 		ArrayView array(ObjectInstance value) const;
 
 		bool get_boolean_argument(std::size_t index) const;
+		bool get_boolean_argument_or(std::size_t index, bool defaultValue) const;
+		std::uint8_t get_byte_argument(std::size_t index) const;
 		std::int64_t get_integer_argument(std::size_t index) const;
+		std::int64_t get_integer_argument_or(std::size_t index, std::int64_t defaultValue) const;
 		double get_float_argument(std::size_t index) const;
 		std::uintptr_t get_nint_argument(std::size_t index) const;
 		wchar_t get_char_argument(std::size_t index) const;
 		std::wstring_view get_string_argument(std::size_t index) const;
+
+		/// <summary>
+		/// Validates that array is non-null and [offset, offset + count) fits within its length,
+		/// raising NullReferenceException or IndexOutOfRangeException on failure.
+		/// </summary>
+		bool check_slice(ObjectInstance array, std::int64_t offset, std::int64_t count);
 
 		/// <summary>
 		/// A nullable argument is either null or a pointer straight at the underlying value.
@@ -271,6 +296,12 @@ namespace shard
 		void propagate(ObjectInstance exception);
 
 		/// <summary>
+		/// Propagates the exception from a failed InvokeResult and returns true; returns false
+		/// when the invocation succeeded.
+		/// </summary>
+		bool try_propagate(const InvokeResult& result);
+
+		/// <summary>
 		/// Raises an instance of any IThrowable exception struct (standard or library-defined),
 		/// initializing its message and stack trace before propagating it on the active frame.
 		/// </summary>
@@ -305,8 +336,15 @@ namespace shard
 		/// <summary>
 		/// Allocates straight off the collector: the array type and both shapes resolve here.
 		/// </summary>
+		ObjectInstance allocate_instance(StructSymbol* type, std::span<StructSymbol* const> genericArgs = {});
 		ObjectInstance allocate_array(StructSymbol* elementType, std::int64_t length);
 		ObjectInstance allocate_byte_array(std::int64_t length);
+		ObjectInstance create_string(std::wstring_view value);
+
+		ObjectInstance box_boolean(bool value);
+		ObjectInstance box_byte(std::uint8_t value);
+		ObjectInstance box_integer(std::int64_t value);
+		ObjectInstance box_float(double value);
 
 		// ---- invocation --------------------------------------------------------
 

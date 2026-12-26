@@ -4,7 +4,7 @@ struct Label : IPrintable
 {
     public Marker: int;
 
-    public func ToString() -> string
+    public func to_string() -> string
     {
         return "label";
     }

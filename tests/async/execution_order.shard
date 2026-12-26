@@ -3,7 +3,7 @@ using stdio;
 async func Work() -> int
 {
     println(1);
-    await Task.Delay(20);
+    await Task.delay(20);
     println(2);
     return 5;
 }

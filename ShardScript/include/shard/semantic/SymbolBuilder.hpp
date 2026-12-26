@@ -27,6 +27,7 @@
 #include <gmt/Ref.hpp>
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -277,12 +278,15 @@ namespace shard
 	template<>
 	class SHARD_API SymbolBuilder<PropertySymbol> : public SymbolBuilderBase<PropertySymbol>
 	{
+		std::optional<EscapeContract> m_instanceEscape;
+
 	public:
 		SymbolBuilder(CompilationContext& context, std::wstring_view name, StructSymbol* type, SymbolLinking linking, SymbolAccesibility access, SyntaxSymbol* parent);
 		SymbolBuilder(SymbolTable& table, std::wstring_view name, StructSymbol* type, SymbolLinking linking, SymbolAccesibility access, SyntaxSymbol* parent);
 
 		SymbolBuilder<FieldSymbol> add_backing_field();
 		SymbolBuilder<PropertySymbol>& add_attribute(std::wstring_view name, std::span<const std::wstring_view> arguments = {});
+		SymbolBuilder<PropertySymbol>& set_instance_escape(EscapeContract escapeContract);
 		SymbolBuilder<AccessorSymbol> add_getter(SymbolAccesibility access = ACS_PUBLIC);
 		SymbolBuilder<AccessorSymbol> add_setter(SymbolAccesibility access = ACS_PUBLIC);
 	};
@@ -292,12 +296,15 @@ namespace shard
 	template<>
 	class SHARD_API SymbolBuilder<IndexatorSymbol> : public SymbolBuilderBase<IndexatorSymbol>
 	{
+		std::optional<EscapeContract> m_instanceEscape;
+
 	public:
 		SymbolBuilder(CompilationContext& context, std::wstring_view name, StructSymbol* type, SymbolLinking linking, SymbolAccesibility access, SyntaxSymbol* parent);
 		SymbolBuilder(SymbolTable& table, std::wstring_view name, StructSymbol* type, SymbolLinking linking, SymbolAccesibility access, SyntaxSymbol* parent);
 
 		SymbolBuilder<IndexatorSymbol>& add_parameter(std::wstring_view name, StructSymbol* type, EscapeContract escapeContract = EscapeContract::GLOBAL);
 		SymbolBuilder<IndexatorSymbol>& add_attribute(std::wstring_view name, std::span<const std::wstring_view> arguments = {});
+		SymbolBuilder<IndexatorSymbol>& set_instance_escape(EscapeContract escapeContract);
 
 		SymbolBuilder<AccessorSymbol> add_getter(SymbolAccesibility access = ACS_PUBLIC);
 		SymbolBuilder<AccessorSymbol> add_setter(SymbolAccesibility access = ACS_PUBLIC);

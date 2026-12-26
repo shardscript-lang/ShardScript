@@ -12,15 +12,15 @@ func Main() -> void
 	i: int = 0;
 	while (i < 400)
 	{
-		list.Add(400 - i);
+		list.add(400 - i);
 		i = i + 1;
 	}
 
-	values: int[] = list.ToArray();
+	values: int[] = list.to_array();
 	sorted: int[] = values.sort_by(|value: int| => value).collect();
 	println(sorted[0]);
 	println(sorted[399]);
 
-	big: List<int> = list.FindAll(|value: int| => value >= 200);
-	println(big.Count);
+	big: List<int> = list.find_all(|value: int| => value >= 200);
+	println(big.count);
 }

@@ -137,7 +137,7 @@ namespace
 		FieldSymbol* stackTraceField = make_backing_field(table, exception, L"_stackTrace");
 
 		make_throwable_property(table, exception, L"message", &exception_message_get);
-		make_throwable_property(table, exception, L"stack_trace", &exception_stack_trace_get, &exception_stack_trace_set);
+		make_throwable_property(table, exception, L"stackTrace", &exception_stack_trace_get, &exception_stack_trace_set);
 		make_exception_constructors(table, exception);
 
 		return { exception, messageField, stackTraceField };

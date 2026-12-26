@@ -8,6 +8,6 @@ async func Produce() -> int
 func Main() -> void
 {
     task := Produce();
-    chained := task.ContinueWith(| | => println(3));
+    chained := task.continue_with(| | => println(3));
     println(await chained);
 }

@@ -11,7 +11,7 @@ struct Counter : IEnumerable<int>
     public static Built: int;
     public static Dropped: int;
 
-    public func GetEnumerator() -> IEnumerator<int>
+    public func get_enumerator() -> IEnumerator<int>
     {
         e: CounterEnumerator = new CounterEnumerator();
         e.Index = this.From - 1;
@@ -30,13 +30,13 @@ struct CounterEnumerator : IEnumerator<int>
     public Index: int;
     public To: int;
 
-    public func MoveNext() -> bool
+    public func move_next() -> bool
     {
         this.Index = this.Index + 1;
         return this.Index < this.To;
     }
 
-    public Current -> int
+    public current -> int
     {
         get { return this.Index; }
     }
@@ -46,7 +46,7 @@ struct Stepper : IEnumerable<int>
 {
     public From: int;
 
-    public func GetEnumerator() -> IEnumerator<int>
+    public func get_enumerator() -> IEnumerator<int>
     {
         e: CounterEnumerator = new CounterEnumerator();
         e.Index = this.From - 1;
@@ -87,10 +87,10 @@ func Main() -> void
     // the same loop through an interface-typed range: one vtable lookup per call
     println(Total(sequence));
 
-    // an indexable collection (Count + an indexator, no interface declared)
+    // an indexable collection (count + an indexator, no interface declared)
     list: List<int> = new List<int>();
-    list.Add(7);
-    list.Add(8);
+    list.add(7);
+    list.add(8);
     for value in list { print(value); }
     println("");
 

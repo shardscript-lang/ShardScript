@@ -2,7 +2,7 @@ using stdio;
 
 async func Slow() -> void
 {
-    await Task.Delay(20);
+    await Task.delay(20);
     println(99);
 }
 
@@ -23,6 +23,6 @@ func Main() -> void
         println(1);
     }
 
-    await Task.Delay(60);
+    await Task.delay(60);
     println(2);
 }

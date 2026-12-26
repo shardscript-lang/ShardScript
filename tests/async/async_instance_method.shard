@@ -6,7 +6,7 @@ struct Counter
 
     public async func Get() -> int
     {
-        await Task.Delay(1);
+        await Task.delay(1);
         return this.number;
     }
 }

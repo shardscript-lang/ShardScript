@@ -2,6 +2,7 @@
 #include <shard/Definitions.hpp>
 
 #include <shard/libframework/ArrayView.hpp>
+#include <shard/pragmatic/TypeShape.hpp>
 #include <shard/runtime/ObjectInstance.hpp>
 
 #include <cstdint>
@@ -26,6 +27,9 @@ namespace shard
 		FieldView(ObjectInstance instance, std::uint32_t slot)
 			: m_instance(instance), m_slot(slot) { }
 
+		FieldView(ObjectInstance instance, FieldSymbol* field)
+			: m_instance(instance), m_slot(ObjectInstance::resolve_field_slot(field)) { }
+
 		// ---- methods -----------------------------------------------------------
 
 		bool is_null() const
@@ -43,8 +47,11 @@ namespace shard
 				return ObjectInstance::null();
 
 			ObjectInstance value = m_instance.get_field(m_slot);
-			if (value.get_shape() != nullptr && value.get_shape()->is_reference())
-				return value.retype(value.get_shape());
+			if (!value.is_null() && value.get_shape() != nullptr && value.get_shape()->is_reference())
+			{
+				const TypeShape* concrete = value.get_concrete_shape();
+				return value.retype(concrete != nullptr ? concrete : value.get_shape());
+			}
 
 			return value;
 		}

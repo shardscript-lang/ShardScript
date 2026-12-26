@@ -116,7 +116,7 @@ void SymbolTable::resolve_async_types()
 
 	FieldSymbol* taskStateField = taskBuilder.add_field(L"_state", taskState, LINK_INSTANCE, ACS_PRIVATE);
 
-	MethodSymbol* delayMethod = taskBuilder.add_method(L"Delay", task, LINK_STATIC)
+	MethodSymbol* delayMethod = taskBuilder.add_method(L"delay", task, LINK_STATIC)
 		.add_parameter(L"milliseconds", integerType, EscapeContract::BORROWED_REFERENCE)
 		.set_callback(&task_delay)
 		.get();
@@ -143,13 +143,13 @@ void SymbolTable::resolve_async_types()
 	// ---- ContinueWith extensions -----------------------------------------
 	// a static function whose first parameter is the receiver binds as an
 	// extension call: 'task.ContinueWith(continuation)'
-	MethodSymbol* continueMethod = SymbolBuilder<MethodSymbol>(*this, L"ContinueWith", task, LINK_STATIC, ACS_PUBLIC, m_rootNamespace)
+	MethodSymbol* continueMethod = SymbolBuilder<MethodSymbol>(*this, L"continue_with", task, LINK_STATIC, ACS_PUBLIC, m_rootNamespace)
 		.add_parameter(L"task", task, EscapeContract::BORROWED_REFERENCE)
 		.add_parameter(L"continuation", actionBuilder.get(), EscapeContract::GLOBAL)
 		.set_callback(&task_continue_with)
 		.get();
 
-	SymbolBuilder<MethodSymbol> continueGeneric(*this, L"ContinueWith", task, LINK_STATIC, ACS_PUBLIC, m_rootNamespace);
+	SymbolBuilder<MethodSymbol> continueGeneric(*this, L"continue_with", task, LINK_STATIC, ACS_PUBLIC, m_rootNamespace);
 	TypeParameterSymbol* continueTParameter = continueGeneric.add_type_parameter(L"T").get();
 	StructSymbol* continueArguments[1] = { continueTParameter };
 	GenericTypeSymbol* continueTaskType = find_or_create_generic_type(taskT, std::span<StructSymbol* const>(continueArguments, 1));
@@ -180,12 +180,12 @@ void SymbolTable::resolve_async_types()
 		.set_callback(&task_completion_source_ctor)
 		.get();
 
-	MethodSymbol* setResultMethod = completionSourceBuilder.add_method(L"SetResult", voidType, LINK_INSTANCE)
+	MethodSymbol* setResultMethod = completionSourceBuilder.add_method(L"set_result", voidType, LINK_INSTANCE)
 		.add_parameter(L"result", completionTParameter, EscapeContract::INSTANCE_BOUNDED)
 		.set_callback(&task_completion_source_set_result)
 		.get();
 
-	MethodSymbol* setExceptionMethod = completionSourceBuilder.add_method(L"SetException", voidType, LINK_INSTANCE)
+	MethodSymbol* setExceptionMethod = completionSourceBuilder.add_method(L"set_exception", voidType, LINK_INSTANCE)
 		.add_parameter(L"exception", throwableType, EscapeContract::INSTANCE_BOUNDED)
 		.set_callback(&task_completion_source_set_exception)
 		.get();

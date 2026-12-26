@@ -65,7 +65,7 @@ void SymbolTable::resolve_interfaces()
 		message->set_accesibility(ACS_PUBLIC);
 		message->set_linking(LINK_INSTANCE);
 
-		PropertySymbol* stackTrace = m_arena.emplace_obj<PropertySymbol>(L"stack_trace", SyntaxKind::PropertyDeclaration, throwable);
+		PropertySymbol* stackTrace = m_arena.emplace_obj<PropertySymbol>(L"stackTrace", SyntaxKind::PropertyDeclaration, throwable);
 		stackTrace->set_return_type(m_string);
 		stackTrace->set_accesibility(ACS_PUBLIC);
 		stackTrace->set_linking(LINK_INSTANCE);
@@ -87,7 +87,7 @@ void SymbolTable::resolve_interfaces()
 	// IDisposable
 	{
 		InterfaceSymbol* disposable = m_arena.emplace_obj<InterfaceSymbol>(L"IDisposable", m_rootNamespace);
-		MethodSymbol* dispose = make_virtual_method(*this, disposable, L"Dispose", m_void);
+		MethodSymbol* dispose = make_virtual_method(*this, disposable, L"dispose", m_void);
 
 		m_rootNamespace->members.push_back(disposable);
 		set_standard_type(StandardTypes::IDisposable, disposable);
@@ -97,7 +97,7 @@ void SymbolTable::resolve_interfaces()
 	// IPrintable
 	{
 		InterfaceSymbol* printable = m_arena.emplace_obj<InterfaceSymbol>(L"IPrintable", m_rootNamespace);
-		MethodSymbol* toString = make_virtual_method(*this, printable, L"ToString", m_string);
+		MethodSymbol* toString = make_virtual_method(*this, printable, L"to_string", m_string);
 
 		m_rootNamespace->members.push_back(printable);
 		set_standard_type(StandardTypes::IPrintable, printable);
@@ -113,9 +113,9 @@ void SymbolTable::resolve_interfaces()
 		enumeratorT = m_arena.emplace_obj<TypeParameterSymbol>(L"T", enumerator);
 		enumerator->type_parameters.push_back(enumeratorT);
 
-		MethodSymbol* moveNext = make_virtual_method(*this, enumerator, L"MoveNext", m_boolean);
+		MethodSymbol* moveNext = make_virtual_method(*this, enumerator, L"move_next", m_boolean);
 
-		PropertySymbol* current = m_arena.emplace_obj<PropertySymbol>(L"Current", SyntaxKind::PropertyDeclaration, enumerator);
+		PropertySymbol* current = m_arena.emplace_obj<PropertySymbol>(L"current", SyntaxKind::PropertyDeclaration, enumerator);
 		current->set_return_type(enumeratorT);
 		current->set_accesibility(ACS_PUBLIC);
 		current->set_linking(LINK_INSTANCE);
@@ -138,7 +138,7 @@ void SymbolTable::resolve_interfaces()
 
 		std::array<StructSymbol*, 1> enumeratorArgs = { enumerableT };
 		GenericTypeSymbol* enumeratorType = find_or_create_generic_type(enumerator, enumeratorArgs);
-		MethodSymbol* getEnumerator = make_virtual_method(*this, enumerable, L"GetEnumerator", enumeratorType);
+		MethodSymbol* getEnumerator = make_virtual_method(*this, enumerable, L"get_enumerator", enumeratorType);
 
 		m_rootNamespace->members.push_back(enumerable);
 		set_standard_type(StandardTypes::IEnumerable, enumerable);
@@ -148,7 +148,7 @@ void SymbolTable::resolve_interfaces()
 	// IHashable
 	{
 		InterfaceSymbol* hashable = m_arena.emplace_obj<InterfaceSymbol>(L"IHashable", m_rootNamespace);
-		MethodSymbol* getHashCode = make_virtual_method(*this, hashable, L"GetHashCode", m_integer);
+		MethodSymbol* getHashCode = make_virtual_method(*this, hashable, L"get_hash_code", m_integer);
 
 		m_rootNamespace->members.push_back(hashable);
 		set_standard_type(StandardTypes::IHashable, hashable);
@@ -162,7 +162,7 @@ void SymbolTable::resolve_interfaces()
 		TypeParameterSymbol* comparableT = m_arena.emplace_obj<TypeParameterSymbol>(L"T", comparable);
 		comparable->type_parameters.push_back(comparableT);
 
-		MethodSymbol* compareTo = make_virtual_method(*this, comparable, L"CompareTo", m_integer);
+		MethodSymbol* compareTo = make_virtual_method(*this, comparable, L"compare_to", m_integer);
 
 		ParameterSymbol* other = m_arena.emplace_obj<ParameterSymbol>(L"other", compareTo);
 		other->set_type(comparableT);

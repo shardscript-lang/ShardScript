@@ -14,12 +14,12 @@ func Assert(cond: bool, msg: string) -> void
 
 func HashOf<T>(value: T) -> int where T : IHashable
 {
-	return value.GetHashCode();
+	return value.get_hash_code();
 }
 
 func CompareOf<T>(left: T, right: T) -> int where T : IComparable<T>
 {
-	return left.CompareTo(right);
+	return left.compare_to(right);
 }
 
 func TestPrimitiveHashes() -> void
@@ -51,29 +51,29 @@ func TestComparableThroughConstraint() -> void
 func TestDirectCalls() -> void
 {
 	number: int = 5;
-	try Assert(number.GetHashCode() == 5, "direct int hash");
-	try Assert(number.CompareTo(9) == -1, "int CompareTo less");
-	try Assert("a".CompareTo("b") == -1 and "b".CompareTo("a") == 1, "string CompareTo");
-	try Assert(true.CompareTo(false) == 1 and false.CompareTo(true) == -1, "bool CompareTo");
-	try Assert(1.5.CompareTo(2.5) == -1 and 2.5.CompareTo(1.5) == 1, "float CompareTo");
-	try Assert('a'.CompareTo('b') == -1, "char CompareTo");
+	try Assert(number.get_hash_code() == 5, "direct int hash");
+	try Assert(number.compare_to(9) == -1, "int CompareTo less");
+	try Assert("a".compare_to("b") == -1 and "b".compare_to("a") == 1, "string CompareTo");
+	try Assert(true.compare_to(false) == 1 and false.compare_to(true) == -1, "bool CompareTo");
+	try Assert(1.5.compare_to(2.5) == -1 and 2.5.compare_to(1.5) == 1, "float CompareTo");
+	try Assert('a'.compare_to('b') == -1, "char CompareTo");
 
 	println("TestDirectCalls passed");
 }
 
 func TestEqualsExtension() -> void
 {
-	try Assert(Equals(5, 5), "global Equals on int");
-	try Assert(!Equals(5, 6), "global Equals separates ints");
-	try Assert(Equals("same", "same") and !Equals("same", "other"), "global Equals on string");
-	try Assert(Equals(true, true) and !Equals(true, false), "global Equals on bool");
-	try Assert(Equals('a', 'a') and !Equals('a', 'b'), "global Equals on char");
-	try Assert(Equals(1.5, 1.5) and !Equals(1.5, 2.5), "global Equals on float");
+	try Assert(equals(5, 5), "global Equals on int");
+	try Assert(!equals(5, 6), "global Equals separates ints");
+	try Assert(equals("same", "same") and !equals("same", "other"), "global Equals on string");
+	try Assert(equals(true, true) and !equals(true, false), "global Equals on bool");
+	try Assert(equals('a', 'a') and !equals('a', 'b'), "global Equals on char");
+	try Assert(equals(1.5, 1.5) and !equals(1.5, 2.5), "global Equals on float");
 
 	number: int = 7;
-	try Assert(number.Equals(7) and !number.Equals(8), "Equals as an extension");
+	try Assert(number.equals(7) and !number.equals(8), "Equals as an extension");
 	text: string = "shard";
-	try Assert(text.Equals("shard") and !text.Equals("other"), "Equals extension on string");
+	try Assert(text.equals("shard") and !text.equals("other"), "Equals extension on string");
 
 	println("TestEqualsExtension passed");
 }

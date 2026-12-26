@@ -99,9 +99,18 @@ const TypeShape* ObjectInstance::get_concrete_shape() const
 
 std::uint32_t ObjectInstance::resolve_field_slot(FieldSymbol* field)
 {
+	if (field == nullptr)
+		throw std::invalid_argument("field symbol is null");
+
+	if (field->has_slot_index())
+		return field->get_slot_index();
+
+	if (field->get_linking() == LINK_STATIC)
+		throw std::invalid_argument("cannot access static field as an instance slot");
+
 	StructSymbol* owner = gmt::as<StructSymbol>(field->get_parent());
 	if (owner == nullptr)
-		return 0;
+		throw std::invalid_argument("field symbol has no owning struct");
 
 	std::uint32_t ordinal = 0;
 	for (FieldSymbol* candidate : owner->fields)
@@ -113,12 +122,15 @@ std::uint32_t ObjectInstance::resolve_field_slot(FieldSymbol* field)
 			continue;
 
 		if (candidate == field)
+		{
+			field->set_slot_index(ordinal);
 			return ordinal;
+		}
 
 		++ordinal;
 	}
 
-	return 0;
+	throw std::invalid_argument("field symbol was not found in its owning struct");
 }
 
 ObjectInstance ObjectInstance::get_field(std::uint32_t slot) const
@@ -267,6 +279,11 @@ void ObjectInstance::set_scalar_field(std::uint32_t slot, const ObjectInstance& 
 	std::memcpy(fieldPointer, value.get_memory(), info.fieldShape->get_size());
 }
 
+void ObjectInstance::set_scalar_field(FieldSymbol* field, const ObjectInstance& value)
+{
+	set_scalar_field(resolve_field_slot(field), value);
+}
+
 void ObjectInstance::init_reference_field(std::uint32_t slot, const ObjectInstance& value)
 {
 	// the emitter proved this is the first store into a fresh object, so the
@@ -306,6 +323,11 @@ void ObjectInstance::init_reference_field(std::uint32_t slot, const ObjectInstan
 		std::byte* pointer = value.get_memory();
 		std::memcpy(fieldAddress, &pointer, sizeof(std::byte*));
 	}
+}
+
+void ObjectInstance::init_reference_field(FieldSymbol* field, const ObjectInstance& value)
+{
+	init_reference_field(resolve_field_slot(field), value);
 }
 
 void ObjectInstance::require_kind(std::uint32_t allowedKinds, const char* accessor) const

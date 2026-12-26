@@ -2,7 +2,7 @@ using stdio;
 
 struct Record
 {
-    public Count: int?;
+    public count: int?;
     public Tag: string;
     public Tail: int;
 }
@@ -15,22 +15,22 @@ struct Bag
 func Main() -> void
 {
     r: Record = new Record();
-    r.Count = 7;
+    r.count = 7;
     r.Tag = "x";
     r.Tail = 9;
-    println(r.Count != null);
-    println(r.Count ?? 0);
+    println(r.count != null);
+    println(r.count ?? 0);
     println(r.Tail);
     println(r.Tag);
 
-    r.Count = null;
-    println(r.Count != null);
+    r.count = null;
+    println(r.count != null);
 
     values: int?[] = new int?[3];
     values[0] = 1;
     values[1] = null;
     values[2] = 3;
-    println(values.Length);
+    println(values.length);
     println(values[0] ?? -1);
     println(values[1] != null);
     println(values[2] ?? -1);

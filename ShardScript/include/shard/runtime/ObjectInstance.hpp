@@ -19,8 +19,6 @@ namespace shard
 		std::byte* m_memory;
 		GarbageCollector* m_collector = nullptr;
 
-		static std::uint32_t resolve_field_slot(FieldSymbol* field);
-
 		std::byte* element_address(std::int64_t index) const;
 		const TypeShape* resolve_element_shape(const TypeShape* elementShape) const;
 
@@ -50,13 +48,17 @@ namespace shard
 
 		ObjectInstance retype(const TypeShape* shape) const { return ObjectInstance(shape, m_memory, m_collector); }
 
+		static std::uint32_t resolve_field_slot(FieldSymbol* field);
+
 		ObjectInstance get_field(std::uint32_t slot) const;
 		ObjectInstance get_field(FieldSymbol* field) const;
 		void set_field(std::uint32_t slot, const ObjectInstance& value);
 		void set_field(FieldSymbol* field, const ObjectInstance& value);
 
 		void set_scalar_field(std::uint32_t slot, const ObjectInstance& value);
+		void set_scalar_field(FieldSymbol* field, const ObjectInstance& value);
 		void init_reference_field(std::uint32_t slot, const ObjectInstance& value);
+		void init_reference_field(FieldSymbol* field, const ObjectInstance& value);
 
 		bool as_boolean() const;
 		std::int64_t as_integer() const;

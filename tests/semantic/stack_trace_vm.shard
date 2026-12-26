@@ -14,6 +14,6 @@ func Main() -> void
     catch error: DivideByZeroException
     {
         println(error.message);
-        println(error.stack_trace);
+        println(error.stackTrace);
     }
 }

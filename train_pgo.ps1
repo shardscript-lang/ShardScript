@@ -111,10 +111,16 @@ try {
     }
 
     # 2b. Native C++ plugin libraries, FFI, and GC workloads
-    $libWorkloads = @("alloc_churn.shard", "delegate_invoke_cost.shard", "linq_ops.shard", "stream_read_path.shard")
+    $libWorkloads = @(
+        "tests\libraries\alloc_churn.shard",
+        "tests\libraries\delegate_invoke_cost.shard",
+        "ShardScript.Framework\Linq\tests\linq_transforms.shard",
+        "ShardScript.Framework\Linq\tests\linq_ordering_and_sets.shard",
+        "ShardScript.Framework\Streams\tests\stream_read_path.shard"
+    )
     Write-Host ("  Running {0} framework library workloads..." -f $libWorkloads.Count)
-    foreach ($name in $libWorkloads) {
-        $script = Join-Path $RepoRoot ("tests\libraries\{0}" -f $name)
+    foreach ($relPath in $libWorkloads) {
+        $script = Join-Path $RepoRoot $relPath
         if (Test-Path $script) {
             Invoke-ShardTraining $ShardExe ($libArgs + @($script))
         }

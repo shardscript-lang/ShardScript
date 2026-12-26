@@ -13,8 +13,8 @@ func Main() -> void
     }
     catch error: IThrowable
     {
-        println(error.stack_trace);
-        error.stack_trace = "iface";
-        println(error.stack_trace);
+        println(error.stackTrace);
+        error.stackTrace = "iface";
+        println(error.stackTrace);
     }
 }
