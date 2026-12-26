@@ -1,6 +1,8 @@
 #include <shard/libframework/AsyncMutex.hpp>
 
-#include <uv.h>
+#if !defined(__EMSCRIPTEN__)
+	#include <uv.h>
+#endif
 
 #include <system_error>
 
@@ -8,6 +10,12 @@ using namespace shard;
 
 namespace
 {
+#if defined(__EMSCRIPTEN__)
+	std::uint64_t current_thread_token()
+	{
+		return 1;
+	}
+#else
 	constexpr std::size_t InlineStorageBytes = 64;
 	static_assert(InlineStorageBytes >= sizeof(uv_mutex_t), "the inline uv_mutex_t storage is too small on this platform");
 
@@ -31,6 +39,7 @@ namespace
 #endif
 		return token;
 	}
+#endif
 
 	[[noreturn]] void throw_deadlock(const char* message)
 	{
@@ -45,13 +54,17 @@ namespace
 
 AsyncMutex::AsyncMutex()
 {
+#if !defined(__EMSCRIPTEN__)
 	if (uv_mutex_init(as_mutex(m_storage)) != 0)
 		throw std::system_error(std::make_error_code(std::errc::not_enough_memory), "AsyncMutex: uv_mutex_init failed");
+#endif
 }
 
 AsyncMutex::~AsyncMutex()
 {
+#if !defined(__EMSCRIPTEN__)
 	uv_mutex_destroy(as_mutex(m_storage));
+#endif
 }
 
 void AsyncMutex::lock()
@@ -60,7 +73,9 @@ void AsyncMutex::lock()
 	if (m_owner.load(std::memory_order_relaxed) == self)
 		throw_deadlock("AsyncMutex::lock: already locked by this thread");
 
+#if !defined(__EMSCRIPTEN__)
 	uv_mutex_lock(as_mutex(m_storage));
+#endif
 	m_owner.store(self, std::memory_order_relaxed);
 }
 
@@ -70,8 +85,10 @@ bool AsyncMutex::try_lock()
 	if (m_owner.load(std::memory_order_relaxed) == self)
 		return false;
 
+#if !defined(__EMSCRIPTEN__)
 	if (uv_mutex_trylock(as_mutex(m_storage)) != 0)
 		return false;
+#endif
 
 	m_owner.store(self, std::memory_order_relaxed);
 	return true;
@@ -83,18 +100,24 @@ void AsyncMutex::unlock()
 		throw_not_owner("AsyncMutex::unlock: not locked by this thread");
 
 	m_owner.store(0, std::memory_order_relaxed);
+#if !defined(__EMSCRIPTEN__)
 	uv_mutex_unlock(as_mutex(m_storage));
+#endif
 }
 
 RecursiveAsyncMutex::RecursiveAsyncMutex()
 {
+#if !defined(__EMSCRIPTEN__)
 	if (uv_mutex_init(as_mutex(m_storage)) != 0)
 		throw std::system_error(std::make_error_code(std::errc::not_enough_memory), "RecursiveAsyncMutex: uv_mutex_init failed");
+#endif
 }
 
 RecursiveAsyncMutex::~RecursiveAsyncMutex()
 {
+#if !defined(__EMSCRIPTEN__)
 	uv_mutex_destroy(as_mutex(m_storage));
+#endif
 }
 
 void RecursiveAsyncMutex::lock()
@@ -106,7 +129,9 @@ void RecursiveAsyncMutex::lock()
 		return;
 	}
 
+#if !defined(__EMSCRIPTEN__)
 	uv_mutex_lock(as_mutex(m_storage));
+#endif
 	m_owner.store(self, std::memory_order_relaxed);
 	m_depth = 1;
 }
@@ -120,8 +145,10 @@ bool RecursiveAsyncMutex::try_lock()
 		return true;
 	}
 
+#if !defined(__EMSCRIPTEN__)
 	if (uv_mutex_trylock(as_mutex(m_storage)) != 0)
 		return false;
+#endif
 
 	m_owner.store(self, std::memory_order_relaxed);
 	m_depth = 1;
@@ -137,5 +164,7 @@ void RecursiveAsyncMutex::unlock()
 		return;
 
 	m_owner.store(0, std::memory_order_relaxed);
+#if !defined(__EMSCRIPTEN__)
 	uv_mutex_unlock(as_mutex(m_storage));
+#endif
 }

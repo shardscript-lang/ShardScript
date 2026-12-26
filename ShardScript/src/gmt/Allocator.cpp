@@ -1,8 +1,15 @@
 #include <gmt/Allocator.hpp>
 #include <string_allocator.h>
-#include <uv.h>
+
+#ifndef __EMSCRIPTEN__
+	#include <uv.h>
+#endif
 
 #include <cstdlib>
+
+#if defined(__EMSCRIPTEN__) && !defined(SHARD_NO_MIMALLOC)
+	#define SHARD_NO_MIMALLOC
+#endif
 
 #ifndef SHARD_NO_MIMALLOC
 	#include <mimalloc.h>
@@ -14,7 +21,7 @@ static int shard_ensure_allocators_replaced()
 	if (replaced)
 		return 0;
 
-#ifndef SHARD_NO_MIMALLOC
+#if !defined(SHARD_NO_MIMALLOC) && !defined(__EMSCRIPTEN__)
 	uv_replace_allocator(mi_malloc, mi_realloc, mi_calloc, mi_free);
 	rs::stringintern::replace_allocator(mi_malloc, mi_realloc, mi_calloc, mi_free);
 #endif

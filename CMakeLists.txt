@@ -16,6 +16,7 @@ option(SHARD_ENABLE_AVX2 "Compile x86-64 Release builds for AVX2" ON)
 option(SHARD_ENABLE_LTO "Use link-time optimization in Release builds" ON)
 option(SHARD_EXPORT_DEBUG_SYMBOLS "Extract debug symbols into separate .debug files on ELF platforms" OFF)
 option(SHARD_PGO_GENERATE "Instrument Release builds to generate PGO profile data" OFF)
+option(SHARD_BUILD_WASM "Build the WebAssembly playground bridge target" ${EMSCRIPTEN})
 set(SHARD_PGO_DIR "${CMAKE_SOURCE_DIR}/out/perf/pgo-raw" CACHE PATH "Directory for PGO profile data (.profraw for Clang, .gcda for GCC)")
 set(SHARD_PGO_PROFILE "" CACHE PATH "Profile data (.profdata for Clang, .gcda directory for GCC) used to optimize Release builds")
 
@@ -67,7 +68,7 @@ if(SHARD_PGO_PROFILE)
     endif()
 endif()
 
-if(SHARD_ENABLE_AVX2 AND (CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|x64)$" OR CMAKE_VS_PLATFORM_NAME STREQUAL "x64"))
+if(SHARD_ENABLE_AVX2 AND NOT EMSCRIPTEN AND (CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|x64)$" OR CMAKE_VS_PLATFORM_NAME STREQUAL "x64"))
     if(MSVC)
         add_compile_options(
             "$<$<CONFIG:Release>:/arch:AVX2>"
@@ -79,7 +80,7 @@ if(SHARD_ENABLE_AVX2 AND (CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|x64)$" 
     endif()
 endif()
 
-if(SHARD_ENABLE_LTO)
+if(SHARD_ENABLE_LTO AND NOT EMSCRIPTEN)
     if(MSVC)
         if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
             # clang-cl: link.exe cannot consume LLVM bitcode, so ThinLTO needs lld.
@@ -190,5 +191,9 @@ endif()
 
 # --- Targets ----------------------------------------------------------------
 add_subdirectory(ShardScript)
-add_subdirectory(ShardScript.Framework)
-add_subdirectory(ShardScript.Interpreter)
+if(EMSCRIPTEN OR SHARD_BUILD_WASM)
+    add_subdirectory(wasm)
+else()
+    add_subdirectory(ShardScript.Framework)
+    add_subdirectory(ShardScript.Interpreter)
+endif()

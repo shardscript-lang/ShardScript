@@ -27,6 +27,10 @@ namespace shard
 		const TypeShape* shape = nullptr;
 		std::uint32_t control = 0;
 		std::uint32_t payloadBytes = 0;
+#if defined(UINTPTR_MAX) && UINTPTR_MAX == 0xFFFFFFFFu
+		// Keep ObjectHeader 16 bytes on 32-bit targets (e.g. wasm32) so payloads remain 16-byte aligned.
+		std::uint32_t _reserved = 0;
+#endif
 
 		// ---- control word ------------------------------------------------------
 

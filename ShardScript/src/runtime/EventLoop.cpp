@@ -3,11 +3,130 @@
 #include <gmt/Allocator.hpp>
 #include <gmt/Containers.hpp>
 
-#include <uv.h>
-
-#include <algorithm>
+#if defined(__EMSCRIPTEN__)
+	#include <algorithm>
+	#include <chrono>
+#else
+	#include <uv.h>
+	#include <algorithm>
+#endif
 
 using namespace shard;
+
+#if defined(__EMSCRIPTEN__)
+
+namespace
+{
+	struct TimerRequest
+	{
+		std::chrono::steady_clock::time_point deadline{};
+		EventLoop::TimerCallback callback = nullptr;
+		EventLoop::TimerCallback cancel = nullptr;
+		void* context = nullptr;
+		bool cancelled = false;
+	};
+}
+
+namespace shard
+{
+	struct EventLoopImpl
+	{
+		gmt::vector<TimerRequest*> timers;
+		bool stopped = false;
+	};
+}
+
+EventLoop::EventLoop()
+	: m_impl(static_cast<EventLoopImpl*>(gmt::mem_alloc(sizeof(EventLoopImpl))))
+{
+	new (m_impl) EventLoopImpl();
+}
+
+EventLoop::~EventLoop()
+{
+	for (TimerRequest* request : m_impl->timers)
+	{
+		if (request->cancel != nullptr)
+			request->cancel(request->context);
+
+		gmt::mem_free(request);
+	}
+
+	m_impl->~EventLoopImpl();
+	gmt::mem_free(m_impl);
+	m_impl = nullptr;
+}
+
+bool EventLoop::run_once(bool /*block*/)
+{
+	if (m_impl->stopped || m_impl->timers.empty())
+		return false;
+
+	const auto now = std::chrono::steady_clock::now();
+	gmt::vector<TimerRequest*> ready;
+
+	for (auto it = m_impl->timers.begin(); it != m_impl->timers.end(); )
+	{
+		TimerRequest* request = *it;
+		if (request->deadline <= now)
+		{
+			ready.push_back(request);
+			it = m_impl->timers.erase(it);
+		}
+		else
+		{
+			++it;
+		}
+	}
+
+	for (TimerRequest* request : ready)
+	{
+		if (request->cancelled)
+		{
+			if (request->cancel != nullptr)
+				request->cancel(request->context);
+		}
+		else if (request->callback != nullptr)
+		{
+			request->callback(request->context);
+		}
+
+		gmt::mem_free(request);
+	}
+
+	return !m_impl->timers.empty() && !m_impl->stopped;
+}
+
+bool EventLoop::is_alive() const
+{
+	return !m_impl->timers.empty() && !m_impl->stopped;
+}
+
+void EventLoop::stop()
+{
+	m_impl->stopped = true;
+}
+
+void* EventLoop::get_native_loop() const
+{
+	return nullptr;
+}
+
+void EventLoop::schedule_timer(std::uint64_t milliseconds, TimerCallback callback, void* context, TimerCallback cancel)
+{
+	auto* request = static_cast<TimerRequest*>(gmt::mem_alloc(sizeof(TimerRequest)));
+	new (request) TimerRequest();
+
+	request->deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(milliseconds);
+	request->callback = callback;
+	request->cancel = cancel;
+	request->context = context;
+
+	m_impl->stopped = false;
+	m_impl->timers.push_back(request);
+}
+
+#else
 
 namespace
 {
@@ -142,3 +261,5 @@ void EventLoop::schedule_timer(std::uint64_t milliseconds, TimerCallback callbac
 
 	uv_timer_start(&request->handle, &timer_cb, milliseconds, 0);
 }
+
+#endif
