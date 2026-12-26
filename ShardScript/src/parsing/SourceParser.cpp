@@ -665,6 +665,8 @@ MemberDeclarationSyntax* SourceParser::read_member_declaration(SourceProvider& r
 		}
 
 		case TokenType::Identifier:
+		case TokenType::ValueKeyword:
+		case TokenType::FieldKeyword:
 		{
 			TokenType nextType = reader.peek(0).get_type();
 			if (nextType == TokenType::LessOperator)

@@ -3,34 +3,35 @@ using stdio;
 interface IWidget
 {
     count -> int { get; set; }
+
     func Get() -> int;
     func Name() -> string;
 }
 
 struct Widget : IWidget
 {
-    public Value: int;
+    public value: int;
 
     public new(value: int)
     {
-        this.Value = value;
+        this.value = value;
     }
 
     public count -> int
     {
         get
         {
-            return this.Value;
+            return this.value;
         }
         set
         {
-            this.Value = value;
+            this.value = value;
         }
     }
 
     public func Get() -> int
     {
-        return this.Value;
+        return value;
     }
 
     public func Name() -> string
