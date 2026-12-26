@@ -11,3 +11,8 @@ StructSymbol* NullableTypeSymbol::get_underlaying_type() const
 {
 	return m_underlayingType;
 }
+
+DestructorSymbol* NullableTypeSymbol::get_destructor() const
+{
+	return m_underlayingType != nullptr ? m_underlayingType->get_destructor() : nullptr;
+}

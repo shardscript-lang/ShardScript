@@ -115,11 +115,6 @@ namespace shard
 		/// </summary>
 		MethodSymbol* resolve_dispose_method(StructSymbol* type);
 
-		/// <summary>
-		/// The type's own finalizer, or null when it declares none.
-		/// </summary>
-		MethodSymbol* resolve_drop_method(StructSymbol* type);
-
 		void emit_local_initializer(const ExpressionSyntax* initializer, std::uint16_t slot, PlacementVerdict verdict);
 		void register_local_drop(VariableSymbol* symbol, std::uint16_t slot, PlacementVerdict verdict);
 		void emit_deferred_drop(std::uint16_t slot);
@@ -178,6 +173,7 @@ namespace shard
 		void visit_function_declaration(const FunctionDeclarationSyntax* node) override;
 		void visit_operator_declaration(const OperatorDeclarationSyntax* node) override;
 		void visit_constructor_declaration(const ConstructorDeclarationSyntax* node) override;
+		void visit_destructor_declaration(const DestructorDeclarationSyntax* node) override;
 		void visit_accessor_declaration(const AccessorDeclarationSyntax* node) override;
 		void visit_field_declaration(const FieldDeclarationSyntax* node) override;
 		void visit_property_declaration(const PropertyDeclarationSyntax* node) override;

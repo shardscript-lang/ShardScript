@@ -40,6 +40,7 @@ namespace shard
 	class IndexatorDeclarationSyntax;
 	class AccessorDeclarationSyntax;
 	class ConstructorDeclarationSyntax;
+	class DestructorDeclarationSyntax;
 	class OperatorDeclarationSyntax;
 	class DelegateDeclarationSyntax;
 	class FunctionDeclarationSyntax;
@@ -116,6 +117,7 @@ namespace shard
 		virtual void visit_indexator_declaration(const IndexatorDeclarationSyntax* node);
 		virtual void visit_accessor_declaration(const AccessorDeclarationSyntax* node);
 		virtual void visit_constructor_declaration(const ConstructorDeclarationSyntax* node);
+		virtual void visit_destructor_declaration(const DestructorDeclarationSyntax* node);
 		virtual void visit_operator_declaration(const OperatorDeclarationSyntax* node);
 		virtual void visit_delegate_declaration(const DelegateDeclarationSyntax* node);
 		virtual void visit_function_declaration(const FunctionDeclarationSyntax* node);

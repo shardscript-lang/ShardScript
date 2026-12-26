@@ -1,6 +1,7 @@
 #include <shard/semantic/symbols/StructSymbol.hpp>
 
 #include <shard/semantic/symbols/ConstructorSymbol.hpp>
+#include <shard/semantic/symbols/DestructorSymbol.hpp>
 #include <shard/semantic/symbols/FieldSymbol.hpp>
 #include <shard/semantic/symbols/IndexatorSymbol.hpp>
 #include <shard/semantic/symbols/MethodSymbol.hpp>
@@ -21,6 +22,11 @@ bool StructSymbol::is_type() const
 	return true;
 }
 
+DestructorSymbol* StructSymbol::get_destructor() const
+{
+	return destructor;
+}
+
 void StructSymbol::on_symbol_declared(SyntaxSymbol* symbol)
 {
 	switch (symbol->get_kind())
@@ -28,6 +34,12 @@ void StructSymbol::on_symbol_declared(SyntaxSymbol* symbol)
 		case SyntaxKind::ConstructorDeclaration:
 		{
 			constructors.push_back(static_cast<ConstructorSymbol*>(symbol));
+			break;
+		}
+
+		case SyntaxKind::DestructorDeclaration:
+		{
+			destructor = static_cast<DestructorSymbol*>(symbol);
 			break;
 		}
 

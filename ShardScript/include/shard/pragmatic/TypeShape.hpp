@@ -3,6 +3,7 @@
 
 #include <shard/runtime/ObjectHeader.hpp>
 
+#include <shard/semantic/symbols/DestructorSymbol.hpp>
 #include <shard/semantic/symbols/MethodSymbol.hpp>
 #include <shard/semantic/symbols/StructSymbol.hpp>
 
@@ -90,11 +91,11 @@ namespace shard
 
 		/// <summary>
 		/// Hot runtime fields are packed into the first cache line (bytes 0..55): size, kind/flags,
-		/// drop method, element shape, base type and field slots.
+		/// destructor, element shape, base type and field slots.
 		/// </summary>
 		std::uint32_t m_size = 0;
 		std::uint32_t m_kindBits = 0;
-		MethodSymbol* m_dropMethod = nullptr;
+		DestructorSymbol* m_destructor = nullptr;
 		TypeShape* m_elementShape = nullptr;
 		StructSymbol* m_baseType = nullptr;
 		gmt::vector<SlotInfo> m_slots;
@@ -227,11 +228,11 @@ namespace shard
 
 		void set_vtable(gmt::vector<MethodSymbol*> entries);
 
-		// ---- finalizer ---------------------------------------------------------
+		// ---- destructor --------------------------------------------------------
 
-		SHARD_FORCE_INLINE bool has_drop() const { return m_dropMethod != nullptr; }
-		SHARD_FORCE_INLINE MethodSymbol* get_drop_method() const { return m_dropMethod; }
-		SHARD_FORCE_INLINE void set_drop_method(MethodSymbol* method) { m_dropMethod = method; }
+		SHARD_FORCE_INLINE bool has_destructor() const { return m_destructor != nullptr; }
+		SHARD_FORCE_INLINE DestructorSymbol* get_destructor() const { return m_destructor; }
+		SHARD_FORCE_INLINE void set_destructor(DestructorSymbol* destructor) { m_destructor = destructor; }
 	};
 
 	// ---- flag helpers ----------------------------------------------------------

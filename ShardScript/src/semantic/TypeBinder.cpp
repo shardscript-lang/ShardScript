@@ -10,6 +10,7 @@
 #include <shard/semantic/SymbolTable.hpp>
 #include <shard/semantic/symbols/AccessorSymbol.hpp>
 #include <shard/semantic/symbols/ConstructorSymbol.hpp>
+#include <shard/semantic/symbols/DestructorSymbol.hpp>
 #include <shard/semantic/symbols/DelegateTypeSymbol.hpp>
 #include <shard/semantic/symbols/EnumSymbol.hpp>
 #include <shard/semantic/symbols/FieldSymbol.hpp>
@@ -57,6 +58,7 @@
 #include <shard/parsing/nodes/loops/WhileStatementSyntax.hpp>
 #include <shard/parsing/nodes/members/AccessorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/ConstructorDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/members/DestructorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/DelegateDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/EnumDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/EnumFieldDeclarationSyntax.hpp>
@@ -641,6 +643,23 @@ void TypeBinder::visit_constructor_declaration(const ConstructorDeclarationSynta
 
 	if (!(node->get_parameters_list() == nullptr))
 		node->get_parameters_list()->accept(*this);
+
+	if (!(node->get_body() == nullptr))
+		node->get_body()->accept(*this);
+
+	pop_scope();
+}
+
+void TypeBinder::visit_destructor_declaration(const DestructorDeclarationSyntax* node)
+{
+	if (node == nullptr)
+		return;
+
+	DestructorSymbol* symbol = lookup_symbol<DestructorSymbol>(node);
+	if (symbol == nullptr)
+		throw std::runtime_error("destructor symbol not found");
+
+	push_scope(symbol);
 
 	if (!(node->get_body() == nullptr))
 		node->get_body()->accept(*this);

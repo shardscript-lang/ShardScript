@@ -34,6 +34,7 @@
 #include <shard/parsing/nodes/members/IndexatorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/AccessorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/ConstructorDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/members/DestructorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/OperatorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/DelegateDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/FunctionDeclarationSyntax.hpp>
@@ -648,7 +649,7 @@ MemberDeclarationSyntax* SourceParser::read_member_declaration(SourceProvider& r
 
 		case TokenType::DropKeyword:
 		{
-			member = read_drop_declaration(reader, parent);
+			member = read_destructor_declaration(reader, parent);
 			break;
 		}
 
@@ -1350,14 +1351,16 @@ AccessorDeclarationSyntax* SourceParser::read_accessor_declaration(SourceProvide
 	return syntax;
 }
 
-FunctionDeclarationSyntax* SourceParser::read_drop_declaration(SourceProvider& reader, SyntaxNode* parent)
+DestructorDeclarationSyntax* SourceParser::read_destructor_declaration(SourceProvider& reader, SyntaxNode* parent)
 {
 	gmt::Arena& arena = m_syntaxTree.get_arena();
-	auto syntax = arena.emplace_obj<FunctionDeclarationSyntax>(parent);
+	auto syntax = arena.emplace_obj<DestructorDeclarationSyntax>(parent);
 
 	// drop { } / drop => expression;  -- no parameters and no return type
 	syntax->set_declare_token(expect(reader, TokenType::DropKeyword, L"Expected 'drop' keyword"));
 	syntax->set_identifier(syntax->get_declare_token());
+
+	reject_generic_type_parameters(reader, L"Destructors cannot declare generic type parameters");
 
 	if (!reader.can_consume())
 	{
@@ -1368,10 +1371,10 @@ FunctionDeclarationSyntax* SourceParser::read_drop_declaration(SourceProvider& r
 	if (reader.current().get_type() == TokenType::OpenCurl)
 	{
 		m_diagnostics.report_error(reader.current(), L"'drop' takes no parameters");
-		syntax->set_parameters_list(read_method_parameters(reader, syntax));
+		read_method_parameters(reader, syntax);
 	}
 
-	if (reader.current().get_type() == TokenType::ArrowOperator)
+	if (reader.can_consume() && reader.current().get_type() == TokenType::ArrowOperator)
 	{
 		m_diagnostics.report_error(reader.current(), L"'drop' declares no return type");
 		reader.consume();

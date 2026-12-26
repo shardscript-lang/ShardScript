@@ -17,6 +17,7 @@ namespace shard
 	class AccessorDeclarationSyntax;
 	class ArrayTypeSyntax;
 	class ConstructorDeclarationSyntax;
+	class DestructorDeclarationSyntax;
 	class DelegateDeclarationSyntax;
 	class EnumDeclarationSyntax;
 	class FieldDeclarationSyntax;
@@ -36,6 +37,7 @@ namespace shard
 	class AccessorSymbol;
 	class ArrayTypeSymbol;
 	class ConstructorSymbol;
+	class DestructorSymbol;
 	class DelegateTypeSymbol;
 	class EnumSymbol;
 	class FieldSymbol;
@@ -90,6 +92,9 @@ namespace shard
 
 		ConstructorSymbol* create_constructor(const ConstructorDeclarationSyntax* node, SyntaxSymbol* parent);
 		ConstructorSymbol* create_constructor(SyntaxSymbol* parent, SymbolAccesibility accesibility);
+
+		DestructorSymbol* create_destructor(const DestructorDeclarationSyntax* node, SyntaxSymbol* parent);
+		DestructorSymbol* create_destructor(SyntaxSymbol* parent, SymbolAccesibility accesibility = ACS_PUBLIC);
 
 		AccessorSymbol* create_accessor(const AccessorDeclarationSyntax* node, PropertySymbol* property);
 		AccessorSymbol* create_getter(PropertySymbol* property);

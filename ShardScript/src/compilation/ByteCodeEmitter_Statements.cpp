@@ -124,35 +124,6 @@ void ByteCodeEmitter::visit_statements_block(const StatementsBlockSyntax* node)
 	emit_scope_defers();
 }
 
-MethodSymbol* ByteCodeEmitter::resolve_drop_method(StructSymbol* type)
-{
-	if (type == nullptr)
-		return nullptr;
-
-	// a nullable slot holds a pointer to the value, so the value's own type is the one
-	// that declares the finalizer
-	while (type->get_kind() == SyntaxKind::NullableType)
-		type = static_cast<NullableTypeSymbol*>(type)->get_underlaying_type();
-
-	if (type == nullptr)
-		return nullptr;
-
-	// an instantiation declares nothing of its own
-	if (type->get_kind() == SyntaxKind::GenericType)
-		type = static_cast<GenericTypeSymbol*>(type)->get_underlaying_type();
-
-	if (type == nullptr || !type->is_type())
-		return nullptr;
-
-	for (MethodSymbol* method : type->methods)
-	{
-		if (method != nullptr && method->get_linking() == LINK_INSTANCE && method->get_name() == L"drop")
-			return method;
-	}
-
-	return nullptr;
-}
-
 void ByteCodeEmitter::emit_deferred_drop(std::uint16_t slot)
 {
 	register_defer();
@@ -175,11 +146,7 @@ void ByteCodeEmitter::emit_deferred_drop(std::uint16_t slot)
 
 void ByteCodeEmitter::register_local_drop(VariableSymbol* symbol, std::uint16_t slot, PlacementVerdict verdict)
 {
-	if (symbol == nullptr)
-		return;
-
-	MethodSymbol* drop = resolve_drop_method(symbol->get_type());
-	if (drop == nullptr)
+	if (symbol == nullptr || symbol->get_type() == nullptr || symbol->get_type()->get_destructor() == nullptr)
 		return;
 
 	// a frame-resident value is this scope's to release, exactly like a defer; a heap
@@ -193,7 +160,7 @@ void ByteCodeEmitter::register_local_drop(VariableSymbol* symbol, std::uint16_t 
 void ByteCodeEmitter::emit_release_before_store(std::uint16_t slot, StructSymbol* type)
 {
 	// the slot is about to lose its value: release it while it is still reachable
-	if (resolve_drop_method(type) == nullptr)
+	if (type == nullptr || type->get_destructor() == nullptr)
 		return;
 
 	// finalize ignores a null and a second visit, so no branch is needed here
@@ -207,7 +174,7 @@ void ByteCodeEmitter::emit_temp_release(std::uint16_t slot, StructSymbol* type)
 {
 	// a temporary slot is written by the same expression every time it runs, so the
 	// value it held a moment ago stops being owned here
-	if (resolve_drop_method(type) == nullptr)
+	if (type == nullptr || type->get_destructor() == nullptr)
 		return;
 
 	m_encoder.emit_load_local(slot);
@@ -1089,11 +1056,11 @@ void ByteCodeEmitter::visit_defer_variable(const DeferVariableSyntax* node)
 		return;
 	}
 
-	// a declared drop is the type's own release path; IDisposable is the fallback
-	MethodSymbol* drop = resolve_drop_method(symbol->get_type());
-	MethodSymbol* dispose = drop != nullptr ? nullptr : resolve_dispose_method(symbol->get_type());
+	// a declared destructor is the type's own release path; IDisposable is the fallback
+	DestructorSymbol* destructor = symbol->get_type()->get_destructor();
+	MethodSymbol* dispose = destructor != nullptr ? nullptr : resolve_dispose_method(symbol->get_type());
 
-	if (drop == nullptr && dispose == nullptr)
+	if (destructor == nullptr && dispose == nullptr)
 	{
 		visit_variable_statement(variableRef);
 		get_diagnostics().report_error(node->get_defer_keyword(), L"'defer' on a variable requires a type that declares 'drop' or implements IDisposable");
@@ -1123,7 +1090,7 @@ void ByteCodeEmitter::visit_defer_variable(const DeferVariableSyntax* node)
 	m_encoder.emit_load_local(*slot);
 	eval_push(sizeof(void*));
 
-	if (drop != nullptr)
+	if (destructor != nullptr)
 	{
 		m_encoder.emit_finalize();
 		eval_pop();

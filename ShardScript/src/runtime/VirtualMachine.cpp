@@ -792,8 +792,8 @@ void VirtualMachine::finalize_instance(ObjectInstance instance)
 		return;
 
 	const TypeShape* shape = header->shape;
-	MethodSymbol* dropMethod = shape != nullptr ? shape->get_drop_method() : nullptr;
-	if (dropMethod == nullptr)
+	DestructorSymbol* destructor = shape != nullptr ? shape->get_destructor() : nullptr;
+	if (destructor == nullptr)
 		return;
 
 	// the mark goes first: a drop that raises, or that is re-entered, cannot run twice
@@ -804,7 +804,7 @@ void VirtualMachine::finalize_instance(ObjectInstance instance)
 	gmt::small_vector<RuntimeTypeArgument, 8> ownerTypeArgs;
 	collect_owner_type_arguments(shape, ownerTypeArgs);
 	ObjectInstance ignored = ObjectInstance::null();
-	try_invoke(dropMethod, std::span<const ObjectInstance>(arguments, 1), ignored, nullptr, 0, ownerTypeArgs.span());
+	try_invoke(destructor, std::span<const ObjectInstance>(arguments, 1), ignored, nullptr, 0, ownerTypeArgs.span());
 	m_collector.unpin(1);
 }
 
@@ -1698,7 +1698,7 @@ void VirtualMachine::handle_call_delegate(CallStackFrame* frame, DelegateTypeSym
 	if (isManagedSync && (layout != nullptr) && layout->has_return_shape())
 	{
 		const TypeShape* returnShape = layout->get_return_shape();
-		if ((returnShape != nullptr) && !returnShape->is_reference() && (returnShape->get_slot_count() == 0) && (returnShape->get_drop_method() == nullptr))
+		if ((returnShape != nullptr) && !returnShape->is_reference() && (returnShape->get_slot_count() == 0) && !returnShape->has_destructor())
 		{
 			const std::size_t size = returnShape->get_size();
 			if ((size > 0) && (size <= sizeof(inlineCell.payload)))

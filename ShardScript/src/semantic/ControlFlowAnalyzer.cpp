@@ -28,6 +28,7 @@
 #include <shard/parsing/nodes/members/FunctionDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/OperatorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/ConstructorDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/members/DestructorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/AccessorDeclarationSyntax.hpp>
 
 #include <shard/parsing/nodes/expressions/BinaryExpressionSyntax.hpp>
@@ -45,6 +46,7 @@
 #include <shard/semantic/SymbolTable.hpp>
 #include <shard/semantic/symbols/AccessorSymbol.hpp>
 #include <shard/semantic/symbols/ConstructorSymbol.hpp>
+#include <shard/semantic/symbols/DestructorSymbol.hpp>
 #include <shard/semantic/symbols/ParameterSymbol.hpp>
 #include <shard/semantic/symbols/PropertySymbol.hpp>
 #include <shard/semantic/symbols/StructSymbol.hpp>
@@ -131,6 +133,29 @@ void ControlFlowAnalyzer::visit_constructor_declaration(const ConstructorDeclara
 	declare_parameters(symbol);
 
 	// constructors are not subject to the missing-return check
+	analyze_body(body);
+
+	pop_scope();
+	leave_member_body(symbol);
+}
+
+void ControlFlowAnalyzer::visit_destructor_declaration(const DestructorDeclarationSyntax* node)
+{
+	if (node == nullptr)
+		return;
+
+	DestructorSymbol* symbol = lookup_symbol<DestructorSymbol>(node);
+	if (symbol == nullptr)
+		return;
+
+	const BlockSyntax* body = node->get_body();
+	if (body == nullptr)
+		return;
+
+	enter_member_body(symbol);
+	push_scope(symbol);
+
+	// destructors return void and are not subject to the missing-return check
 	analyze_body(body);
 
 	pop_scope();

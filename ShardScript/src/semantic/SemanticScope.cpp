@@ -118,6 +118,10 @@ void SemanticScope::declare_symbol(SyntaxSymbol* symbol)
 	if (symbol == nullptr)
 		throw std::runtime_error("tried to declare null symbol");
 
+	// destructors are invoked only by finalization, never by lexical name lookup
+	if (symbol->get_kind() == SyntaxKind::DestructorDeclaration)
+		return;
+
 	const gmt::StringReference nameRef = symbol->get_name_reference();
 	const auto find = m_symbols.find(nameRef);
 

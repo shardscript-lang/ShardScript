@@ -13,6 +13,7 @@
 #include <shard/parsing/nodes/blocks/StatementsBlockSyntax.hpp>
 #include <shard/parsing/nodes/members/AccessorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/ConstructorDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/members/DestructorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/FieldDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/FunctionDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/OperatorDeclarationSyntax.hpp>
@@ -31,6 +32,7 @@
 #include <shard/semantic/SymbolTable.hpp>
 #include <shard/semantic/symbols/AccessorSymbol.hpp>
 #include <shard/semantic/symbols/ConstructorSymbol.hpp>
+#include <shard/semantic/symbols/DestructorSymbol.hpp>
 #include <shard/semantic/symbols/FieldSymbol.hpp>
 #include <shard/semantic/symbols/GenericTypeSymbol.hpp>
 #include <shard/semantic/symbols/MethodSymbol.hpp>
@@ -217,7 +219,7 @@ std::uint16_t ByteCodeEmitter::allocate_temporary(StructSymbol* type, PlacementV
 {
 	// nothing owns a temporary by name, so no scope would ever run its finalizer where
 	// it lives: a droppable value always travels as a heap object instead
-	if (verdict == PlacementVerdict::Stack && (get_model().contains_type_parameter(type) || resolve_drop_method(type) != nullptr))
+	if (verdict == PlacementVerdict::Stack && (get_model().contains_type_parameter(type) || (type != nullptr && type->get_destructor() != nullptr)))
 	{
 		verdict = PlacementVerdict::Heap;
 	}
@@ -676,6 +678,20 @@ void ByteCodeEmitter::visit_constructor_declaration(const ConstructorDeclaration
 	if (parent != nullptr && parent->is_type())
 		emit_field_initializers(gmt::as<StructSymbol>(parent));
 
+	emit_body(node->get_body());
+	end_method();
+}
+
+void ByteCodeEmitter::visit_destructor_declaration(const DestructorDeclarationSyntax* node)
+{
+	if (node == nullptr)
+		return;
+
+	DestructorSymbol* symbol = lookup_symbol<DestructorSymbol>(node);
+	if ((symbol == nullptr) || (node->get_body() == nullptr))
+		return;
+
+	begin_method(symbol);
 	emit_body(node->get_body());
 	end_method();
 }

@@ -7,6 +7,7 @@
 #include <shard/parsing/nodes/loops/ForInStatementSyntax.hpp>
 #include <shard/parsing/nodes/members/AccessorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/ConstructorDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/members/DestructorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/DelegateDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/EnumDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/FieldDeclarationSyntax.hpp>
@@ -27,6 +28,7 @@
 #include <shard/semantic/symbols/AccessorSymbol.hpp>
 #include <shard/semantic/symbols/ArrayTypeSymbol.hpp>
 #include <shard/semantic/symbols/ConstructorSymbol.hpp>
+#include <shard/semantic/symbols/DestructorSymbol.hpp>
 #include <shard/semantic/symbols/DelegateTypeSymbol.hpp>
 #include <shard/semantic/symbols/EnumSymbol.hpp>
 #include <shard/semantic/symbols/FieldSymbol.hpp>
@@ -410,6 +412,23 @@ ConstructorSymbol* SymbolFactory::create_constructor(SyntaxSymbol* parent, Symbo
 {
 	ConstructorSymbol* symbol = m_table->emplace<ConstructorSymbol>(parent);
 	symbol->set_return_type(m_table->get_void_primitive());
+	symbol->set_accesibility(accesibility);
+	return symbol;
+}
+
+DestructorSymbol* SymbolFactory::create_destructor(const DestructorDeclarationSyntax* node, SyntaxSymbol* parent)
+{
+	DestructorSymbol* symbol = m_table->emplace<DestructorSymbol>(parent);
+	symbol->set_return_type(m_table->get_void_primitive());
+	apply_modifiers(node->get_modifiers(), *symbol);
+	return m_table->bind_symbol<DestructorSymbol>(node, symbol);
+}
+
+DestructorSymbol* SymbolFactory::create_destructor(SyntaxSymbol* parent, SymbolAccesibility accesibility)
+{
+	DestructorSymbol* symbol = m_table->emplace<DestructorSymbol>(parent);
+	symbol->set_return_type(m_table->get_void_primitive());
+	symbol->set_linking(LINK_INSTANCE);
 	symbol->set_accesibility(accesibility);
 	return symbol;
 }

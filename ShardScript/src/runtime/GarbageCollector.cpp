@@ -557,7 +557,7 @@ void GarbageCollector::release(std::byte* payload)
 
 	const bool isContainer = (shape->is_array() && !shape->is_packed_value_array())
 		|| shape->has_non_weak_slots();
-	const bool isLeaf = !shape->has_drop()
+	const bool isLeaf = !shape->has_destructor()
 		&& ((header->control & WEAKLY_OBSERVED_BIT) == 0)
 		&& !isContainer;
 
@@ -706,8 +706,7 @@ void GarbageCollector::drain_eager()
 			continue;
 
 		const TypeShape* shape = header->shape;
-		MethodSymbol* dropMethod = shape != nullptr ? shape->get_drop_method() : nullptr;
-		if (dropMethod != nullptr && !header->is_finalized() && m_finalizerRunner != nullptr)
+		if (shape != nullptr && shape->has_destructor() && !header->is_finalized() && m_finalizerRunner != nullptr)
 		{
 			// clear marks before running user drop code so any nested allocations or
 			// checks observe clean headers, then re-mark once afterwards
@@ -1012,13 +1011,9 @@ void GarbageCollector::reconcile()
 			continue;
 		}
 
-		// a type that declares a drop is finalized before its storage is reused; the
+		// a type that declares a destructor is finalized before its storage is reused; the
 		// object stays in the table so the run itself keeps it alive
-		const MethodSymbol* dropMethod = nullptr;
-		if (header->shape != nullptr)
-			dropMethod = header->shape->get_drop_method();
-
-		if (dropMethod != nullptr && !header->is_finalized()) [[unlikely]]
+		if (header->shape != nullptr && header->shape->has_destructor() && !header->is_finalized()) [[unlikely]]
 		{
 			m_finalizers.push_back(payload);
 			m_zeroCountTable[write++] = payload;

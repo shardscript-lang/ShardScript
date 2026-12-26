@@ -15,6 +15,11 @@ StructSymbol* GenericTypeSymbol::get_underlaying_type() const
 	return m_underlayingType;
 }
 
+DestructorSymbol* GenericTypeSymbol::get_destructor() const
+{
+	return m_underlayingType != nullptr ? m_underlayingType->get_destructor() : nullptr;
+}
+
 std::span<StructSymbol* const> GenericTypeSymbol::get_type_arguments() const
 {
 	return m_indexedArguments.span();

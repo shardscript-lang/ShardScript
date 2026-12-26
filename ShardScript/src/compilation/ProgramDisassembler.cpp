@@ -629,6 +629,11 @@ void ProgramDisassembler::visit_constructor_declaration(const ConstructorDeclara
 	SyntaxVisitor::visit_constructor_declaration(node);
 }
 
+void ProgramDisassembler::visit_destructor_declaration(const DestructorDeclarationSyntax* node)
+{
+	SyntaxVisitor::visit_destructor_declaration(node);
+}
+
 void ProgramDisassembler::visit_operator_declaration(const OperatorDeclarationSyntax* node)
 {
 	SyntaxVisitor::visit_operator_declaration(node);

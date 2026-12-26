@@ -365,16 +365,9 @@ void TypeShapeCache::build(TypeShape* shape, SemanticModel& model)
 		within = table.find_or_create_generic_type(baseType, genericArgs);
 	}
 
-	// a drop member is the type's finalizer; a generic construction shares the
-	// definition's body, so it shares the method symbol too
-	for (MethodSymbol* method : fieldOwner->methods)
-	{
-		if (method != nullptr && method->get_linking() == LINK_INSTANCE && method->get_name() == L"drop")
-		{
-			shape->set_drop_method(method);
-			break;
-		}
-	}
+	// a generic construction shares the definition's destructor symbol
+	if (fieldOwner->destructor != nullptr)
+		shape->set_destructor(fieldOwner->destructor);
 
 	if (!fieldOwner->fields.empty())
 		shape->m_slots.reserve(fieldOwner->fields.size());

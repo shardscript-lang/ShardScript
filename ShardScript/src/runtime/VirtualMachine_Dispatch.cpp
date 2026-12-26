@@ -1470,7 +1470,7 @@ struct VirtualMachine::Dispatch
 							if ((layout != nullptr) && layout->has_return_shape())
 							{
 								const TypeShape* const retShape = layout->get_return_shape();
-								if ((retShape != nullptr) && !retShape->is_reference() && (retShape->get_slot_count() == 0) && (retShape->get_drop_method() == nullptr))
+								if ((retShape != nullptr) && !retShape->is_reference() && (retShape->get_slot_count() == 0) && !retShape->has_destructor())
 								{
 									const std::size_t size = retShape->get_size();
 									if ((size > 0) && (size <= sizeof(inlineCell.payload)))

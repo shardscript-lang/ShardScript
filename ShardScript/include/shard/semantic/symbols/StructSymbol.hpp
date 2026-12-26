@@ -4,6 +4,7 @@
 #include <shard/parsing/SyntaxKind.hpp>
 #include <shard/semantic/SyntaxSymbol.hpp>
 #include <shard/semantic/symbols/ConstructorSymbol.hpp>
+#include <shard/semantic/symbols/DestructorSymbol.hpp>
 #include <shard/semantic/symbols/FieldSymbol.hpp>
 #include <shard/semantic/symbols/IndexatorSymbol.hpp>
 #include <shard/semantic/symbols/MemberSymbol.hpp>
@@ -49,6 +50,7 @@ namespace shard
 		gmt::vector<PropertySymbol*> properties;
 		gmt::vector<IndexatorSymbol*> indexators;
 		gmt::vector<ConstructorSymbol*> constructors;
+		DestructorSymbol* destructor = nullptr;
 		gmt::vector<OperatorSymbol*> operators;
 		gmt::vector<MethodSymbol*> methods;
 
@@ -67,6 +69,7 @@ namespace shard
 		// ---- methods -----------------------------------------------------------
 
 		bool is_type() const override;
+		virtual DestructorSymbol* get_destructor() const;
 		void on_symbol_declared(SyntaxSymbol* symbol) override;
 	};
 }

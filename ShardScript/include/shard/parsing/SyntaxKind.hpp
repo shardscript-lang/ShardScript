@@ -23,6 +23,7 @@ namespace shard
 		FunctionDeclaration,
 		OperatorDeclaration,
 		ConstructorDeclaration,
+		DestructorDeclaration,
 		PropertyDeclaration,
 		AccessorDeclaration,
 		IndexatorDeclaration,

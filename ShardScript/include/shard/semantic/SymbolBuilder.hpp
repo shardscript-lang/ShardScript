@@ -10,6 +10,7 @@
 
 #include <shard/semantic/symbols/AccessorSymbol.hpp>
 #include <shard/semantic/symbols/ConstructorSymbol.hpp>
+#include <shard/semantic/symbols/DestructorSymbol.hpp>
 #include <shard/semantic/symbols/DelegateTypeSymbol.hpp>
 #include <shard/semantic/symbols/EnumSymbol.hpp>
 #include <shard/semantic/symbols/FieldSymbol.hpp>
@@ -105,6 +106,7 @@ namespace shard
 		SymbolBuilder(SymbolTable& table, std::wstring_view name, SyntaxSymbol* parent);
 
 		SymbolBuilder<ConstructorSymbol> add_constructor(SymbolAccesibility access = ACS_PUBLIC);
+		SymbolBuilder<DestructorSymbol> add_destructor(SymbolAccesibility access = ACS_PUBLIC);
 
 		SymbolBuilder<MethodSymbol> add_method(std::wstring_view name, StructSymbol* returnType, SymbolLinking linking, SymbolAccesibility access = ACS_PUBLIC);
 		SymbolBuilder<FieldSymbol> add_field(std::wstring_view name, StructSymbol* type, SymbolLinking linking, SymbolAccesibility access = ACS_PUBLIC);
@@ -248,6 +250,28 @@ namespace shard
 		SymbolBuilder<ConstructorSymbol>& set_has_unknown_side_effects(bool value = true);
 		SymbolBuilder<ConstructorSymbol>& set_instance_escape(EscapeContract escapeContract);
 		SymbolBuilder<ConstructorSymbol>& promise_pure_function(bool value = true);
+	};
+
+	// ---- DestructorSymbol ----
+
+	template<>
+	class SHARD_API SymbolBuilder<DestructorSymbol> : public SymbolBuilderBase<DestructorSymbol>
+	{
+	public:
+		SymbolBuilder(CompilationContext& context, SymbolAccesibility access, SyntaxSymbol* parent);
+		SymbolBuilder(SymbolTable& table, SymbolAccesibility access, SyntaxSymbol* parent);
+
+		SymbolBuilder<DestructorSymbol>& add_attribute(std::wstring_view name, std::span<const std::wstring_view> arguments = {});
+		SymbolBuilder<DestructorSymbol>& set_callback(FuncHandler callback);
+
+		SymbolBuilder<DestructorSymbol>& set_may_throw(bool value = true);
+		SymbolBuilder<DestructorSymbol>& set_throws_type(StructSymbol* type);
+		SymbolBuilder<DestructorSymbol>& set_mutates_instance(bool value = true);
+		SymbolBuilder<DestructorSymbol>& set_mutates_static(bool value = true);
+		SymbolBuilder<DestructorSymbol>& set_mutates_arguments(bool value = true);
+		SymbolBuilder<DestructorSymbol>& set_has_unknown_side_effects(bool value = true);
+		SymbolBuilder<DestructorSymbol>& set_instance_escape(EscapeContract escapeContract);
+		SymbolBuilder<DestructorSymbol>& promise_pure_function(bool value = true);
 	};
 
 	// ---- OperatorSymbol ----

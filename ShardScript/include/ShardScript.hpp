@@ -114,6 +114,7 @@
 #include <shard/parsing/nodes/loops/WhileStatementSyntax.hpp>
 #include <shard/parsing/nodes/members/AccessorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/ConstructorDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/members/DestructorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/DelegateDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/EnumFieldDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/EnumDeclarationSyntax.hpp>
@@ -176,6 +177,7 @@
 #include <shard/semantic/MethodEffectSummary.hpp>
 #include <shard/semantic/symbols/MethodSymbol.hpp>
 #include <shard/semantic/symbols/ConstructorSymbol.hpp>
+#include <shard/semantic/symbols/DestructorSymbol.hpp>
 #include <shard/semantic/symbols/OperatorSymbol.hpp>
 #include <shard/semantic/symbols/AccessorSymbol.hpp>
 #include <shard/semantic/SymbolTable.hpp>

@@ -30,6 +30,7 @@ namespace shard
 		GenericTypeSymbol& operator=(GenericTypeSymbol&& other) = delete;
 
 		StructSymbol* get_underlaying_type() const;
+		DestructorSymbol* get_destructor() const override;
 
 		std::span<StructSymbol* const> get_type_arguments() const;
 

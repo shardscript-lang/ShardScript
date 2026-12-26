@@ -16,6 +16,7 @@
 
 #include <shard/parsing/nodes/members/AccessorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/ConstructorDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/members/DestructorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/FunctionDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/OperatorDeclarationSyntax.hpp>
 
@@ -126,8 +127,9 @@ void SinkAnalyzer::enter_method(MethodSymbol* method, const ExpressionSyntax* cl
 
 	if (method != nullptr)
 	{
-		const bool constructor = method->get_kind() == SyntaxKind::ConstructorDeclaration;
-		graph.instance = method->get_linking() == LINK_INSTANCE || constructor;
+		const bool specialInstance = method->get_kind() == SyntaxKind::ConstructorDeclaration
+			|| method->get_kind() == SyntaxKind::DestructorDeclaration;
+		graph.instance = method->get_linking() == LINK_INSTANCE || specialInstance;
 		graph.async = method->get_is_async();
 	}
 
@@ -1123,6 +1125,16 @@ void SinkAnalyzer::visit_constructor_declaration(const ConstructorDeclarationSyn
 
 	enter_declaration(lookup_symbol<MethodSymbol>(node), node->get_body());
 	SyntaxVisitor::visit_constructor_declaration(node);
+	leave_method();
+}
+
+void SinkAnalyzer::visit_destructor_declaration(const DestructorDeclarationSyntax* node)
+{
+	if (node == nullptr)
+		return;
+
+	enter_declaration(lookup_symbol<MethodSymbol>(node), node->get_body());
+	SyntaxVisitor::visit_destructor_declaration(node);
 	leave_method();
 }
 

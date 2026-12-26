@@ -55765,7 +55765,7 @@ extern "C"
 	}
 	try
 	{
-		auto result = self->get_drop_method();
+		auto result = self->get_destructor();
 		return result;
 	}
 	catch (...)
@@ -55967,7 +55967,7 @@ extern "C"
 	}
 	try
 	{
-		auto result = self->has_drop();
+		auto result = self->has_destructor();
 		return (result ? 1 : 0);
 	}
 	catch (...)
@@ -56093,7 +56093,10 @@ extern "C"
 	}
 	try
 	{
-		self->set_drop_method(method);
+		shard::DestructorSymbol* destructor = (method != nullptr && method->get_kind() == shard::SyntaxKind::DestructorDeclaration)
+			? static_cast<shard::DestructorSymbol*>(method)
+			: nullptr;
+		self->set_destructor(destructor);
 		return SHARD_STATUS_OK;
 	}
 		catch (const std::invalid_argument&)

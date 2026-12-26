@@ -143,6 +143,7 @@ namespace shard
 		void visit_interface_declaration(const InterfaceDeclarationSyntax* node) override;
 		void visit_enum_declaration(const EnumDeclarationSyntax* node) override;
 		void visit_constructor_declaration(const ConstructorDeclarationSyntax* node) override;
+		void visit_destructor_declaration(const DestructorDeclarationSyntax* node) override;
 		void visit_function_declaration(const FunctionDeclarationSyntax* node) override;
 		void visit_operator_declaration(const OperatorDeclarationSyntax* node) override;
 		void visit_field_declaration(const FieldDeclarationSyntax* node) override;

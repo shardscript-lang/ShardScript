@@ -1,0 +1,21 @@
+interface IBadDrop
+{
+    drop { }
+}
+
+struct DuplicateDrop
+{
+    public drop { }
+    public drop { }
+}
+
+struct StaticDrop
+{
+    public static drop { }
+}
+
+drop { }
+
+func Main() -> void
+{
+}

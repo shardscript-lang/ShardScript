@@ -23,6 +23,7 @@ namespace
 		{
 			case SyntaxKind::FunctionDeclaration:
 			case SyntaxKind::ConstructorDeclaration:
+			case SyntaxKind::DestructorDeclaration:
 			case SyntaxKind::AccessorDeclaration:
 			case SyntaxKind::OperatorDeclaration:
 				return true;

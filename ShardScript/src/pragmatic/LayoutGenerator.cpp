@@ -9,6 +9,7 @@
 #include <shard/parsing/nodes/members/FunctionDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/OperatorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/ConstructorDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/members/DestructorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/StructDeclarationSyntax.hpp>
 
 
@@ -16,6 +17,7 @@
 
 #include <shard/semantic/symbols/AccessorSymbol.hpp>
 #include <shard/semantic/symbols/ConstructorSymbol.hpp>
+#include <shard/semantic/symbols/DestructorSymbol.hpp>
 #include <shard/semantic/symbols/FieldSymbol.hpp>
 #include <shard/semantic/symbols/MethodSymbol.hpp>
 #include <shard/semantic/symbols/ParameterSymbol.hpp>
@@ -187,6 +189,20 @@ void LayoutGenerator::visit_constructor_declaration(const ConstructorDeclaration
 	SyntaxVisitor::visit_constructor_declaration(node);
 }
 
+void LayoutGenerator::visit_destructor_declaration(const DestructorDeclarationSyntax* node)
+{
+	if (node == nullptr)
+		return;
+
+	DestructorSymbol* symbol = lookup_symbol<DestructorSymbol>(node);
+	if (symbol == nullptr)
+		return;
+
+	build_frame(symbol);
+
+	SyntaxVisitor::visit_destructor_declaration(node);
+}
+
 void LayoutGenerator::visit_lambda_expression(const LambdaExpressionSyntax* node)
 {
 	if (node == nullptr)
@@ -233,17 +249,8 @@ void LayoutGenerator::visit_struct_declaration(const StructDeclarationSyntax* no
 
 	// a payload that is a C value owns no counted slot, so nothing it held could be
 	// finalized through the collector: rejected here, where the layout is known
-	if (m_pragmatic.is_native_layout(symbol))
-	{
-		for (MethodSymbol* method : symbol->methods)
-		{
-			if (method != nullptr && method->get_name() == L"drop")
-			{
-				get_diagnostics().report_error(node->get_location(), L"'drop' needs a reference type");
-				break;
-			}
-		}
-	}
+	if (m_pragmatic.is_native_layout(symbol) && symbol->destructor != nullptr)
+		get_diagnostics().report_error(node->get_location(), L"'drop' needs a reference type");
 
 	for (ConstructorSymbol* constructor : symbol->constructors)
 	{

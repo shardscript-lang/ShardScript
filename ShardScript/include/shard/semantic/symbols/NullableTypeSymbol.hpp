@@ -24,5 +24,6 @@ namespace shard
 		NullableTypeSymbol& operator=(NullableTypeSymbol&& other) = delete;
 
 		StructSymbol* get_underlaying_type() const;
+		DestructorSymbol* get_destructor() const override;
 	};
 }

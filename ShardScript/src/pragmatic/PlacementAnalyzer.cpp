@@ -21,6 +21,7 @@
 
 #include <shard/parsing/nodes/members/AccessorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/ConstructorDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/members/DestructorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/FunctionDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/OperatorDeclarationSyntax.hpp>
 
@@ -1435,6 +1436,23 @@ void PlacementAnalyzer::visit_operator_declaration(const OperatorDeclarationSynt
 }
 
 void PlacementAnalyzer::visit_constructor_declaration(const ConstructorDeclarationSyntax* node)
+{
+	if (node == nullptr)
+		return;
+
+	MethodSymbol* symbol = lookup_symbol<MethodSymbol>(node);
+	if (symbol == nullptr)
+		return;
+
+	enter_frame(symbol, nullptr);
+
+	if (node->get_body() != nullptr)
+		node->get_body()->accept(*this);
+
+	leave_frame();
+}
+
+void PlacementAnalyzer::visit_destructor_declaration(const DestructorDeclarationSyntax* node)
 {
 	if (node == nullptr)
 		return;

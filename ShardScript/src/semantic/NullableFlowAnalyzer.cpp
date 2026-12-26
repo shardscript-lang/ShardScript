@@ -13,6 +13,7 @@
 
 #include <shard/parsing/nodes/members/AccessorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/ConstructorDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/members/DestructorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/FunctionDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/OperatorDeclarationSyntax.hpp>
 
@@ -1225,6 +1226,15 @@ void NullableFlowAnalyzer::visit_operator_declaration(const OperatorDeclarationS
 }
 
 void NullableFlowAnalyzer::visit_constructor_declaration(const ConstructorDeclarationSyntax* node)
+{
+	if (node == nullptr)
+		return;
+
+	MethodSymbol* method = lookup_symbol<MethodSymbol>(node);
+	analyze_member_body(method, node->get_body());
+}
+
+void NullableFlowAnalyzer::visit_destructor_declaration(const DestructorDeclarationSyntax* node)
 {
 	if (node == nullptr)
 		return;

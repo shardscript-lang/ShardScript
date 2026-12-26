@@ -25,6 +25,7 @@
 #include <shard/parsing/nodes/members/IndexatorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/AccessorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/ConstructorDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/members/DestructorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/OperatorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/DelegateDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/FunctionDeclarationSyntax.hpp>
@@ -269,6 +270,18 @@ void SyntaxVisitor::visit_constructor_declaration(const ConstructorDeclarationSy
 
 	if (!(node->get_parameters_list() == nullptr))
 		visit_parameters_list(node->get_parameters_list());
+
+	if (!(node->get_body() == nullptr))
+		node->get_body()->accept(*this);
+}
+
+void SyntaxVisitor::visit_destructor_declaration(const DestructorDeclarationSyntax* node)
+{
+	if (node == nullptr)
+		return;
+
+	if (!(node->get_attributes() == nullptr))
+		visit_attributes_list(node->get_attributes());
 
 	if (!(node->get_body() == nullptr))
 		node->get_body()->accept(*this);

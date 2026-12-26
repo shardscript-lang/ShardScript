@@ -17,6 +17,7 @@
 #include <shard/parsing/nodes/loops/WhileStatementSyntax.hpp>
 #include <shard/parsing/nodes/members/AccessorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/ConstructorDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/members/DestructorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/EnumDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/EnumFieldDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/FieldDeclarationSyntax.hpp>
@@ -45,6 +46,7 @@
 #include <shard/semantic/symbols/AccessorSymbol.hpp>
 #include <shard/semantic/symbols/ArrayTypeSymbol.hpp>
 #include <shard/semantic/symbols/ConstructorSymbol.hpp>
+#include <shard/semantic/symbols/DestructorSymbol.hpp>
 #include <shard/semantic/symbols/FieldSymbol.hpp>
 #include <shard/semantic/symbols/GenericTypeSymbol.hpp>
 #include <shard/semantic/symbols/IndexatorSymbol.hpp>
@@ -346,6 +348,36 @@ void ExpressionBinder::visit_constructor_declaration(const ConstructorDeclaratio
 
 	for (ParameterSymbol* parameter : symbol->get_parameters())
 		scope->declare_symbol(parameter);
+
+	node->get_body()->accept(*this);
+	pop_scope();
+}
+
+void ExpressionBinder::visit_destructor_declaration(const DestructorDeclarationSyntax* node)
+{
+	if (node == nullptr)
+		return;
+
+	DestructorSymbol* symbol = lookup_symbol<DestructorSymbol>(node);
+	if (symbol == nullptr)
+		return;
+
+	const SyntaxSymbol* parent = symbol->get_parent();
+	if ((parent == nullptr) || !parent->is_type())
+		return;
+
+	if (node->get_body() == nullptr)
+		return;
+
+	push_scope(symbol);
+
+	SemanticScope* scope = get_current_scope();
+
+	if (symbol->get_linking() == LINK_INSTANCE)
+	{
+		StructSymbol* ownerType = gmt::as<StructSymbol>(parent);
+		scope->declare_symbol(m_factory.create_parameter(L"this", symbol, ownerType));
+	}
 
 	node->get_body()->accept(*this);
 	pop_scope();
@@ -777,6 +809,7 @@ SyntaxSymbol* ExpressionBinder::find_target_return_owner()
 			case SyntaxKind::FunctionDeclaration:
 			case SyntaxKind::OperatorDeclaration:
 			case SyntaxKind::ConstructorDeclaration:
+			case SyntaxKind::DestructorDeclaration:
 			case SyntaxKind::AccessorDeclaration:
 			case SyntaxKind::FieldDeclaration:
 			case SyntaxKind::PropertyDeclaration:
@@ -884,6 +917,7 @@ void ExpressionBinder::apply_inferred_return_type(SyntaxSymbol* owner, StructSym
 		case SyntaxKind::FunctionDeclaration:
 		case SyntaxKind::OperatorDeclaration:
 		case SyntaxKind::ConstructorDeclaration:
+		case SyntaxKind::DestructorDeclaration:
 		case SyntaxKind::AccessorDeclaration:
 			static_cast<MethodSymbol*>(owner)->set_return_type(type);
 			break;
@@ -913,6 +947,7 @@ StructSymbol* ExpressionBinder::find_target_return_type()
 		case SyntaxKind::FunctionDeclaration:
 		case SyntaxKind::OperatorDeclaration:
 		case SyntaxKind::ConstructorDeclaration:
+		case SyntaxKind::DestructorDeclaration:
 		case SyntaxKind::AccessorDeclaration:
 			return static_cast<MethodSymbol*>(owner)->get_return_type();
 

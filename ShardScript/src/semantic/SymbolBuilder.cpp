@@ -152,6 +152,11 @@ SymbolBuilder<ConstructorSymbol> SymbolBuilder<StructSymbol>::add_constructor(Sy
 	return SymbolBuilder<ConstructorSymbol>(*m_table, access, m_symbol);
 }
 
+SymbolBuilder<DestructorSymbol> SymbolBuilder<StructSymbol>::add_destructor(SymbolAccesibility access)
+{
+	return SymbolBuilder<DestructorSymbol>(*m_table, access, m_symbol);
+}
+
 SymbolBuilder<MethodSymbol> SymbolBuilder<StructSymbol>::add_method(std::wstring_view name, StructSymbol* returnType, SymbolLinking linking, SymbolAccesibility access)
 {
 	return SymbolBuilder<MethodSymbol>(*m_table, name, returnType, linking, access, m_symbol);
@@ -668,6 +673,93 @@ SymbolBuilder<ConstructorSymbol>& SymbolBuilder<ConstructorSymbol>::set_instance
 }
 
 SymbolBuilder<ConstructorSymbol>& SymbolBuilder<ConstructorSymbol>::promise_pure_function(bool value)
+{
+	apply_pure_promise(m_symbol, value);
+	return *this;
+}
+
+// =========================================================================
+// DestructorSymbol
+// =========================================================================
+
+SymbolBuilder<DestructorSymbol>::SymbolBuilder(SymbolTable& table, SymbolAccesibility access, SyntaxSymbol* parent)
+	: SymbolBuilderBase(table)
+{
+	m_symbol = m_factory.create_destructor(parent, access);
+
+	if (parent != nullptr)
+		parent->on_symbol_declared(m_symbol);
+}
+
+SymbolBuilder<DestructorSymbol>::SymbolBuilder(CompilationContext& context, SymbolAccesibility access, SyntaxSymbol* parent)
+	: SymbolBuilder(context.get_semantic_model().get_table(), access, parent) { }
+
+SymbolBuilder<DestructorSymbol>& SymbolBuilder<DestructorSymbol>::add_attribute(std::wstring_view name, std::span<const std::wstring_view> arguments)
+{
+	append_attribute(*m_table, m_symbol, name, arguments);
+	return *this;
+}
+
+SymbolBuilder<DestructorSymbol>& SymbolBuilder<DestructorSymbol>::set_callback(FuncHandler callback)
+{
+	if (callback == nullptr)
+		throw std::invalid_argument("destructor callback cannot be null");
+
+	m_symbol->set_calling_convention(CallingConvention::NativeSync);
+	m_symbol->set_function_pointer(reinterpret_cast<void*>(callback));
+	m_symbol->set_effects_computed(true);
+	return *this;
+}
+
+SymbolBuilder<DestructorSymbol>& SymbolBuilder<DestructorSymbol>::set_may_throw(bool value)
+{
+	m_symbol->get_effect_summary().mayThrow = value;
+	return *this;
+}
+
+SymbolBuilder<DestructorSymbol>& SymbolBuilder<DestructorSymbol>::set_throws_type(StructSymbol* type)
+{
+	if (type != nullptr)
+	{
+		MethodEffectSummary& summary = m_symbol->get_effect_summary();
+		summary.mayThrow = true;
+		summary.thrownTypes.insert(type);
+	}
+
+	return *this;
+}
+
+SymbolBuilder<DestructorSymbol>& SymbolBuilder<DestructorSymbol>::set_mutates_instance(bool value)
+{
+	m_symbol->get_effect_summary().mutatesInstance = value;
+	return *this;
+}
+
+SymbolBuilder<DestructorSymbol>& SymbolBuilder<DestructorSymbol>::set_mutates_static(bool value)
+{
+	m_symbol->get_effect_summary().mutatesStatic = value;
+	return *this;
+}
+
+SymbolBuilder<DestructorSymbol>& SymbolBuilder<DestructorSymbol>::set_mutates_arguments(bool value)
+{
+	m_symbol->get_effect_summary().mutatesArguments = value;
+	return *this;
+}
+
+SymbolBuilder<DestructorSymbol>& SymbolBuilder<DestructorSymbol>::set_has_unknown_side_effects(bool value)
+{
+	m_symbol->get_effect_summary().hasUnknownSideEffects = value;
+	return *this;
+}
+
+SymbolBuilder<DestructorSymbol>& SymbolBuilder<DestructorSymbol>::set_instance_escape(EscapeContract escapeContract)
+{
+	m_symbol->set_instance_escape_contract(escapeContract);
+	return *this;
+}
+
+SymbolBuilder<DestructorSymbol>& SymbolBuilder<DestructorSymbol>::promise_pure_function(bool value)
 {
 	apply_pure_promise(m_symbol, value);
 	return *this;

@@ -5,6 +5,7 @@
 #include <shard/semantic/SymbolTable.hpp>
 #include <shard/semantic/symbols/AccessorSymbol.hpp>
 #include <shard/semantic/symbols/ConstructorSymbol.hpp>
+#include <shard/semantic/symbols/DestructorSymbol.hpp>
 #include <shard/semantic/symbols/DelegateTypeSymbol.hpp>
 #include <shard/semantic/symbols/EnumSymbol.hpp>
 #include <shard/semantic/symbols/FieldSymbol.hpp>
@@ -33,6 +34,7 @@
 #include <shard/parsing/nodes/loops/ForInStatementSyntax.hpp>
 #include <shard/parsing/nodes/members/AccessorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/ConstructorDeclarationSyntax.hpp>
+#include <shard/parsing/nodes/members/DestructorDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/DelegateDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/EnumDeclarationSyntax.hpp>
 #include <shard/parsing/nodes/members/EnumFieldDeclarationSyntax.hpp>
@@ -638,16 +640,6 @@ void DeclarationCollector::visit_function_declaration(const FunctionDeclarationS
 			get_diagnostics().report_error(node->get_location(), gmt::formatw(L"Interface method '{}' cannot declare a body", symbol->get_name()));
 	}
 
-	if (symbol->get_name() == L"drop")
-	{
-		// the finalizer the collector and an owned slot run: it takes the instance, so it is an
-		// instance member. Whether the type may carry one is a layout question, settled by the
-		// layout pass, which rejects it where the payload is a C value
-		if (symbol->get_linking() != LINK_INSTANCE)
-			get_diagnostics().report_error(node->get_location(), L"'drop' is an instance member");
-
-	}
-
 	if (!(node->get_return_type() == nullptr))
 		node->get_return_type()->accept(*this);
 
@@ -798,6 +790,59 @@ void DeclarationCollector::visit_constructor_declaration(const ConstructorDeclar
 
 	if (!(node->get_parameters_list() == nullptr))
 		node->get_parameters_list()->accept(*this);
+
+	if (!(node->get_body() == nullptr))
+		node->get_body()->accept(*this);
+
+	pop_scope();
+}
+
+void DeclarationCollector::visit_destructor_declaration(const DestructorDeclarationSyntax* node)
+{
+	if (node == nullptr)
+		return;
+
+	DestructorSymbol* symbol = lookup_symbol<DestructorSymbol>(node);
+	if (symbol == nullptr)
+	{
+		SyntaxSymbol* declarationParent = get_declaration_parent();
+		bool alreadyHasDestructor = false;
+		if (declarationParent != nullptr && declarationParent->is_type())
+			alreadyHasDestructor = gmt::as<StructSymbol>(declarationParent)->destructor != nullptr;
+
+		symbol = m_factory.create_destructor(node, declarationParent);
+		collect_attributes(symbol, node->get_attributes());
+
+		if (alreadyHasDestructor)
+			get_diagnostics().report_error(node->get_location(), L"Type can only declare one destructor");
+		else
+			declare(symbol);
+	}
+
+	push_scope(symbol);
+
+	const SyntaxSymbol* parent = symbol->get_parent();
+	if (parent == nullptr)
+	{
+		get_diagnostics().report_error(node->get_location(), L"Destructor must be declared inside a type");
+	}
+	else
+	{
+		if (!parent->is_type())
+		{
+			get_diagnostics().report_error(node->get_location(), L"Destructors cannot be declared outside of a struct");
+		}
+		else
+		{
+			if (symbol->get_linking() != LINK_INSTANCE)
+				get_diagnostics().report_error(node->get_location(), L"'drop' is an instance member");
+
+			if (is_interface_scope(parent))
+				get_diagnostics().report_error(node->get_location(), L"Destructors cannot be declared inside an interface");
+			else if (node->get_body() == nullptr)
+				get_diagnostics().report_error(node->get_location(), L"'drop' needs a body");
+		}
+	}
 
 	if (!(node->get_body() == nullptr))
 		node->get_body()->accept(*this);
