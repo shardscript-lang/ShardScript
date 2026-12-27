@@ -55757,7 +55757,7 @@ extern "C"
 	}
 	}
 
-	SHARD_API shard_MethodSymbol_t shard_TypeShape_get_drop_method(shard_TypeShape_t self)
+	SHARD_API shard_DestructorSymbol_t shard_TypeShape_get_destructor(shard_TypeShape_t self)
 	{
 	if (!self)
 	{
@@ -55959,7 +55959,7 @@ extern "C"
 	}
 	}
 
-	SHARD_API int shard_TypeShape_has_drop(shard_TypeShape_t self)
+	SHARD_API int shard_TypeShape_has_destructor(shard_TypeShape_t self)
 	{
 	if (!self)
 	{
@@ -56085,7 +56085,7 @@ extern "C"
 	return SHARD_STATUS_ERROR_DELETED_OPERATION;
 	}
 
-	SHARD_API shard_status_t shard_TypeShape_set_drop_method(shard_TypeShape_t self, shard_MethodSymbol_t method)
+	SHARD_API shard_status_t shard_TypeShape_set_destructor(shard_TypeShape_t self, shard_DestructorSymbol_t destructor)
 	{
 	if (!self)
 	{
@@ -56093,9 +56093,6 @@ extern "C"
 	}
 	try
 	{
-		shard::DestructorSymbol* destructor = (method != nullptr && method->get_kind() == shard::SyntaxKind::DestructorDeclaration)
-			? static_cast<shard::DestructorSymbol*>(method)
-			: nullptr;
 		self->set_destructor(destructor);
 		return SHARD_STATUS_OK;
 	}
@@ -74840,6 +74837,5877 @@ extern "C"
 			{
 				return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
 			}
+	}
+
+	SHARD_API shard_status_t gmt_detail_destructor_entry_destructor_entry_create(gmt_detail_destructor_entry_t* out_handle)
+	{
+	if (!out_handle)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_handle = nullptr;
+	try
+	{
+		auto* obj = shard_make_new<gmt::detail::destructor_entry>();
+		if (!obj) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_handle = obj;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API void gmt_detail_destructor_entry_destructor_entry_destroy(gmt_detail_destructor_entry_t self)
+	{
+	shard_release(self);
+	}
+
+	SHARD_API shard_status_t shard_AttributeMetadata_AttributeMetadata_create(shard_AttributeMetadata_t* out_handle)
+	{
+	if (!out_handle)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_handle = nullptr;
+	try
+	{
+		auto* obj = shard_make_new<shard::AttributeMetadata>();
+		if (!obj) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_handle = obj;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API void shard_AttributeMetadata_AttributeMetadata_destroy(shard_AttributeMetadata_t self)
+	{
+	shard_release(self);
+	}
+
+	SHARD_API shard_status_t shard_AttributeMetadata_get_name(shard_AttributeMetadata_t self, wchar_t* buffer, size_t buffer_len, size_t* out_len)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		auto result = self->get_name();
+		if (out_len) { *out_len = result.size(); }
+		if (buffer && buffer_len > 0)
+		{
+			const size_t count = result.size() < (buffer_len - 1) ? result.size() : (buffer_len - 1);
+			for (size_t i = 0; i < count; ++i) { buffer[i] = result[i]; }
+			buffer[count] = L'\0';
+		}
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_MemberSymbol_get_attributes(shard_MemberSymbol_t self, shard_AttributeMetadata_t* buffer, size_t buffer_len, size_t* out_len)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		auto result = self->get_attributes();
+		if (out_len) { *out_len = result.size(); }
+		if (buffer && buffer_len > 0)
+		{
+			const size_t count = result.size() < buffer_len ? result.size() : buffer_len;
+			for (size_t i = 0; i < count; ++i) { buffer[i] = const_cast<shard::AttributeMetadata*>(&result[i]); }
+		}
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_MemberSymbol_set_attributes(shard_MemberSymbol_t self, const shard_AttributeMetadata_t* attributes, size_t attributes_count)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		if (!attributes && attributes_count != 0) { return SHARD_STATUS_ERROR_NULL_POINTER; }
+		if (attributes_count == 0) { self->set_attributes({}); return SHARD_STATUS_OK; }
+		self->set_attributes(std::span<const shard::AttributeMetadata>(attributes[0], attributes_count));
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_AttributeMetadata_t shard_MemberSymbol_find_attribute(shard_MemberSymbol_t self, const wchar_t* name)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return const_cast<shard::AttributeMetadata*>(self->find_attribute(std::wstring_view(name ? name : L"")));
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API int shard_MemberSymbol_has_attribute(shard_MemberSymbol_t self, const wchar_t* name)
+	{
+	if (!self)
+	{
+		return 0;
+	}
+	try
+	{
+		return self->has_attribute(std::wstring_view(name ? name : L"")) ? 1 : 0;
+	}
+	catch (...)
+	{
+		return 0;
+	}
+	}
+
+	SHARD_API int shard_DirectCallSignature(int value)
+	{
+	return value;
+	}
+
+	SHARD_API shard_DirectCallSignature_t shard_MethodSymbol_get_direct_signature(shard_MethodSymbol_t self)
+	{
+	if (!self)
+	{
+		return static_cast<shard_DirectCallSignature_t>(0);
+	}
+	try
+	{
+		return static_cast<shard_DirectCallSignature_t>(self->get_direct_signature());
+	}
+	catch (...)
+	{
+		return static_cast<shard_DirectCallSignature_t>(0);
+	}
+	}
+
+	SHARD_API shard_status_t shard_MethodSymbol_set_direct_signature(shard_MethodSymbol_t self, shard_DirectCallSignature_t signature)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->set_direct_signature(static_cast<shard::DirectCallSignature>(signature));
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_DestructorSymbol_DestructorSymbol_create(shard_SyntaxSymbol_t parent, shard_DestructorSymbol_t* out_handle)
+	{
+	if (!out_handle)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_handle = nullptr;
+	try
+	{
+		auto* obj = shard_make_new<shard::DestructorSymbol>(parent);
+		if (!obj) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_handle = obj;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API void shard_DestructorSymbol_DestructorSymbol_destroy(shard_DestructorSymbol_t self)
+	{
+	shard_release(self);
+	}
+
+	SHARD_API int shard_FieldSymbol_has_slot_index(shard_FieldSymbol_t self)
+	{
+	if (!self)
+	{
+		return 0;
+	}
+	try
+	{
+		return self->has_slot_index() ? 1 : 0;
+	}
+	catch (...)
+	{
+		return 0;
+	}
+	}
+
+	SHARD_API uint32_t shard_FieldSymbol_get_slot_index(shard_FieldSymbol_t self)
+	{
+	if (!self)
+	{
+		return 0;
+	}
+	try
+	{
+		return self->get_slot_index();
+	}
+	catch (...)
+	{
+		return 0;
+	}
+	}
+
+	SHARD_API shard_status_t shard_FieldSymbol_set_slot_index(shard_FieldSymbol_t self, uint32_t slotIndex)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->set_slot_index(slotIndex);
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_DestructorSymbol_t shard_StructSymbol_get_destructor(shard_StructSymbol_t self)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return self->get_destructor();
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_DestructorSymbol_t shard_GenericTypeSymbol_get_destructor(shard_GenericTypeSymbol_t self)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return self->get_destructor();
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_DestructorSymbol_t shard_NullableTypeSymbol_get_destructor(shard_NullableTypeSymbol_t self)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return self->get_destructor();
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_TypeShape_SlotInfo_t shard_TypeShape_get_slot_unchecked(shard_TypeShape_t self, uint32_t slotIndex)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return const_cast<shard::TypeShape::SlotInfo*>(&self->get_slot_unchecked(slotIndex));
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API int shard_TypeShape_is_packed_value_array(shard_TypeShape_t self)
+	{
+	if (!self)
+	{
+		return 0;
+	}
+	try
+	{
+		return self->is_packed_value_array() ? 1 : 0;
+	}
+	catch (...)
+	{
+		return 0;
+	}
+	}
+
+	SHARD_API shard_status_t shard_RuntimeTypeArgument_RuntimeTypeArgument_create(shard_RuntimeTypeArgument_t* out_handle)
+	{
+	if (!out_handle)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_handle = nullptr;
+	try
+	{
+		auto* obj = shard_make_new<shard::RuntimeTypeArgument>();
+		if (!obj) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_handle = obj;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API void shard_RuntimeTypeArgument_RuntimeTypeArgument_destroy(shard_RuntimeTypeArgument_t self)
+	{
+	shard_release(self);
+	}
+
+	SHARD_API shard_TypeShape_t shard_RuntimeTypeArgument_shape(shard_RuntimeTypeArgument_t self)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return const_cast<shard::TypeShape*>(self->shape());
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API int shard_RuntimeTypeArgument_is_nullable(shard_RuntimeTypeArgument_t self)
+	{
+	if (!self)
+	{
+		return 0;
+	}
+	try
+	{
+		return self->is_nullable() ? 1 : 0;
+	}
+	catch (...)
+	{
+		return 0;
+	}
+	}
+
+	SHARD_API int shard_RuntimeTypeArgument_is_null(shard_RuntimeTypeArgument_t self)
+	{
+	if (!self)
+	{
+		return 0;
+	}
+	try
+	{
+		return self->is_null() ? 1 : 0;
+	}
+	catch (...)
+	{
+		return 0;
+	}
+	}
+
+	SHARD_API shard_StructSymbol_t shard_RuntimeTypeArgument_to_symbol(shard_RuntimeTypeArgument_t self, shard_SymbolTable_t table)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	if (!table)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return self->to_symbol(*table);
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API int shard_RuntimeTypeArgument_operator_equal(shard_RuntimeTypeArgument_t self, shard_RuntimeTypeArgument_t other)
+	{
+	if (!self)
+	{
+		return 0;
+	}
+	if (!other)
+	{
+		return 0;
+	}
+	try
+	{
+		return (*self == *other) ? 1 : 0;
+	}
+	catch (...)
+	{
+		return 0;
+	}
+	}
+
+	SHARD_API int shard_RuntimeTypeArgument_operator_not_equal(shard_RuntimeTypeArgument_t self, shard_RuntimeTypeArgument_t other)
+	{
+	if (!self)
+	{
+		return 0;
+	}
+	if (!other)
+	{
+		return 0;
+	}
+	try
+	{
+		return (*self != *other) ? 1 : 0;
+	}
+	catch (...)
+	{
+		return 0;
+	}
+	}
+
+	SHARD_API shard_status_t shard_FrameLayout_reset_arguments(shard_FrameLayout_t self)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->reset_arguments();
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FrameLayout_reset_variables(shard_FrameLayout_t self)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->reset_variables();
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_VirtualProgramImage_set_static_initializer(shard_VirtualProgramImage_t self, shard_MethodSymbol_t method)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->set_static_initializer(method);
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_MethodSymbol_t shard_VirtualProgramImage_get_static_initializer(shard_VirtualProgramImage_t self)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return self->get_static_initializer();
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API uint32_t shard_ObjectInstance_resolve_field_slot(shard_FieldSymbol_t field)
+	{
+	if (!field)
+	{
+		return 0;
+	}
+	try
+	{
+		return shard::ObjectInstance::resolve_field_slot(field);
+	}
+	catch (...)
+	{
+		return 0;
+	}
+	}
+
+	SHARD_API shard_status_t shard_CallStackFrame_get_type_arguments(shard_CallStackFrame_t self, shard_RuntimeTypeArgument_t* buffer, size_t buffer_len, size_t* out_len)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		auto result = self->get_type_arguments();
+		if (out_len) { *out_len = result.size(); }
+		if (buffer && buffer_len > 0)
+		{
+			const size_t count = result.size() < buffer_len ? result.size() : buffer_len;
+			for (size_t i = 0; i < count; ++i) { buffer[i] = const_cast<shard::RuntimeTypeArgument*>(&result[i]); }
+		}
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_CallStackFrame_get_type_argument(shard_CallStackFrame_t self, size_t index, shard_RuntimeTypeArgument_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::RuntimeTypeArgument>(self->get_type_argument(index));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API uint16_t shard_CallStackFrame_get_local_count(shard_CallStackFrame_t self)
+	{
+	if (!self)
+	{
+		return 0;
+	}
+	try
+	{
+		return self->get_local_count();
+	}
+	catch (...)
+	{
+		return 0;
+	}
+	}
+
+	SHARD_API shard_status_t shard_CallStackFrame_store_inline_local(shard_CallStackFrame_t self, uint16_t slot, shard_TypeShape_t shape, const void* payload, size_t bytes)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->store_inline_local(slot, shape, payload, bytes);
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API uint8_t shard_ByteCodeDecoder_absorb_byte(shard_ByteCodeDecoder_t self)
+	{
+	if (!self)
+	{
+		return 0;
+	}
+	try
+	{
+		return self->absorb_byte();
+	}
+	catch (...)
+	{
+		return 0;
+	}
+	}
+
+	SHARD_API shard_status_t shard_VirtualMachine_run_interactive(shard_VirtualMachine_t self, shard_MethodSymbol_t method, size_t offset, shard_ObjectInstance_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::ObjectInstance>(self->run_interactive(method, offset));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_VirtualMachine_build_exception(shard_VirtualMachine_t self, shard_StructSymbol_t exceptionType, const wchar_t* message, shard_ObjectInstance_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::ObjectInstance>(self->build_exception(exceptionType, std::wstring_view(message ? message : L"")));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_IfExpressionSyntax_get_then_keyword(shard_IfExpressionSyntax_t self, shard_SyntaxToken_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::SyntaxToken>(self->get_then_keyword());
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_IfExpressionSyntax_set_then_keyword(shard_IfExpressionSyntax_t self, shard_SyntaxToken_t token)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!token)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->set_then_keyword(*token);
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_DestructorDeclarationSyntax_DestructorDeclarationSyntax_create(shard_SyntaxNode_t parent, shard_DestructorDeclarationSyntax_t* out_handle)
+	{
+	if (!out_handle)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_handle = nullptr;
+	try
+	{
+		auto* obj = shard_make_new<shard::DestructorDeclarationSyntax>(parent);
+		if (!obj) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_handle = obj;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API void shard_DestructorDeclarationSyntax_DestructorDeclarationSyntax_destroy(shard_DestructorDeclarationSyntax_t self)
+	{
+	shard_release(self);
+	}
+
+	SHARD_API shard_status_t shard_DestructorDeclarationSyntax_accept(shard_DestructorDeclarationSyntax_t self, shard_SyntaxVisitor_t visitor)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!visitor)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->accept(*visitor);
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_BlockSyntax_t shard_DestructorDeclarationSyntax_get_body(shard_DestructorDeclarationSyntax_t self)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return const_cast<shard::BlockSyntax*>(self->get_body());
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_status_t shard_DestructorDeclarationSyntax_get_location(shard_DestructorDeclarationSyntax_t self, shard_TextLocation_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::TextLocation>(self->get_location());
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_DestructorDeclarationSyntax_get_semicolon(shard_DestructorDeclarationSyntax_t self, shard_SyntaxToken_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::SyntaxToken>(self->get_semicolon());
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_DestructorDeclarationSyntax_set_body(shard_DestructorDeclarationSyntax_t self, shard_BlockSyntax_t body)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->set_body(body);
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_DestructorDeclarationSyntax_set_semicolon(shard_DestructorDeclarationSyntax_t self, shard_SyntaxToken_t token)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!token)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->set_semicolon(*token);
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_SyntaxVisitor_visit_destructor_declaration(shard_SyntaxVisitor_t self, shard_DestructorDeclarationSyntax_t node)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->visit_destructor_declaration(node);
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_DeclarationCollector_visit_destructor_declaration(shard_DeclarationCollector_t self, shard_DestructorDeclarationSyntax_t node)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->visit_destructor_declaration(node);
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_TypeBinder_visit_destructor_declaration(shard_TypeBinder_t self, shard_DestructorDeclarationSyntax_t node)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->visit_destructor_declaration(node);
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_ExpressionBinder_visit_destructor_declaration(shard_ExpressionBinder_t self, shard_DestructorDeclarationSyntax_t node)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->visit_destructor_declaration(node);
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_ByteCodeEmitter_visit_destructor_declaration(shard_ByteCodeEmitter_t self, shard_DestructorDeclarationSyntax_t node)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->visit_destructor_declaration(node);
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_ProgramDisassembler_visit_destructor_declaration(shard_ProgramDisassembler_t self, shard_DestructorDeclarationSyntax_t node)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->visit_destructor_declaration(node);
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_SyntaxVisitor_visit_null_expression(shard_SyntaxVisitor_t self, shard_NullExpressionSyntax_t node)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->visit_null_expression(node);
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_TypeBinder_visit_null_expression(shard_TypeBinder_t self, shard_NullExpressionSyntax_t node)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->visit_null_expression(node);
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_ExpressionBinder_visit_null_expression(shard_ExpressionBinder_t self, shard_NullExpressionSyntax_t node)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->visit_null_expression(node);
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_ByteCodeEmitter_visit_null_expression(shard_ByteCodeEmitter_t self, shard_NullExpressionSyntax_t node)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->visit_null_expression(node);
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_StatementSyntax_t shard_SourceParser_parse_statement(shard_SourceParser_t self, shard_SourceProvider_t reader, shard_SyntaxNode_t parent)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	if (!reader)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return self->parse_statement(*reader, parent);
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_MemberDeclarationSyntax_t shard_SourceParser_parse_member(shard_SourceParser_t self, shard_SourceProvider_t reader, shard_SyntaxNode_t parent)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	if (!reader)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return self->parse_member(*reader, parent);
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_UsingDirectiveSyntax_t shard_SourceParser_parse_using(shard_SourceParser_t self, shard_SourceProvider_t reader, shard_SyntaxNode_t parent)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	if (!reader)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return self->parse_using(*reader, parent);
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_status_t shard_SemanticVisitor_push_scope_guarded(shard_SemanticVisitor_t self, shard_SyntaxSymbol_t symbol, shard_SemanticVisitor_ScopePopGuard_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::SemanticVisitor::ScopePopGuard>(self->push_scope_guarded(symbol));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_SemanticVisitor_ScopePopGuard_ScopePopGuard_create(shard_SemanticVisitor_t visitor, shard_SemanticVisitor_ScopePopGuard_t* out_handle)
+	{
+	if (!visitor)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_handle)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_handle = nullptr;
+	try
+	{
+		auto* obj = shard_make_new<shard::SemanticVisitor::ScopePopGuard>(*visitor);
+		if (!obj) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_handle = obj;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API void shard_SemanticVisitor_ScopePopGuard_ScopePopGuard_destroy(shard_SemanticVisitor_ScopePopGuard_t self)
+	{
+	shard_release(self);
+	}
+
+	SHARD_API shard_SemanticVisitor_ScopePopGuard_t shard_SemanticVisitor_ScopePopGuard_operator_assign(shard_SemanticVisitor_ScopePopGuard_t self, shard_SemanticVisitor_ScopePopGuard_t other)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	if (!other)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &(*self = std::move(*other));
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_status_t shard_SemanticVisitor_ScopePopGuard_pop(shard_SemanticVisitor_ScopePopGuard_t self)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->pop();
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_DestructorSymbol_t shard_SymbolFactory_create_destructor_by_destructor_declaration_syntax(shard_SymbolFactory_t self, shard_DestructorDeclarationSyntax_t node, shard_SyntaxSymbol_t parent)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return self->create_destructor(node, parent);
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_DestructorSymbol_t shard_SymbolFactory_create_destructor_by_syntax_symbol_and_symbol_accesibility(shard_SymbolFactory_t self, shard_SyntaxSymbol_t parent, shard_SymbolAccesibility_t accesibility)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return self->create_destructor(parent, static_cast<shard::SymbolAccesibility>(accesibility));
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_status_t shard_SymbolBuilder_StructSymbol_add_destructor(shard_SymbolBuilder_StructSymbol_t self, shard_SymbolAccesibility_t access, shard_SymbolBuilder_DestructorSymbol_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::SymbolBuilder<shard::DestructorSymbol>>(self->add_destructor(static_cast<shard::SymbolAccesibility>(access)));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_SymbolBuilder_DestructorSymbol_SymbolBuilder_create_from_context(shard_CompilationContext_t context, shard_SymbolAccesibility_t access, shard_SyntaxSymbol_t parent, shard_SymbolBuilder_DestructorSymbol_t* out_handle)
+	{
+	if (!context)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_handle)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_handle = nullptr;
+	try
+	{
+		auto* obj = shard_make_new<shard::SymbolBuilder<shard::DestructorSymbol>>(*context, static_cast<shard::SymbolAccesibility>(access), parent);
+		if (!obj) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_handle = obj;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_SymbolBuilder_DestructorSymbol_SymbolBuilder_create_from_table(shard_SymbolTable_t table, shard_SymbolAccesibility_t access, shard_SyntaxSymbol_t parent, shard_SymbolBuilder_DestructorSymbol_t* out_handle)
+	{
+	if (!table)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_handle)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_handle = nullptr;
+	try
+	{
+		auto* obj = shard_make_new<shard::SymbolBuilder<shard::DestructorSymbol>>(*table, static_cast<shard::SymbolAccesibility>(access), parent);
+		if (!obj) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_handle = obj;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API void shard_SymbolBuilder_DestructorSymbol_SymbolBuilder_destroy(shard_SymbolBuilder_DestructorSymbol_t self)
+	{
+	shard_release(self);
+	}
+
+	SHARD_API shard_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_get_symbol(shard_SymbolBuilder_DestructorSymbol_t self)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return self->get();
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_set_callback(shard_SymbolBuilder_DestructorSymbol_t self, shard_func_handler_t callback)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->set_callback(reinterpret_cast<shard::FuncHandler>(callback));
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_set_instance_escape(shard_SymbolBuilder_DestructorSymbol_t self, shard_EscapeContract_t escapeContract)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->set_instance_escape(static_cast<shard::EscapeContract>(escapeContract));
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_set_may_throw(shard_SymbolBuilder_DestructorSymbol_t self, int value_)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->set_may_throw(value_ != 0);
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_set_mutates_instance(shard_SymbolBuilder_DestructorSymbol_t self, int value_)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->set_mutates_instance(value_ != 0);
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_set_mutates_static(shard_SymbolBuilder_DestructorSymbol_t self, int value_)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->set_mutates_static(value_ != 0);
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_set_mutates_arguments(shard_SymbolBuilder_DestructorSymbol_t self, int value_)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->set_mutates_arguments(value_ != 0);
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_set_has_unknown_side_effects(shard_SymbolBuilder_DestructorSymbol_t self, int value_)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->set_has_unknown_side_effects(value_ != 0);
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_promise_pure_function(shard_SymbolBuilder_DestructorSymbol_t self, int value_)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->promise_pure_function(value_ != 0);
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_set_throws_type(shard_SymbolBuilder_DestructorSymbol_t self, shard_StructSymbol_t type)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->set_throws_type(type);
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_status_t shard_ByteCodeEncoder_reset_fusion(shard_ByteCodeEncoder_t self)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->reset_fusion();
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API size_t shard_ByteCodeEncoder_emit_jump_false_fused(shard_ByteCodeEncoder_t self, size_t jump)
+	{
+	if (!self)
+	{
+		return 0;
+	}
+	try
+	{
+		return static_cast<size_t>(self->emit_jump_false_fused(jump));
+	}
+	catch (...)
+	{
+		return 0;
+	}
+	}
+
+	SHARD_API shard_status_t shard_ByteCodeEncoder_emit_load_default(shard_ByteCodeEncoder_t self, shard_StructSymbol_t type)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->emit_load_default(type);
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API size_t shard_ByteCodeEmitter_emit_interactive_statement(shard_ByteCodeEmitter_t self, shard_MethodSymbol_t method, shard_StatementSyntax_t statement)
+	{
+	if (!self)
+	{
+		return 0;
+	}
+	try
+	{
+		return static_cast<size_t>(self->emit_interactive_statement(method, statement));
+	}
+	catch (...)
+	{
+		return 0;
+	}
+	}
+
+	SHARD_API shard_status_t shard_ByteCodeEmitter_visit_field_declaration(shard_ByteCodeEmitter_t self, shard_FieldDeclarationSyntax_t node)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->visit_field_declaration(node);
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_ByteCodeEmitter_visit_property_declaration(shard_ByteCodeEmitter_t self, shard_PropertyDeclarationSyntax_t node)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->visit_property_declaration(node);
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_ArrayView_ArrayView_create(shard_ObjectInstance_t array, shard_ArrayView_t* out_handle)
+	{
+	if (!array)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_handle)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_handle = nullptr;
+	try
+	{
+		auto* obj = shard_make_new<shard::ArrayView>(*array);
+		if (!obj) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_handle = obj;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API void shard_ArrayView_ArrayView_destroy(shard_ArrayView_t self)
+	{
+	shard_release(self);
+	}
+
+	SHARD_API int shard_ArrayView_is_null(shard_ArrayView_t self)
+	{
+	if (!self)
+	{
+		return 1;
+	}
+	try
+	{
+		return self->is_null() ? 1 : 0;
+	}
+	catch (...)
+	{
+		return 1;
+	}
+	}
+
+	SHARD_API shard_status_t shard_ArrayView_raw(shard_ArrayView_t self, shard_ObjectInstance_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::ObjectInstance>(self->raw());
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API int64_t shard_ArrayView_length(shard_ArrayView_t self)
+	{
+	if (!self)
+	{
+		return 0;
+	}
+	try
+	{
+		return self->length();
+	}
+	catch (...)
+	{
+		return 0;
+	}
+	}
+
+	SHARD_API shard_status_t shard_ArrayView_at(shard_ArrayView_t self, int64_t index, shard_ObjectInstance_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::ObjectInstance>(self->at(index));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_ArrayView_set_at(shard_ArrayView_t self, int64_t index, shard_ObjectInstance_t value_)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!value_)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->set_at(index, *value_);
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_ArrayView_clear_at(shard_ArrayView_t self, int64_t index)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->clear_at(index);
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API uint8_t* shard_ArrayView_bytes(shard_ArrayView_t self)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return self->bytes();
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_status_t shard_FieldView_FieldView_create(shard_ObjectInstance_t instance, uint32_t slot, shard_FieldView_t* out_handle)
+	{
+	if (!instance)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_handle)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_handle = nullptr;
+	try
+	{
+		auto* obj = shard_make_new<shard::FieldView>(*instance, slot);
+		if (!obj) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_handle = obj;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FieldView_FieldView_create_by_field_symbol(shard_ObjectInstance_t instance, shard_FieldSymbol_t field, shard_FieldView_t* out_handle)
+	{
+	if (!instance)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!field)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_handle)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_handle = nullptr;
+	try
+	{
+		auto* obj = shard_make_new<shard::FieldView>(*instance, field);
+		if (!obj) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_handle = obj;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API void shard_FieldView_FieldView_destroy(shard_FieldView_t self)
+	{
+	shard_release(self);
+	}
+
+	SHARD_API int shard_FieldView_is_null(shard_FieldView_t self)
+	{
+	if (!self)
+	{
+		return 1;
+	}
+	try
+	{
+		return self->is_null() ? 1 : 0;
+	}
+	catch (...)
+	{
+		return 1;
+	}
+	}
+
+	SHARD_API shard_status_t shard_FieldView_read(shard_FieldView_t self, shard_ObjectInstance_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::ObjectInstance>(self->read());
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FieldView_write(shard_FieldView_t self, shard_ObjectInstance_t value_)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!value_)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->write(*value_);
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FieldView_elements(shard_FieldView_t self, shard_ArrayView_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::ArrayView>(self->elements());
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_ScopedPin_ScopedPin_create(shard_GarbageCollector_t collector, shard_ObjectInstance_t value_, shard_ScopedPin_t* out_handle)
+	{
+	if (!collector)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!value_)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_handle)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_handle = nullptr;
+	try
+	{
+		auto* obj = shard_make_new<shard::ScopedPin>(*collector, *value_);
+		if (!obj) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_handle = obj;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API void shard_ScopedPin_ScopedPin_destroy(shard_ScopedPin_t self)
+	{
+	shard_release(self);
+	}
+
+	SHARD_API shard_status_t shard_PinBatch_PinBatch_create(shard_GarbageCollector_t collector, shard_PinBatch_t* out_handle)
+	{
+	if (!collector)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_handle)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_handle = nullptr;
+	try
+	{
+		auto* obj = shard_make_new<shard::PinBatch>(*collector);
+		if (!obj) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_handle = obj;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API void shard_PinBatch_PinBatch_destroy(shard_PinBatch_t self)
+	{
+	shard_release(self);
+	}
+
+	SHARD_API shard_status_t shard_PinBatch_add(shard_PinBatch_t self, shard_ObjectInstance_t value_)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!value_)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->add(*value_);
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_InvokeResult_take_owned(shard_InvokeResult_t self, void** out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::Heaped<shard::ObjectInstance>>(self->take_owned());
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_GarbageCollector_t shard_FuncCallState_get_collector(shard_FuncCallState_t self)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->get_collector();
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolTable_t shard_FuncCallState_get_symbol_table(shard_FuncCallState_t self)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->get_symbol_table();
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_TypeShape_t shard_FuncCallState_get_type_shape(shard_FuncCallState_t self, shard_StructSymbol_t type, const shard_StructSymbol_t* genericArgs, size_t genericArgs_count)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		std::span<shard::StructSymbol* const> span(genericArgs, genericArgs_count);
+		return const_cast<shard::TypeShape*>(self->get_type_shape(type, span));
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API int shard_FuncCallState_has_exception(shard_FuncCallState_t self)
+	{
+	if (!self)
+	{
+		return 0;
+	}
+	try
+	{
+		return self->has_exception() ? 1 : 0;
+	}
+	catch (...)
+	{
+		return 0;
+	}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_pin(shard_FuncCallState_t self, shard_ObjectInstance_t value_, shard_ScopedPin_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!value_)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* obj = shard_make_new<shard::ScopedPin>(self->get_collector(), *value_);
+		if (!obj) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = obj;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_get_type_arguments(shard_FuncCallState_t self, shard_RuntimeTypeArgument_t* buffer, size_t buffer_len, size_t* out_len)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		auto result = self->get_type_arguments();
+		if (out_len) { *out_len = result.size(); }
+		if (buffer && buffer_len > 0)
+		{
+			const size_t count = result.size() < buffer_len ? result.size() : buffer_len;
+			for (size_t i = 0; i < count; ++i) { buffer[i] = const_cast<shard::RuntimeTypeArgument*>(&result[i]); }
+		}
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_get_type_argument(shard_FuncCallState_t self, size_t index, shard_RuntimeTypeArgument_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::RuntimeTypeArgument>(self->get_type_argument(index));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_TypeShape_t shard_FuncCallState_get_type_argument_shape(shard_FuncCallState_t self, size_t index)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return const_cast<shard::TypeShape*>(self->get_type_argument_shape(index));
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API int shard_FuncCallState_has_argument(shard_FuncCallState_t self, size_t index)
+	{
+	if (!self)
+	{
+		return 0;
+	}
+	try
+	{
+		return self->has_argument(index) ? 1 : 0;
+	}
+	catch (...)
+	{
+		return 0;
+	}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_self(shard_FuncCallState_t self, shard_ObjectInstance_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::ObjectInstance>(self->self());
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_as_concrete(shard_FuncCallState_t self, shard_ObjectInstance_t value_, shard_ObjectInstance_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!value_)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::ObjectInstance>(self->as_concrete(*value_));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_store_field(shard_FuncCallState_t self, uint32_t slot, shard_ObjectInstance_t value_, void** out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!value_)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::Bounded<shard::ObjectInstance>>(self->store_field(slot, *value_));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_store_field_by_field_symbol(shard_FuncCallState_t self, shard_FieldSymbol_t field, shard_ObjectInstance_t value_, void** out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!field)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!value_)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::Bounded<shard::ObjectInstance>>(self->store_field(field, *value_));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_field(shard_FuncCallState_t self, uint32_t slot, shard_FieldView_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::FieldView>(self->field(slot));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_field_by_field_symbol(shard_FuncCallState_t self, shard_FieldSymbol_t field, shard_FieldView_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!field)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::FieldView>(self->field(field));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_array(shard_FuncCallState_t self, shard_ObjectInstance_t value_, shard_ArrayView_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!value_)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::ArrayView>(self->array(*value_));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API int shard_FuncCallState_get_boolean_argument_or(shard_FuncCallState_t self, size_t index, int defaultValue)
+	{
+	if (!self)
+	{
+		return defaultValue != 0 ? 1 : 0;
+	}
+	try
+	{
+		return self->get_boolean_argument_or(index, defaultValue != 0) ? 1 : 0;
+	}
+	catch (...)
+	{
+		return defaultValue != 0 ? 1 : 0;
+	}
+	}
+
+	SHARD_API uint8_t shard_FuncCallState_get_byte_argument(shard_FuncCallState_t self, size_t index)
+	{
+	if (!self)
+	{
+		return 0;
+	}
+	try
+	{
+		return self->get_byte_argument(index);
+	}
+	catch (...)
+	{
+		return 0;
+	}
+	}
+
+	SHARD_API int64_t shard_FuncCallState_get_integer_argument_or(shard_FuncCallState_t self, size_t index, int64_t defaultValue)
+	{
+	if (!self)
+	{
+		return defaultValue;
+	}
+	try
+	{
+		return self->get_integer_argument_or(index, defaultValue);
+	}
+	catch (...)
+	{
+		return defaultValue;
+	}
+	}
+
+	SHARD_API int shard_FuncCallState_check_slice(shard_FuncCallState_t self, shard_ObjectInstance_t array, int64_t offset, int64_t count)
+	{
+	if (!self)
+	{
+		return 0;
+	}
+	if (!array)
+	{
+		return 0;
+	}
+	try
+	{
+		return self->check_slice(*array, offset, count) ? 1 : 0;
+	}
+	catch (...)
+	{
+		return 0;
+	}
+	}
+
+	SHARD_API int shard_FuncCallState_try_propagate(shard_FuncCallState_t self, shard_InvokeResult_t result_)
+	{
+	if (!self)
+	{
+		return 0;
+	}
+	if (!result_)
+	{
+		return 0;
+	}
+	try
+	{
+		return self->try_propagate(*result_) ? 1 : 0;
+	}
+	catch (...)
+	{
+		return 0;
+	}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_throw_exception(shard_FuncCallState_t self, shard_StructSymbol_t exceptionType, const wchar_t* message)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->throw_exception(exceptionType, std::wstring_view(message ? message : L""));
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_throw_exception_by_standard_type(shard_FuncCallState_t self, shard_StandardTypes_t exceptionType, const wchar_t* message)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->throw_exception(static_cast<shard::StandardTypes>(exceptionType), std::wstring_view(message ? message : L""));
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_throw_null_reference(shard_FuncCallState_t self, const wchar_t* message)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->throw_null_reference(std::wstring_view(message ? message : L""));
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_throw_index_out_of_range(shard_FuncCallState_t self, const wchar_t* message)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->throw_index_out_of_range(std::wstring_view(message ? message : L""));
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_throw_divide_by_zero(shard_FuncCallState_t self, const wchar_t* message)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->throw_divide_by_zero(std::wstring_view(message ? message : L""));
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_throw_overflow(shard_FuncCallState_t self, const wchar_t* message)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->throw_overflow(std::wstring_view(message ? message : L""));
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_throw_invalid_cast(shard_FuncCallState_t self, const wchar_t* message)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->throw_invalid_cast(std::wstring_view(message ? message : L""));
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_throw_invalid_operation(shard_FuncCallState_t self, const wchar_t* message)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->throw_invalid_operation(std::wstring_view(message ? message : L""));
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_throw_not_supported(shard_FuncCallState_t self, const wchar_t* message)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->throw_not_supported(std::wstring_view(message ? message : L""));
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_throw_object_disposed(shard_FuncCallState_t self, const wchar_t* message)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->throw_object_disposed(std::wstring_view(message ? message : L""));
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_throw_format(shard_FuncCallState_t self, const wchar_t* message)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->throw_format(std::wstring_view(message ? message : L""));
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_allocate_instance(shard_FuncCallState_t self, shard_StructSymbol_t type, const shard_StructSymbol_t* genericArgs, size_t genericArgs_count, shard_ObjectInstance_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		std::span<shard::StructSymbol* const> span(genericArgs, genericArgs_count);
+		auto* boxed = shard_box_value<shard::ObjectInstance>(self->allocate_instance(type, span));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_create_string(shard_FuncCallState_t self, const wchar_t* value_, shard_ObjectInstance_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::ObjectInstance>(self->create_string(std::wstring_view(value_ ? value_ : L"")));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_box_boolean(shard_FuncCallState_t self, int value_, shard_ObjectInstance_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::ObjectInstance>(self->box_boolean(value_ != 0));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_box_byte(shard_FuncCallState_t self, uint8_t value_, shard_ObjectInstance_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::ObjectInstance>(self->box_byte(value_));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_box_integer(shard_FuncCallState_t self, int64_t value_, shard_ObjectInstance_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::ObjectInstance>(self->box_integer(value_));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_box_float(shard_FuncCallState_t self, double value_, shard_ObjectInstance_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::ObjectInstance>(self->box_float(value_));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_new_object_into(shard_FuncCallState_t self, unsigned char* destination, size_t bytes, shard_StructSymbol_t type, shard_ConstructorSymbol_t ctor, const shard_ObjectInstance_t* args, size_t args_count, void** out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		if (!args && args_count != 0) { return SHARD_STATUS_ERROR_NULL_POINTER; }
+		gmt::small_vector<shard::ObjectInstance, 8> resolved;
+		for (size_t i = 0; i < args_count; ++i) { resolved.push_back(args[i] ? *args[i] : shard::ObjectInstance::null()); }
+		auto* boxed = shard_box_value<shard::Borrowed<shard::ObjectInstance>>(self->new_object_into(reinterpret_cast<std::byte*>(destination), bytes, type, ctor, resolved.span()));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_GarbageCollector_t shard_AsyncFuncCallState_get_collector(shard_AsyncFuncCallState_t self)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->get_collector();
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolTable_t shard_AsyncFuncCallState_get_symbol_table(shard_AsyncFuncCallState_t self)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->get_symbol_table();
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_TypeShape_t shard_AsyncFuncCallState_get_type_shape(shard_AsyncFuncCallState_t self, shard_StructSymbol_t type, const shard_StructSymbol_t* genericArgs, size_t genericArgs_count)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		std::span<shard::StructSymbol* const> span(genericArgs, genericArgs_count);
+		return const_cast<shard::TypeShape*>(self->get_type_shape(type, span));
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_status_t shard_AsyncFuncCallState_pin(shard_AsyncFuncCallState_t self, shard_ObjectInstance_t value_, shard_ScopedPin_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!value_)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* obj = shard_make_new<shard::ScopedPin>(self->get_collector(), *value_);
+		if (!obj) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = obj;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API int shard_AsyncFuncCallState_has_argument(shard_AsyncFuncCallState_t self, size_t index)
+	{
+	if (!self)
+	{
+		return 0;
+	}
+	try
+	{
+		return self->has_argument(index) ? 1 : 0;
+	}
+	catch (...)
+	{
+		return 0;
+	}
+	}
+
+	SHARD_API shard_status_t shard_AsyncFuncCallState_self(shard_AsyncFuncCallState_t self, shard_ObjectInstance_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::ObjectInstance>(self->self());
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_AsyncFuncCallState_field(shard_AsyncFuncCallState_t self, uint32_t slot, shard_FieldView_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::FieldView>(self->field(slot));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_AsyncFuncCallState_field_by_field_symbol(shard_AsyncFuncCallState_t self, shard_FieldSymbol_t field, shard_FieldView_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!field)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::FieldView>(self->field(field));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_AsyncFuncCallState_as_concrete(shard_AsyncFuncCallState_t self, shard_ObjectInstance_t value_, shard_ObjectInstance_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!value_)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::ObjectInstance>(self->as_concrete(*value_));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API int shard_AsyncFuncCallState_get_boolean_argument_or(shard_AsyncFuncCallState_t self, size_t index, int defaultValue)
+	{
+	if (!self)
+	{
+		return defaultValue != 0 ? 1 : 0;
+	}
+	try
+	{
+		return self->get_boolean_argument_or(index, defaultValue != 0) ? 1 : 0;
+	}
+	catch (...)
+	{
+		return defaultValue != 0 ? 1 : 0;
+	}
+	}
+
+	SHARD_API uint8_t shard_AsyncFuncCallState_get_byte_argument(shard_AsyncFuncCallState_t self, size_t index)
+	{
+	if (!self)
+	{
+		return 0;
+	}
+	try
+	{
+		return self->get_byte_argument(index);
+	}
+	catch (...)
+	{
+		return 0;
+	}
+	}
+
+	SHARD_API int64_t shard_AsyncFuncCallState_get_integer_argument_or(shard_AsyncFuncCallState_t self, size_t index, int64_t defaultValue)
+	{
+	if (!self)
+	{
+		return defaultValue;
+	}
+	try
+	{
+		return self->get_integer_argument_or(index, defaultValue);
+	}
+	catch (...)
+	{
+		return defaultValue;
+	}
+	}
+
+	SHARD_API shard_status_t shard_AsyncFuncCallState_allocate_instance(shard_AsyncFuncCallState_t self, shard_StructSymbol_t type, const shard_StructSymbol_t* genericArgs, size_t genericArgs_count, shard_ObjectInstance_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		std::span<shard::StructSymbol* const> span(genericArgs, genericArgs_count);
+		auto* boxed = shard_box_value<shard::ObjectInstance>(self->allocate_instance(type, span));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_AsyncFuncCallState_allocate_array(shard_AsyncFuncCallState_t self, shard_StructSymbol_t elementType, int64_t length, shard_ObjectInstance_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::ObjectInstance>(self->allocate_array(elementType, length));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_AsyncFuncCallState_allocate_byte_array(shard_AsyncFuncCallState_t self, int64_t length, shard_ObjectInstance_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::ObjectInstance>(self->allocate_byte_array(length));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_AsyncFuncCallState_create_string(shard_AsyncFuncCallState_t self, const wchar_t* value_, shard_ObjectInstance_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::ObjectInstance>(self->create_string(std::wstring_view(value_ ? value_ : L"")));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API void shard_dispose_shard_bounded_shard_objectinstance(void* value)
+	{
+	shard_release(static_cast<shard::Bounded<shard::ObjectInstance>*>(value));
+	}
+
+	SHARD_API shard_status_t shard_SymbolBuilder_NamespaceSymbol_add_exception(shard_SymbolBuilder_NamespaceSymbol_t self, const wchar_t* name, shard_SymbolAccesibility_t access, shard_SymbolBuilder_StructSymbol_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		auto* boxed = shard_box_value<shard::SymbolBuilder<shard::StructSymbol>>(self->add_exception(std::wstring_view(name ? name : L""), static_cast<shard::SymbolAccesibility>(access)));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_SymbolBuilder_StructSymbol_t shard_SymbolBuilder_StructSymbol_add_attribute(shard_SymbolBuilder_StructSymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		if (!arguments && arguments_count != 0) { return nullptr; }
+		gmt::small_vector<std::wstring_view, 8> views;
+		for (size_t i = 0; i < arguments_count; ++i) { views.push_back(std::wstring_view(arguments[i] ? arguments[i] : L"")); }
+		return &self->add_attribute(std::wstring_view(name ? name : L""), views.span());
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_InterfaceSymbol_t shard_SymbolBuilder_InterfaceSymbol_add_attribute(shard_SymbolBuilder_InterfaceSymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		if (!arguments && arguments_count != 0) { return nullptr; }
+		gmt::small_vector<std::wstring_view, 8> views;
+		for (size_t i = 0; i < arguments_count; ++i) { views.push_back(std::wstring_view(arguments[i] ? arguments[i] : L"")); }
+		return &self->add_attribute(std::wstring_view(name ? name : L""), views.span());
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_DelegateTypeSymbol_t shard_SymbolBuilder_DelegateTypeSymbol_add_attribute(shard_SymbolBuilder_DelegateTypeSymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		if (!arguments && arguments_count != 0) { return nullptr; }
+		gmt::small_vector<std::wstring_view, 8> views;
+		for (size_t i = 0; i < arguments_count; ++i) { views.push_back(std::wstring_view(arguments[i] ? arguments[i] : L"")); }
+		return &self->add_attribute(std::wstring_view(name ? name : L""), views.span());
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_EnumSymbol_t shard_SymbolBuilder_EnumSymbol_add_attribute(shard_SymbolBuilder_EnumSymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		if (!arguments && arguments_count != 0) { return nullptr; }
+		gmt::small_vector<std::wstring_view, 8> views;
+		for (size_t i = 0; i < arguments_count; ++i) { views.push_back(std::wstring_view(arguments[i] ? arguments[i] : L"")); }
+		return &self->add_attribute(std::wstring_view(name ? name : L""), views.span());
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_FieldSymbol_t shard_SymbolBuilder_FieldSymbol_add_attribute(shard_SymbolBuilder_FieldSymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		if (!arguments && arguments_count != 0) { return nullptr; }
+		gmt::small_vector<std::wstring_view, 8> views;
+		for (size_t i = 0; i < arguments_count; ++i) { views.push_back(std::wstring_view(arguments[i] ? arguments[i] : L"")); }
+		return &self->add_attribute(std::wstring_view(name ? name : L""), views.span());
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_add_attribute(shard_SymbolBuilder_MethodSymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		if (!arguments && arguments_count != 0) { return nullptr; }
+		gmt::small_vector<std::wstring_view, 8> views;
+		for (size_t i = 0; i < arguments_count; ++i) { views.push_back(std::wstring_view(arguments[i] ? arguments[i] : L"")); }
+		return &self->add_attribute(std::wstring_view(name ? name : L""), views.span());
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_ConstructorSymbol_t shard_SymbolBuilder_ConstructorSymbol_add_attribute(shard_SymbolBuilder_ConstructorSymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		if (!arguments && arguments_count != 0) { return nullptr; }
+		gmt::small_vector<std::wstring_view, 8> views;
+		for (size_t i = 0; i < arguments_count; ++i) { views.push_back(std::wstring_view(arguments[i] ? arguments[i] : L"")); }
+		return &self->add_attribute(std::wstring_view(name ? name : L""), views.span());
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_add_attribute(shard_SymbolBuilder_DestructorSymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		if (!arguments && arguments_count != 0) { return nullptr; }
+		gmt::small_vector<std::wstring_view, 8> views;
+		for (size_t i = 0; i < arguments_count; ++i) { views.push_back(std::wstring_view(arguments[i] ? arguments[i] : L"")); }
+		return &self->add_attribute(std::wstring_view(name ? name : L""), views.span());
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_OperatorSymbol_t shard_SymbolBuilder_OperatorSymbol_add_attribute(shard_SymbolBuilder_OperatorSymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		if (!arguments && arguments_count != 0) { return nullptr; }
+		gmt::small_vector<std::wstring_view, 8> views;
+		for (size_t i = 0; i < arguments_count; ++i) { views.push_back(std::wstring_view(arguments[i] ? arguments[i] : L"")); }
+		return &self->add_attribute(std::wstring_view(name ? name : L""), views.span());
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_PropertySymbol_t shard_SymbolBuilder_PropertySymbol_add_attribute(shard_SymbolBuilder_PropertySymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		if (!arguments && arguments_count != 0) { return nullptr; }
+		gmt::small_vector<std::wstring_view, 8> views;
+		for (size_t i = 0; i < arguments_count; ++i) { views.push_back(std::wstring_view(arguments[i] ? arguments[i] : L"")); }
+		return &self->add_attribute(std::wstring_view(name ? name : L""), views.span());
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_IndexatorSymbol_t shard_SymbolBuilder_IndexatorSymbol_add_attribute(shard_SymbolBuilder_IndexatorSymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		if (!arguments && arguments_count != 0) { return nullptr; }
+		gmt::small_vector<std::wstring_view, 8> views;
+		for (size_t i = 0; i < arguments_count; ++i) { views.push_back(std::wstring_view(arguments[i] ? arguments[i] : L"")); }
+		return &self->add_attribute(std::wstring_view(name ? name : L""), views.span());
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_AccessorSymbol_t shard_SymbolBuilder_AccessorSymbol_add_attribute(shard_SymbolBuilder_AccessorSymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		if (!arguments && arguments_count != 0) { return nullptr; }
+		gmt::small_vector<std::wstring_view, 8> views;
+		for (size_t i = 0; i < arguments_count; ++i) { views.push_back(std::wstring_view(arguments[i] ? arguments[i] : L"")); }
+		return &self->add_attribute(std::wstring_view(name ? name : L""), views.span());
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_float1(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_float1_fn_t callback)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->set_direct_callback(static_cast<shard::DirectFloat1Fn>(callback));
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_float2(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_float2_fn_t callback)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->set_direct_callback(static_cast<shard::DirectFloat2Fn>(callback));
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_float3(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_float3_fn_t callback)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->set_direct_callback(static_cast<shard::DirectFloat3Fn>(callback));
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_int1(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_int1_fn_t callback)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->set_direct_callback(static_cast<shard::DirectInt1Fn>(callback));
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_int2(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_int2_fn_t callback)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->set_direct_callback(static_cast<shard::DirectInt2Fn>(callback));
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_int3(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_int3_fn_t callback)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->set_direct_callback(static_cast<shard::DirectInt3Fn>(callback));
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_float_to_int(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_float_to_int_fn_t callback)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->set_direct_callback(static_cast<shard::DirectFloatToIntFn>(callback));
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_float_to_bool(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_float_to_bool_fn_t callback)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->set_direct_callback(static_cast<shard::DirectFloatToBoolFn>(callback));
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_float2_to_bool(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_float2_to_bool_fn_t callback)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->set_direct_callback(static_cast<shard::DirectFloat2ToBoolFn>(callback));
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_int_to_bool(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_int_to_bool_fn_t callback)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->set_direct_callback(static_cast<shard::DirectIntToBoolFn>(callback));
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_PropertySymbol_t shard_SymbolBuilder_PropertySymbol_set_instance_escape(shard_SymbolBuilder_PropertySymbol_t self, shard_EscapeContract_t escapeContract)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->set_instance_escape(static_cast<shard::EscapeContract>(escapeContract));
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_SymbolBuilder_IndexatorSymbol_t shard_SymbolBuilder_IndexatorSymbol_set_instance_escape(shard_SymbolBuilder_IndexatorSymbol_t self, shard_EscapeContract_t escapeContract)
+	{
+	if (!self)
+	{
+		return nullptr;
+	}
+	try
+	{
+		return &self->set_instance_escape(static_cast<shard::EscapeContract>(escapeContract));
+	}
+	catch (...)
+	{
+		return nullptr;
+	}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_try_invoke_method_with_type_args(shard_FuncCallState_t self, shard_MethodSymbol_t method, const shard_ObjectInstance_t* args, size_t args_count, const shard_RuntimeTypeArgument_t* typeArgs, size_t typeArgs_count, shard_InvokeResult_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		if (!args && args_count != 0) { return SHARD_STATUS_ERROR_NULL_POINTER; }
+		if (!typeArgs && typeArgs_count != 0) { return SHARD_STATUS_ERROR_NULL_POINTER; }
+		gmt::small_vector<shard::ObjectInstance, 8> resolvedArgs;
+		for (size_t i = 0; i < args_count; ++i) { resolvedArgs.push_back(args[i] ? *args[i] : shard::ObjectInstance::null()); }
+		gmt::small_vector<shard::RuntimeTypeArgument, 8> resolvedTypeArgs;
+		for (size_t i = 0; i < typeArgs_count; ++i) { resolvedTypeArgs.push_back(typeArgs[i] ? *typeArgs[i] : shard::RuntimeTypeArgument()); }
+		auto* boxed = shard_box_value<shard::InvokeResult>(self->try_invoke_method(method, resolvedArgs.span(), resolvedTypeArgs.span()));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_launch_async_with_type_args(shard_FuncCallState_t self, shard_MethodSymbol_t method, const shard_ObjectInstance_t* args, size_t args_count, const shard_RuntimeTypeArgument_t* typeArgs, size_t typeArgs_count, shard_ObjectInstance_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		if (!args && args_count != 0) { return SHARD_STATUS_ERROR_NULL_POINTER; }
+		if (!typeArgs && typeArgs_count != 0) { return SHARD_STATUS_ERROR_NULL_POINTER; }
+		gmt::small_vector<shard::ObjectInstance, 8> resolvedArgs;
+		for (size_t i = 0; i < args_count; ++i) { resolvedArgs.push_back(args[i] ? *args[i] : shard::ObjectInstance::null()); }
+		gmt::small_vector<shard::RuntimeTypeArgument, 8> resolvedTypeArgs;
+		for (size_t i = 0; i < typeArgs_count; ++i) { resolvedTypeArgs.push_back(typeArgs[i] ? *typeArgs[i] : shard::RuntimeTypeArgument()); }
+		auto* boxed = shard_box_value<shard::ObjectInstance>(self->launch_async(method, resolvedArgs.span(), resolvedTypeArgs.span()));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_AsyncRuntime_launch_with_type_args(shard_AsyncRuntime_t self, shard_MethodSymbol_t method, const shard_ObjectInstance_t* arguments, size_t arguments_count, const shard_RuntimeTypeArgument_t* typeArgs, size_t typeArgs_count, shard_ObjectInstance_t* out_value)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	if (!out_value)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	*out_value = nullptr;
+	try
+	{
+		if (!arguments && arguments_count != 0) { return SHARD_STATUS_ERROR_NULL_POINTER; }
+		if (!typeArgs && typeArgs_count != 0) { return SHARD_STATUS_ERROR_NULL_POINTER; }
+		gmt::small_vector<shard::ObjectInstance, 8> resolvedArgs;
+		for (size_t i = 0; i < arguments_count; ++i) { resolvedArgs.push_back(arguments[i] ? *arguments[i] : shard::ObjectInstance::null()); }
+		gmt::small_vector<shard::RuntimeTypeArgument, 8> resolvedTypeArgs;
+		for (size_t i = 0; i < typeArgs_count; ++i) { resolvedTypeArgs.push_back(typeArgs[i] ? *typeArgs[i] : shard::RuntimeTypeArgument()); }
+		auto* boxed = shard_box_value<shard::ObjectInstance>(self->launch(method, resolvedArgs.span(), resolvedTypeArgs.span()));
+		if (!boxed) { return SHARD_STATUS_ERROR_OUT_OF_MEMORY; }
+		*out_value = boxed;
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_FuncCallState_throw_argument(shard_FuncCallState_t self, const wchar_t* message)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->throw_argument(std::wstring_view(message ? message : L""));
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_AsyncToken_fail_by_struct(shard_AsyncToken_t self, shard_StructSymbol_t exceptionType, const wchar_t* errorMessage)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->fail(exceptionType, std::wstring_view(errorMessage ? errorMessage : L""));
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_AsyncToken_fail_by_standard_type(shard_AsyncToken_t self, shard_StandardTypes_t exceptionType, const wchar_t* errorMessage)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->fail(static_cast<shard::StandardTypes>(exceptionType), std::wstring_view(errorMessage ? errorMessage : L""));
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_AsyncFuncCallState_fail_by_struct(shard_AsyncFuncCallState_t self, shard_StructSymbol_t exceptionType, const wchar_t* errorMessage)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->fail(exceptionType, std::wstring_view(errorMessage ? errorMessage : L""));
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_AsyncFuncCallState_fail_by_standard_type(shard_AsyncFuncCallState_t self, shard_StandardTypes_t exceptionType, const wchar_t* errorMessage)
+	{
+	if (!self)
+	{
+		return SHARD_STATUS_ERROR_NULL_POINTER;
+	}
+	try
+	{
+		self->fail(static_cast<shard::StandardTypes>(exceptionType), std::wstring_view(errorMessage ? errorMessage : L""));
+		return SHARD_STATUS_OK;
+	}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
 	}
 
 }

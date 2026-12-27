@@ -410,7 +410,9 @@ namespace shard
 		/// it, block on it, or settle an externally created Task.
 		/// </summary>
 		ObjectInstance launch_async(MethodSymbol* method, std::span<const ObjectInstance> args);
+		ObjectInstance launch_async(MethodSymbol* method, std::span<const ObjectInstance> args, std::span<const RuntimeTypeArgument> typeArgs);
 		ObjectInstance launch_async(MethodSymbol* method, std::initializer_list<ObjectInstance> args);
+		ObjectInstance launch_async(MethodSymbol* method, std::initializer_list<ObjectInstance> args, std::initializer_list<RuntimeTypeArgument> typeArgs);
 		ObjectInstance await(ObjectInstance task);
 		bool is_task_completed(ObjectInstance task);
 		void complete(ObjectInstance task, ObjectInstance result);

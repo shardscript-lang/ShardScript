@@ -365,9 +365,9 @@ ObjectInstance AsyncRuntime::await(ObjectInstance task)
 	return result;
 }
 
-ObjectInstance AsyncRuntime::launch(MethodSymbol* method, std::span<const ObjectInstance> arguments)
+ObjectInstance AsyncRuntime::launch(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::span<const RuntimeTypeArgument> typeArguments)
 {
-	return vm.invoke_async_method(method, arguments, nullptr);
+	return vm.invoke_async_method(method, arguments, nullptr, typeArguments);
 }
 
 ObjectInstance VirtualMachine::invoke_native_async(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes, std::span<const RuntimeTypeArgument> typeArguments)

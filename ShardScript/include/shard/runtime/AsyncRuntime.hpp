@@ -116,7 +116,7 @@ namespace shard
 
 		// ---- the surface native libraries drive async work through -------------
 
-		ObjectInstance launch(MethodSymbol* method, std::span<const ObjectInstance> arguments);
+		ObjectInstance launch(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::span<const RuntimeTypeArgument> typeArguments = {});
 		ObjectInstance await(ObjectInstance task);
 		bool is_completed(ObjectInstance task);
 		void complete(ObjectInstance task, ObjectInstance result);

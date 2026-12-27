@@ -1075,9 +1075,22 @@ ObjectInstance FuncCallState::launch_async(MethodSymbol* method, std::span<const
 	return m_vm.get_async().launch(method, args);
 }
 
+ObjectInstance FuncCallState::launch_async(MethodSymbol* method, std::span<const ObjectInstance> args, std::span<const RuntimeTypeArgument> typeArgs)
+{
+	return m_vm.get_async().launch(method, args, typeArgs);
+}
+
 ObjectInstance FuncCallState::launch_async(MethodSymbol* method, std::initializer_list<ObjectInstance> args)
 {
 	return launch_async(method, std::span<const ObjectInstance>(args.begin(), args.size()));
+}
+
+ObjectInstance FuncCallState::launch_async(MethodSymbol* method, std::initializer_list<ObjectInstance> args, std::initializer_list<RuntimeTypeArgument> typeArgs)
+{
+	return launch_async(
+		method,
+		std::span<const ObjectInstance>(args.begin(), args.size()),
+		std::span<const RuntimeTypeArgument>(typeArgs.begin(), typeArgs.size()));
 }
 
 ObjectInstance FuncCallState::await(ObjectInstance task)

@@ -76,71 +76,73 @@ extern "C"
 		shard_SyntaxKind_FunctionDeclaration = 10,
 		shard_SyntaxKind_OperatorDeclaration = 11,
 		shard_SyntaxKind_ConstructorDeclaration = 12,
-		shard_SyntaxKind_PropertyDeclaration = 13,
-		shard_SyntaxKind_AccessorDeclaration = 14,
-		shard_SyntaxKind_IndexatorDeclaration = 15,
-		shard_SyntaxKind_Parameter = 16,
-		shard_SyntaxKind_ParametersList = 17,
-		shard_SyntaxKind_TypeParameter = 18,
-		shard_SyntaxKind_Argument = 19,
-		shard_SyntaxKind_ArgumentsList = 20,
-		shard_SyntaxKind_TypeArgumentsList = 21,
-		shard_SyntaxKind_TypeParametersList = 22,
-		shard_SyntaxKind_BaseTypesList = 23,
-		shard_SyntaxKind_StatementsBlock = 24,
-		shard_SyntaxKind_ArrowClause = 25,
-		shard_SyntaxKind_WhereClause = 26,
-		shard_SyntaxKind_WhereClausesList = 27,
-		shard_SyntaxKind_ExpressionStatement = 28,
-		shard_SyntaxKind_VariableStatement = 29,
-		shard_SyntaxKind_ForStatement = 30,
-		shard_SyntaxKind_ForEachStatement = 31,
-		shard_SyntaxKind_ForInStatement = 32,
-		shard_SyntaxKind_WhileStatement = 33,
-		shard_SyntaxKind_UntilStatement = 34,
-		shard_SyntaxKind_ThrowStatement = 35,
-		shard_SyntaxKind_BreakStatement = 36,
-		shard_SyntaxKind_ContinueStatement = 37,
-		shard_SyntaxKind_ReturnStatement = 38,
-		shard_SyntaxKind_IfStatement = 39,
-		shard_SyntaxKind_UnlessStatement = 40,
-		shard_SyntaxKind_ElseStatement = 41,
-		shard_SyntaxKind_TryStatement = 42,
-		shard_SyntaxKind_CatchClause = 43,
-		shard_SyntaxKind_DeferStatement = 44,
-		shard_SyntaxKind_DeferBlock = 45,
-		shard_SyntaxKind_DeferVariable = 46,
-		shard_SyntaxKind_SwitchStatement = 47,
-		shard_SyntaxKind_SwitchCaseClause = 48,
-		shard_SyntaxKind_ObjectExpression = 49,
-		shard_SyntaxKind_LiteralExpression = 50,
-		shard_SyntaxKind_DefaultExpression = 51,
-		shard_SyntaxKind_BinaryExpression = 52,
-		shard_SyntaxKind_UnaryExpression = 53,
-		shard_SyntaxKind_TernaryExpression = 54,
-		shard_SyntaxKind_CollectionExpression = 55,
-		shard_SyntaxKind_RangeExpression = 56,
-		shard_SyntaxKind_IfExpression = 57,
-		shard_SyntaxKind_SwitchExpression = 58,
-		shard_SyntaxKind_PostfixIfExpression = 59,
-		shard_SyntaxKind_CastExpression = 60,
-		shard_SyntaxKind_IsExpression = 61,
-		shard_SyntaxKind_LinkedExpression = 62,
-		shard_SyntaxKind_MemberAccessExpression = 63,
-		shard_SyntaxKind_AwaitExpression = 64,
-		shard_SyntaxKind_InvokationExpression = 65,
-		shard_SyntaxKind_IndexatorExpression = 66,
-		shard_SyntaxKind_LambdaExpression = 67,
-		shard_SyntaxKind_TypeExpression = 68,
-		shard_SyntaxKind_Attribute = 69,
-		shard_SyntaxKind_AttributesList = 70,
-		shard_SyntaxKind_PredefinedType = 71,
-		shard_SyntaxKind_IdentifierNameType = 72,
-		shard_SyntaxKind_QualifiedNameType = 73,
-		shard_SyntaxKind_ArrayType = 74,
-		shard_SyntaxKind_NullableType = 75,
-		shard_SyntaxKind_GenericType = 76,
-		shard_SyntaxKind_DelegateType = 77
+		shard_SyntaxKind_DestructorDeclaration = 13,
+		shard_SyntaxKind_PropertyDeclaration = 14,
+		shard_SyntaxKind_AccessorDeclaration = 15,
+		shard_SyntaxKind_IndexatorDeclaration = 16,
+		shard_SyntaxKind_Parameter = 17,
+		shard_SyntaxKind_ParametersList = 18,
+		shard_SyntaxKind_TypeParameter = 19,
+		shard_SyntaxKind_Argument = 20,
+		shard_SyntaxKind_ArgumentsList = 21,
+		shard_SyntaxKind_TypeArgumentsList = 22,
+		shard_SyntaxKind_TypeParametersList = 23,
+		shard_SyntaxKind_BaseTypesList = 24,
+		shard_SyntaxKind_StatementsBlock = 25,
+		shard_SyntaxKind_ArrowClause = 26,
+		shard_SyntaxKind_WhereClause = 27,
+		shard_SyntaxKind_WhereClausesList = 28,
+		shard_SyntaxKind_ExpressionStatement = 29,
+		shard_SyntaxKind_VariableStatement = 30,
+		shard_SyntaxKind_ForStatement = 31,
+		shard_SyntaxKind_ForEachStatement = 32,
+		shard_SyntaxKind_ForInStatement = 33,
+		shard_SyntaxKind_WhileStatement = 34,
+		shard_SyntaxKind_UntilStatement = 35,
+		shard_SyntaxKind_ThrowStatement = 36,
+		shard_SyntaxKind_BreakStatement = 37,
+		shard_SyntaxKind_ContinueStatement = 38,
+		shard_SyntaxKind_ReturnStatement = 39,
+		shard_SyntaxKind_IfStatement = 40,
+		shard_SyntaxKind_UnlessStatement = 41,
+		shard_SyntaxKind_ElseStatement = 42,
+		shard_SyntaxKind_TryStatement = 43,
+		shard_SyntaxKind_CatchClause = 44,
+		shard_SyntaxKind_DeferStatement = 45,
+		shard_SyntaxKind_DeferBlock = 46,
+		shard_SyntaxKind_DeferVariable = 47,
+		shard_SyntaxKind_SwitchStatement = 48,
+		shard_SyntaxKind_SwitchCaseClause = 49,
+		shard_SyntaxKind_ObjectExpression = 50,
+		shard_SyntaxKind_LiteralExpression = 51,
+		shard_SyntaxKind_NullExpression = 52,
+		shard_SyntaxKind_DefaultExpression = 53,
+		shard_SyntaxKind_BinaryExpression = 54,
+		shard_SyntaxKind_UnaryExpression = 55,
+		shard_SyntaxKind_TernaryExpression = 56,
+		shard_SyntaxKind_CollectionExpression = 57,
+		shard_SyntaxKind_RangeExpression = 58,
+		shard_SyntaxKind_IfExpression = 59,
+		shard_SyntaxKind_SwitchExpression = 60,
+		shard_SyntaxKind_PostfixIfExpression = 61,
+		shard_SyntaxKind_CastExpression = 62,
+		shard_SyntaxKind_IsExpression = 63,
+		shard_SyntaxKind_LinkedExpression = 64,
+		shard_SyntaxKind_MemberAccessExpression = 65,
+		shard_SyntaxKind_AwaitExpression = 66,
+		shard_SyntaxKind_InvokationExpression = 67,
+		shard_SyntaxKind_IndexatorExpression = 68,
+		shard_SyntaxKind_LambdaExpression = 69,
+		shard_SyntaxKind_TypeExpression = 70,
+		shard_SyntaxKind_Attribute = 71,
+		shard_SyntaxKind_AttributesList = 72,
+		shard_SyntaxKind_PredefinedType = 73,
+		shard_SyntaxKind_IdentifierNameType = 74,
+		shard_SyntaxKind_QualifiedNameType = 75,
+		shard_SyntaxKind_ArrayType = 76,
+		shard_SyntaxKind_NullableType = 77,
+		shard_SyntaxKind_GenericType = 78,
+		shard_SyntaxKind_DelegateType = 79
 	} shard_SyntaxKind_t;
 
 	typedef enum shard_TokenType
@@ -254,20 +256,21 @@ extern "C"
 		shard_TokenType_InKeyword = 106,
 		shard_TokenType_IfKeyword = 107,
 		shard_TokenType_UnlessKeyword = 108,
-		shard_TokenType_ElseKeyword = 109,
-		shard_TokenType_SwitchKeyword = 110,
-		shard_TokenType_CaseKeyword = 111,
-		shard_TokenType_DefaultKeyword = 112,
-		shard_TokenType_ReturnKeyword = 113,
-		shard_TokenType_ThrowKeyword = 114,
-		shard_TokenType_BreakKeyword = 115,
-		shard_TokenType_ContinueKeyword = 116,
-		shard_TokenType_TryKeyword = 117,
-		shard_TokenType_CatchKeyword = 118,
-		shard_TokenType_DeferKeyword = 119,
-		shard_TokenType_WhereKeyword = 120,
-		shard_TokenType_AwaitKeyword = 121,
-		shard_TokenType_FakeSemicolon = 122
+		shard_TokenType_ThenKeyword = 109,
+		shard_TokenType_ElseKeyword = 110,
+		shard_TokenType_SwitchKeyword = 111,
+		shard_TokenType_CaseKeyword = 112,
+		shard_TokenType_DefaultKeyword = 113,
+		shard_TokenType_ReturnKeyword = 114,
+		shard_TokenType_ThrowKeyword = 115,
+		shard_TokenType_BreakKeyword = 116,
+		shard_TokenType_ContinueKeyword = 117,
+		shard_TokenType_TryKeyword = 118,
+		shard_TokenType_CatchKeyword = 119,
+		shard_TokenType_DeferKeyword = 120,
+		shard_TokenType_WhereKeyword = 121,
+		shard_TokenType_AwaitKeyword = 122,
+		shard_TokenType_FakeSemicolon = 123
 	} shard_TokenType_t;
 
 	typedef enum shard_StandardTypes
@@ -321,7 +324,19 @@ extern "C"
 		shard_StandardTypes_UndefinedBehaviour = 46,
 		shard_StandardTypes_UndefinedBehaviour_MessageField = 47,
 		shard_StandardTypes_UndefinedBehaviour_StackTraceField = 48,
-		shard_StandardTypes_Count = 49
+		shard_StandardTypes_NullReferenceException = 49,
+		shard_StandardTypes_IndexOutOfRangeException = 50,
+		shard_StandardTypes_DivideByZeroException = 51,
+		shard_StandardTypes_OverflowException = 52,
+		shard_StandardTypes_InvalidCastException = 53,
+		shard_StandardTypes_InvalidOperationException = 54,
+		shard_StandardTypes_ArgumentException = 55,
+		shard_StandardTypes_ArgumentNullException = 56,
+		shard_StandardTypes_ArgumentOutOfRangeException = 57,
+		shard_StandardTypes_NotSupportedException = 58,
+		shard_StandardTypes_ObjectDisposedException = 59,
+		shard_StandardTypes_FormatException = 60,
+		shard_StandardTypes_Count = 61
 	} shard_StandardTypes_t;
 
 	typedef enum shard_EscapeContract
@@ -348,8 +363,24 @@ extern "C"
 		shard_CallingConvention_None = 0,
 		shard_CallingConvention_Managed = 1,
 		shard_CallingConvention_NativeSync = 2,
-		shard_CallingConvention_NativeAsync = 3
+		shard_CallingConvention_NativeAsync = 3,
+		shard_CallingConvention_CDecl = 4
 	} shard_CallingConvention_t;
+
+	typedef enum shard_DirectCallSignature
+	{
+		shard_DirectCallSignature_None = 0,
+		shard_DirectCallSignature_FloatToFloat = 1,
+		shard_DirectCallSignature_FloatFloatToFloat = 2,
+		shard_DirectCallSignature_FloatFloatFloatToFloat = 3,
+		shard_DirectCallSignature_IntToInt = 4,
+		shard_DirectCallSignature_IntIntToInt = 5,
+		shard_DirectCallSignature_IntIntIntToInt = 6,
+		shard_DirectCallSignature_FloatToInt = 7,
+		shard_DirectCallSignature_FloatToBool = 8,
+		shard_DirectCallSignature_FloatFloatToBool = 9,
+		shard_DirectCallSignature_IntToBool = 10
+	} shard_DirectCallSignature_t;
 
 	typedef enum shard_PlacementVerdict
 	{
@@ -406,6 +437,7 @@ extern "C"
 	typedef struct shard_MemberSymbol* shard_MemberSymbol_t;
 	typedef struct shard_MethodSymbol* shard_MethodSymbol_t;
 	typedef struct shard_ConstructorSymbol* shard_ConstructorSymbol_t;
+	typedef struct shard_DestructorSymbol* shard_DestructorSymbol_t;
 	typedef struct shard_FieldSymbol* shard_FieldSymbol_t;
 	typedef struct shard_PropertySymbol* shard_PropertySymbol_t;
 	typedef struct shard_IndexatorSymbol* shard_IndexatorSymbol_t;
@@ -460,6 +492,7 @@ extern "C"
 	typedef struct shard_SymbolBuilder_FieldSymbol* shard_SymbolBuilder_FieldSymbol_t;
 	typedef struct shard_SymbolBuilder_MethodSymbol* shard_SymbolBuilder_MethodSymbol_t;
 	typedef struct shard_SymbolBuilder_ConstructorSymbol* shard_SymbolBuilder_ConstructorSymbol_t;
+	typedef struct shard_SymbolBuilder_DestructorSymbol* shard_SymbolBuilder_DestructorSymbol_t;
 	typedef struct shard_SymbolBuilder_OperatorSymbol* shard_SymbolBuilder_OperatorSymbol_t;
 	typedef struct shard_SymbolBuilder_PropertySymbol* shard_SymbolBuilder_PropertySymbol_t;
 	typedef struct shard_SymbolBuilder_IndexatorSymbol* shard_SymbolBuilder_IndexatorSymbol_t;
@@ -473,6 +506,11 @@ extern "C"
 	typedef struct shard_AsyncFuncCallState* shard_AsyncFuncCallState_t;
 	typedef struct shard_AsyncMutex* shard_AsyncMutex_t;
 	typedef struct shard_RecursiveAsyncMutex* shard_RecursiveAsyncMutex_t;
+	typedef struct shard_AttributeMetadata* shard_AttributeMetadata_t;
+	typedef struct shard_RuntimeTypeArgument* shard_RuntimeTypeArgument_t;
+	typedef struct shard_FieldView* shard_FieldView_t;
+	typedef struct shard_ArrayView* shard_ArrayView_t;
+	typedef struct shard_ScopedPin* shard_ScopedPin_t;
 	typedef struct shard_EnumerableAdapter* shard_EnumerableAdapter_t;
 	typedef struct shard_EnumerableAdapter_iterator* shard_EnumerableAdapter_iterator_t;
 
@@ -481,6 +519,16 @@ extern "C"
 	// ========================================================================
 	typedef void (*shard_func_handler_t)(shard_FuncCallState_t);
 	typedef void (*shard_async_func_handler_t)(shard_AsyncFuncCallState_t);
+	typedef double (*shard_direct_float1_fn_t)(double);
+	typedef double (*shard_direct_float2_fn_t)(double, double);
+	typedef double (*shard_direct_float3_fn_t)(double, double, double);
+	typedef int64_t (*shard_direct_int1_fn_t)(int64_t);
+	typedef int64_t (*shard_direct_int2_fn_t)(int64_t, int64_t);
+	typedef int64_t (*shard_direct_int3_fn_t)(int64_t, int64_t, int64_t);
+	typedef int64_t (*shard_direct_float_to_int_fn_t)(double);
+	typedef bool (*shard_direct_float_to_bool_fn_t)(double);
+	typedef bool (*shard_direct_float2_to_bool_fn_t)(double, double);
+	typedef bool (*shard_direct_int_to_bool_fn_t)(int64_t);
 	typedef shard_StructSymbol_t(*shard_TypeArgumentResolver_t)(shard_TypeParameterSymbol_t);
 
 	// ========================================================================
@@ -992,7 +1040,7 @@ extern "C"
 	SHARD_API shard_status_t shard_TypeShape_TypeShape_create(shard_StructSymbol_t baseType, const shard_StructSymbol_t* genericArguments, size_t genericArguments_count, shard_TypeShape_t* out_handle);
 	SHARD_API void shard_TypeShape_TypeShape_destroy(shard_TypeShape_t self);
 	SHARD_API shard_StructSymbol_t shard_TypeShape_get_base_type(shard_TypeShape_t self);
-	SHARD_API shard_MethodSymbol_t shard_TypeShape_get_drop_method(shard_TypeShape_t self);
+	SHARD_API shard_DestructorSymbol_t shard_TypeShape_get_destructor(shard_TypeShape_t self);
 	SHARD_API shard_TypeShape_t shard_TypeShape_get_element_shape(shard_TypeShape_t self);
 	SHARD_API shard_status_t shard_TypeShape_get_generic_arguments(shard_TypeShape_t self, shard_StructSymbol_t* buffer, size_t buffer_len, size_t* out_len);
 	SHARD_API size_t shard_TypeShape_get_object_bytes(shard_TypeShape_t self);
@@ -1002,7 +1050,7 @@ extern "C"
 	SHARD_API shard_TypeShape_ValueKind_t shard_TypeShape_get_value_kind(shard_TypeShape_t self);
 	SHARD_API shard_MethodSymbol_t shard_TypeShape_get_vtable_entry(shard_TypeShape_t self, uint32_t slot);
 	SHARD_API size_t shard_TypeShape_get_vtable_size(shard_TypeShape_t self);
-	SHARD_API int shard_TypeShape_has_drop(shard_TypeShape_t self);
+	SHARD_API int shard_TypeShape_has_destructor(shard_TypeShape_t self);
 	SHARD_API int shard_TypeShape_has_nullable_elements(shard_TypeShape_t self);
 	SHARD_API int shard_TypeShape_has_vtable(shard_TypeShape_t self);
 	SHARD_API int shard_TypeShape_is_array(shard_TypeShape_t self);
@@ -1010,7 +1058,7 @@ extern "C"
 	SHARD_API int shard_TypeShape_is_native_layout(shard_TypeShape_t self);
 	SHARD_API int shard_TypeShape_is_reference(shard_TypeShape_t self);
 	SHARD_API shard_status_t shard_TypeShape_operator_assign(shard_TypeShape_t self, shard_TypeShape_t TypeShape);
-	SHARD_API shard_status_t shard_TypeShape_set_drop_method(shard_TypeShape_t self, shard_MethodSymbol_t method);
+	SHARD_API shard_status_t shard_TypeShape_set_destructor(shard_TypeShape_t self, shard_DestructorSymbol_t destructor);
 	SHARD_API shard_status_t shard_TypeShape_set_vtable(shard_TypeShape_t self, shard_MethodSymbol_t* entries, size_t entries_count);
 	SHARD_API int shard_has_flag(shard_FrameSlotFlag_t value_, shard_FrameSlotFlag_t bit);
 	SHARD_API int shard_is_frame_storage(shard_PlacementVerdict_t verdict);
@@ -1497,6 +1545,145 @@ extern "C"
 	SHARD_API void shard_dispose_std_span_const_shard_diagnostic(void* value);
 	SHARD_API void shard_dispose_std_span_const_shard_syntaxtoken(void* value);
 	SHARD_API void shard_ApplicationDomain_delete(shard_ApplicationDomain_t value);
+
+	// ========================================================================
+	// Exported C declarations synced from ShardScriptExtern.h/.hpp
+	// ========================================================================
+	// Error type & packed value arrays
+	SHARD_API int shard_SemanticModel_is_error_type(shard_SemanticModel_t self, shard_StructSymbol_t type);
+	SHARD_API shard_StructSymbol_t shard_SymbolTable_get_error_type(shard_SymbolTable_t self);
+	SHARD_API int shard_TypeShape_is_packed_value_array(shard_TypeShape_t self);
+
+	// DestructorSymbol & builders
+	SHARD_API shard_status_t shard_DestructorSymbol_DestructorSymbol_create(shard_SyntaxSymbol_t parent, shard_DestructorSymbol_t* out_handle);
+	SHARD_API void shard_DestructorSymbol_DestructorSymbol_destroy(shard_DestructorSymbol_t self);
+	SHARD_API shard_DestructorSymbol_t shard_StructSymbol_get_destructor(shard_StructSymbol_t self);
+	SHARD_API shard_DestructorSymbol_t shard_GenericTypeSymbol_get_destructor(shard_GenericTypeSymbol_t self);
+	SHARD_API shard_DestructorSymbol_t shard_NullableTypeSymbol_get_destructor(shard_NullableTypeSymbol_t self);
+	SHARD_API shard_status_t shard_SymbolBuilder_StructSymbol_add_destructor(shard_SymbolBuilder_StructSymbol_t self, shard_SymbolAccesibility_t access, shard_SymbolBuilder_DestructorSymbol_t* out_value);
+	SHARD_API shard_status_t shard_SymbolBuilder_DestructorSymbol_SymbolBuilder_create_from_context(shard_CompilationContext_t context, shard_SymbolAccesibility_t access, shard_SyntaxSymbol_t parent, shard_SymbolBuilder_DestructorSymbol_t* out_handle);
+	SHARD_API shard_status_t shard_SymbolBuilder_DestructorSymbol_SymbolBuilder_create_from_table(shard_SymbolTable_t table, shard_SymbolAccesibility_t access, shard_SyntaxSymbol_t parent, shard_SymbolBuilder_DestructorSymbol_t* out_handle);
+	SHARD_API void shard_SymbolBuilder_DestructorSymbol_SymbolBuilder_destroy(shard_SymbolBuilder_DestructorSymbol_t self);
+	SHARD_API shard_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_get_symbol(shard_SymbolBuilder_DestructorSymbol_t self);
+	SHARD_API shard_SymbolBuilder_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_promise_pure_function(shard_SymbolBuilder_DestructorSymbol_t self, int value_);
+	SHARD_API shard_SymbolBuilder_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_set_callback(shard_SymbolBuilder_DestructorSymbol_t self, shard_func_handler_t callback);
+	SHARD_API shard_SymbolBuilder_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_set_has_unknown_side_effects(shard_SymbolBuilder_DestructorSymbol_t self, int value_);
+	SHARD_API shard_SymbolBuilder_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_set_instance_escape(shard_SymbolBuilder_DestructorSymbol_t self, shard_EscapeContract_t escapeContract);
+	SHARD_API shard_SymbolBuilder_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_set_may_throw(shard_SymbolBuilder_DestructorSymbol_t self, int value_);
+	SHARD_API shard_SymbolBuilder_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_set_mutates_arguments(shard_SymbolBuilder_DestructorSymbol_t self, int value_);
+	SHARD_API shard_SymbolBuilder_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_set_mutates_instance(shard_SymbolBuilder_DestructorSymbol_t self, int value_);
+	SHARD_API shard_SymbolBuilder_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_set_mutates_static(shard_SymbolBuilder_DestructorSymbol_t self, int value_);
+	SHARD_API shard_SymbolBuilder_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_set_throws_type(shard_SymbolBuilder_DestructorSymbol_t self, shard_StructSymbol_t type);
+
+	// RuntimeTypeArgument & generic call arguments
+	SHARD_API shard_status_t shard_RuntimeTypeArgument_RuntimeTypeArgument_create(shard_RuntimeTypeArgument_t* out_handle);
+	SHARD_API void shard_RuntimeTypeArgument_RuntimeTypeArgument_destroy(shard_RuntimeTypeArgument_t self);
+	SHARD_API int shard_RuntimeTypeArgument_is_null(shard_RuntimeTypeArgument_t self);
+	SHARD_API int shard_RuntimeTypeArgument_is_nullable(shard_RuntimeTypeArgument_t self);
+	SHARD_API int shard_RuntimeTypeArgument_operator_equal(shard_RuntimeTypeArgument_t self, shard_RuntimeTypeArgument_t other);
+	SHARD_API int shard_RuntimeTypeArgument_operator_not_equal(shard_RuntimeTypeArgument_t self, shard_RuntimeTypeArgument_t other);
+	SHARD_API shard_TypeShape_t shard_RuntimeTypeArgument_shape(shard_RuntimeTypeArgument_t self);
+	SHARD_API shard_StructSymbol_t shard_RuntimeTypeArgument_to_symbol(shard_RuntimeTypeArgument_t self, shard_SymbolTable_t table);
+	SHARD_API shard_status_t shard_CallStackFrame_get_type_argument(shard_CallStackFrame_t self, size_t index, shard_RuntimeTypeArgument_t* out_value);
+	SHARD_API shard_status_t shard_CallStackFrame_get_type_arguments(shard_CallStackFrame_t self, shard_RuntimeTypeArgument_t* buffer, size_t buffer_len, size_t* out_len);
+	SHARD_API shard_status_t shard_FuncCallState_get_type_argument(shard_FuncCallState_t self, size_t index, shard_RuntimeTypeArgument_t* out_value);
+	SHARD_API shard_TypeShape_t shard_FuncCallState_get_type_argument_shape(shard_FuncCallState_t self, size_t index);
+	SHARD_API shard_status_t shard_FuncCallState_get_type_arguments(shard_FuncCallState_t self, shard_RuntimeTypeArgument_t* buffer, size_t buffer_len, size_t* out_len);
+
+	// AttributeMetadata & MemberSymbol
+	SHARD_API shard_status_t shard_AttributeMetadata_AttributeMetadata_create(shard_AttributeMetadata_t* out_handle);
+	SHARD_API void shard_AttributeMetadata_AttributeMetadata_destroy(shard_AttributeMetadata_t self);
+	SHARD_API shard_status_t shard_AttributeMetadata_get_name(shard_AttributeMetadata_t self, wchar_t* buffer, size_t buffer_len, size_t* out_len);
+	SHARD_API shard_AttributeMetadata_t shard_MemberSymbol_find_attribute(shard_MemberSymbol_t self, const wchar_t* name);
+	SHARD_API shard_status_t shard_MemberSymbol_get_attributes(shard_MemberSymbol_t self, shard_AttributeMetadata_t* buffer, size_t buffer_len, size_t* out_len);
+	SHARD_API int shard_MemberSymbol_has_attribute(shard_MemberSymbol_t self, const wchar_t* name);
+	SHARD_API shard_status_t shard_MemberSymbol_set_attributes(shard_MemberSymbol_t self, const shard_AttributeMetadata_t* attributes, size_t attributes_count);
+
+	// DirectCallSignature
+	SHARD_API shard_DirectCallSignature_t shard_MethodSymbol_get_direct_signature(shard_MethodSymbol_t self);
+	SHARD_API shard_status_t shard_MethodSymbol_set_direct_signature(shard_MethodSymbol_t self, shard_DirectCallSignature_t signature);
+
+	// Typed exceptions
+	SHARD_API shard_status_t shard_VirtualMachine_build_exception(shard_VirtualMachine_t self, shard_StructSymbol_t exceptionType, const wchar_t* message, shard_ObjectInstance_t* out_value);
+	SHARD_API shard_status_t shard_FuncCallState_throw_exception(shard_FuncCallState_t self, shard_StructSymbol_t exceptionType, const wchar_t* message);
+	SHARD_API shard_status_t shard_FuncCallState_throw_exception_by_standard_type(shard_FuncCallState_t self, shard_StandardTypes_t exceptionType, const wchar_t* message);
+	SHARD_API shard_status_t shard_FuncCallState_throw_null_reference(shard_FuncCallState_t self, const wchar_t* message);
+	SHARD_API shard_status_t shard_FuncCallState_throw_index_out_of_range(shard_FuncCallState_t self, const wchar_t* message);
+	SHARD_API shard_status_t shard_FuncCallState_throw_divide_by_zero(shard_FuncCallState_t self, const wchar_t* message);
+	SHARD_API shard_status_t shard_FuncCallState_throw_overflow(shard_FuncCallState_t self, const wchar_t* message);
+	SHARD_API shard_status_t shard_FuncCallState_throw_invalid_cast(shard_FuncCallState_t self, const wchar_t* message);
+	SHARD_API shard_status_t shard_FuncCallState_throw_invalid_operation(shard_FuncCallState_t self, const wchar_t* message);
+	SHARD_API shard_status_t shard_FuncCallState_throw_not_supported(shard_FuncCallState_t self, const wchar_t* message);
+	SHARD_API shard_status_t shard_FuncCallState_throw_object_disposed(shard_FuncCallState_t self, const wchar_t* message);
+	SHARD_API shard_status_t shard_FuncCallState_throw_format(shard_FuncCallState_t self, const wchar_t* message);
+
+	// ObjectInstance, FieldView, FuncCallState & AsyncFuncCallState parity
+	SHARD_API uint32_t shard_ObjectInstance_resolve_field_slot(shard_FieldSymbol_t field);
+	SHARD_API shard_status_t shard_FieldView_FieldView_create(shard_ObjectInstance_t instance, uint32_t slot, shard_FieldView_t* out_handle);
+	SHARD_API shard_status_t shard_FieldView_FieldView_create_by_field_symbol(shard_ObjectInstance_t instance, shard_FieldSymbol_t field, shard_FieldView_t* out_handle);
+	SHARD_API void shard_FieldView_FieldView_destroy(shard_FieldView_t self);
+	SHARD_API shard_status_t shard_FieldView_elements(shard_FieldView_t self, shard_ArrayView_t* out_value);
+	SHARD_API int shard_FieldView_is_null(shard_FieldView_t self);
+	SHARD_API shard_status_t shard_FieldView_read(shard_FieldView_t self, shard_ObjectInstance_t* out_value);
+	SHARD_API shard_status_t shard_FieldView_write(shard_FieldView_t self, shard_ObjectInstance_t value_);
+	SHARD_API shard_status_t shard_FuncCallState_as_concrete(shard_FuncCallState_t self, shard_ObjectInstance_t value_, shard_ObjectInstance_t* out_value);
+	SHARD_API int shard_FuncCallState_check_slice(shard_FuncCallState_t self, shard_ObjectInstance_t array, int64_t offset, int64_t count);
+	SHARD_API int shard_FuncCallState_get_boolean_argument_or(shard_FuncCallState_t self, size_t index, int defaultValue);
+	SHARD_API uint8_t shard_FuncCallState_get_byte_argument(shard_FuncCallState_t self, size_t index);
+	SHARD_API int64_t shard_FuncCallState_get_integer_argument_or(shard_FuncCallState_t self, size_t index, int64_t defaultValue);
+	SHARD_API int shard_FuncCallState_has_argument(shard_FuncCallState_t self, size_t index);
+	SHARD_API shard_status_t shard_AsyncFuncCallState_allocate_array(shard_AsyncFuncCallState_t self, shard_StructSymbol_t elementType, int64_t length, shard_ObjectInstance_t* out_value);
+	SHARD_API shard_status_t shard_AsyncFuncCallState_allocate_byte_array(shard_AsyncFuncCallState_t self, int64_t length, shard_ObjectInstance_t* out_value);
+	SHARD_API shard_status_t shard_AsyncFuncCallState_allocate_instance(shard_AsyncFuncCallState_t self, shard_StructSymbol_t type, const shard_StructSymbol_t* genericArgs, size_t genericArgs_count, shard_ObjectInstance_t* out_value);
+	SHARD_API shard_status_t shard_AsyncFuncCallState_as_concrete(shard_AsyncFuncCallState_t self, shard_ObjectInstance_t value_, shard_ObjectInstance_t* out_value);
+	SHARD_API shard_status_t shard_AsyncFuncCallState_create_string(shard_AsyncFuncCallState_t self, const wchar_t* value_, shard_ObjectInstance_t* out_value);
+	SHARD_API shard_status_t shard_AsyncFuncCallState_field(shard_AsyncFuncCallState_t self, uint32_t slot, shard_FieldView_t* out_value);
+	SHARD_API shard_status_t shard_AsyncFuncCallState_field_by_field_symbol(shard_AsyncFuncCallState_t self, shard_FieldSymbol_t field, shard_FieldView_t* out_value);
+	SHARD_API int shard_AsyncFuncCallState_get_boolean_argument_or(shard_AsyncFuncCallState_t self, size_t index, int defaultValue);
+	SHARD_API uint8_t shard_AsyncFuncCallState_get_byte_argument(shard_AsyncFuncCallState_t self, size_t index);
+	SHARD_API shard_GarbageCollector_t shard_AsyncFuncCallState_get_collector(shard_AsyncFuncCallState_t self);
+	SHARD_API int64_t shard_AsyncFuncCallState_get_integer_argument_or(shard_AsyncFuncCallState_t self, size_t index, int64_t defaultValue);
+	SHARD_API shard_SymbolTable_t shard_AsyncFuncCallState_get_symbol_table(shard_AsyncFuncCallState_t self);
+	SHARD_API shard_TypeShape_t shard_AsyncFuncCallState_get_type_shape(shard_AsyncFuncCallState_t self, shard_StructSymbol_t type, const shard_StructSymbol_t* genericArgs, size_t genericArgs_count);
+	SHARD_API int shard_AsyncFuncCallState_has_argument(shard_AsyncFuncCallState_t self, size_t index);
+	SHARD_API shard_status_t shard_AsyncFuncCallState_pin(shard_AsyncFuncCallState_t self, shard_ObjectInstance_t value_, shard_ScopedPin_t* out_value);
+	SHARD_API shard_status_t shard_AsyncFuncCallState_self(shard_AsyncFuncCallState_t self, shard_ObjectInstance_t* out_value);
+
+
+	// Builder, direct CDecl, generic invoke/async, and typed async fail overloads
+	SHARD_API shard_status_t shard_SymbolBuilder_NamespaceSymbol_add_exception(shard_SymbolBuilder_NamespaceSymbol_t self, const wchar_t* name, shard_SymbolAccesibility_t access, shard_SymbolBuilder_StructSymbol_t* out_value);
+	SHARD_API shard_SymbolBuilder_StructSymbol_t shard_SymbolBuilder_StructSymbol_add_attribute(shard_SymbolBuilder_StructSymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count);
+	SHARD_API shard_SymbolBuilder_InterfaceSymbol_t shard_SymbolBuilder_InterfaceSymbol_add_attribute(shard_SymbolBuilder_InterfaceSymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count);
+	SHARD_API shard_SymbolBuilder_DelegateTypeSymbol_t shard_SymbolBuilder_DelegateTypeSymbol_add_attribute(shard_SymbolBuilder_DelegateTypeSymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count);
+	SHARD_API shard_SymbolBuilder_EnumSymbol_t shard_SymbolBuilder_EnumSymbol_add_attribute(shard_SymbolBuilder_EnumSymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count);
+	SHARD_API shard_SymbolBuilder_FieldSymbol_t shard_SymbolBuilder_FieldSymbol_add_attribute(shard_SymbolBuilder_FieldSymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count);
+	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_add_attribute(shard_SymbolBuilder_MethodSymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count);
+	SHARD_API shard_SymbolBuilder_ConstructorSymbol_t shard_SymbolBuilder_ConstructorSymbol_add_attribute(shard_SymbolBuilder_ConstructorSymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count);
+	SHARD_API shard_SymbolBuilder_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_add_attribute(shard_SymbolBuilder_DestructorSymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count);
+	SHARD_API shard_SymbolBuilder_OperatorSymbol_t shard_SymbolBuilder_OperatorSymbol_add_attribute(shard_SymbolBuilder_OperatorSymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count);
+	SHARD_API shard_SymbolBuilder_PropertySymbol_t shard_SymbolBuilder_PropertySymbol_add_attribute(shard_SymbolBuilder_PropertySymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count);
+	SHARD_API shard_SymbolBuilder_IndexatorSymbol_t shard_SymbolBuilder_IndexatorSymbol_add_attribute(shard_SymbolBuilder_IndexatorSymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count);
+	SHARD_API shard_SymbolBuilder_AccessorSymbol_t shard_SymbolBuilder_AccessorSymbol_add_attribute(shard_SymbolBuilder_AccessorSymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count);
+	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_float1(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_float1_fn_t callback);
+	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_float2(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_float2_fn_t callback);
+	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_float3(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_float3_fn_t callback);
+	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_int1(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_int1_fn_t callback);
+	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_int2(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_int2_fn_t callback);
+	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_int3(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_int3_fn_t callback);
+	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_float_to_int(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_float_to_int_fn_t callback);
+	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_float_to_bool(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_float_to_bool_fn_t callback);
+	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_float2_to_bool(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_float2_to_bool_fn_t callback);
+	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_int_to_bool(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_int_to_bool_fn_t callback);
+	SHARD_API shard_SymbolBuilder_PropertySymbol_t shard_SymbolBuilder_PropertySymbol_set_instance_escape(shard_SymbolBuilder_PropertySymbol_t self, shard_EscapeContract_t escapeContract);
+	SHARD_API shard_SymbolBuilder_IndexatorSymbol_t shard_SymbolBuilder_IndexatorSymbol_set_instance_escape(shard_SymbolBuilder_IndexatorSymbol_t self, shard_EscapeContract_t escapeContract);
+	SHARD_API shard_status_t shard_FuncCallState_try_invoke_method_with_type_args(shard_FuncCallState_t self, shard_MethodSymbol_t method, const shard_ObjectInstance_t* args, size_t args_count, const shard_RuntimeTypeArgument_t* typeArgs, size_t typeArgs_count, shard_InvokeResult_t* out_value);
+	SHARD_API shard_status_t shard_FuncCallState_launch_async_with_type_args(shard_FuncCallState_t self, shard_MethodSymbol_t method, const shard_ObjectInstance_t* args, size_t args_count, const shard_RuntimeTypeArgument_t* typeArgs, size_t typeArgs_count, shard_ObjectInstance_t* out_value);
+	SHARD_API shard_status_t shard_AsyncRuntime_launch_with_type_args(shard_AsyncRuntime_t self, shard_MethodSymbol_t method, const shard_ObjectInstance_t* arguments, size_t arguments_count, const shard_RuntimeTypeArgument_t* typeArgs, size_t typeArgs_count, shard_ObjectInstance_t* out_value);
+	SHARD_API shard_status_t shard_FuncCallState_throw_argument(shard_FuncCallState_t self, const wchar_t* message);
+	SHARD_API shard_status_t shard_AsyncToken_fail_by_struct(shard_AsyncToken_t self, shard_StructSymbol_t exceptionType, const wchar_t* errorMessage);
+	SHARD_API shard_status_t shard_AsyncToken_fail_by_standard_type(shard_AsyncToken_t self, shard_StandardTypes_t exceptionType, const wchar_t* errorMessage);
+	SHARD_API shard_status_t shard_AsyncFuncCallState_fail_by_struct(shard_AsyncFuncCallState_t self, shard_StructSymbol_t exceptionType, const wchar_t* errorMessage);
+	SHARD_API shard_status_t shard_AsyncFuncCallState_fail_by_standard_type(shard_AsyncFuncCallState_t self, shard_StandardTypes_t exceptionType, const wchar_t* errorMessage);
 
 #ifdef __cplusplus
 }
