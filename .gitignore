@@ -379,3 +379,7 @@ RCa*
 
 # temporary
 /ShardScript.Framework
+
+# Keep vendored libffi x86-64 sources tracked (not VS x86/ build output)
+!ShardScript/third-party/libffi/src/x86/
+!ShardScript/third-party/libffi/src/x86/**

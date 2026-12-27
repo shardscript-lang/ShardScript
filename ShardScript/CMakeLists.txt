@@ -1,6 +1,7 @@
 if(NOT EMSCRIPTEN)
     include("cmake/libuv.cmake")
     include("cmake/mimalloc.cmake")
+    include("cmake/libffi.cmake")
 endif()
 include("cmake/string-intern.cmake")
 
@@ -33,6 +34,7 @@ else()
         ${SHARDSCRIPT_HEADERS}
         ${LIBUV_SOURCES}
         ${MIMALLOC_SOURCES}
+        ${LIBFFI_SOURCES}
         ${STRING_INTERN_SOURCES}
     )
     add_library(ShardScript::ShardScript ALIAS ShardScript)
@@ -42,12 +44,14 @@ else()
     shard_suppress_warnings(
         ${LIBUV_SOURCES}
         ${MIMALLOC_SOURCES}
+        ${LIBFFI_C_SOURCES}
         ${STRING_INTERN_SOURCES}
     )
 
     target_compile_definitions(ShardScript PRIVATE
         ${LIBUV_DEFINES}
         ${MIMALLOC_DEFINES}
+        ${LIBFFI_DEFINES}
         "SHARD_API_EXPORT"
         "UNICODE"
         "_UNICODE"
@@ -76,10 +80,15 @@ target_include_directories(ShardScript PUBLIC
 )
 
 if(NOT EMSCRIPTEN)
+    target_include_directories(ShardScript PUBLIC
+        ${LIBFFI_PUBLIC_INCLUDE_DIRS}
+    )
+
     target_include_directories(ShardScript SYSTEM PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/third-party/mimalloc/include"
         "${CMAKE_CURRENT_SOURCE_DIR}/third-party/libuv/include"
         "${CMAKE_CURRENT_SOURCE_DIR}/third-party/libuv/src"
+        ${LIBFFI_PRIVATE_INCLUDE_DIRS}
     )
 
     target_link_libraries(ShardScript PRIVATE
