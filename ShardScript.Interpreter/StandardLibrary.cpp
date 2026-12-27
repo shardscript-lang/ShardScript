@@ -393,7 +393,7 @@ namespace shard::interpreter
 			.set_callback(&native_clear);
 
 		// What did you expect? Im a Factorio player.
-		stdio.add_method(L"the_factory_mut_grow", boolType, LINK_STATIC)
+		stdio.add_method(L"the_factory_must_grow", boolType, LINK_STATIC)
 			.set_callback([](FuncCallState& state) { state.set_return_boolean(true); });
 	}
 }
