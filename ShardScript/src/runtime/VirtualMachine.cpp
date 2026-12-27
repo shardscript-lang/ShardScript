@@ -25,6 +25,7 @@
 #include <shard/semantic/symbols/IndexatorSymbol.hpp>
 #include <shard/semantic/symbols/MethodSymbol.hpp>
 #include <shard/semantic/symbols/NullableTypeSymbol.hpp>
+#include <shard/semantic/symbols/ParameterSymbol.hpp>
 #include <shard/semantic/symbols/PropertySymbol.hpp>
 #include <shard/semantic/symbols/StructSymbol.hpp>
 #include <shard/semantic/symbols/TypeParameterSymbol.hpp>
@@ -35,6 +36,10 @@
 #include <gmt/Strings.hpp>
 
 #include <stdexcept>
+
+#ifndef __EMSCRIPTEN__
+#include <ffi.h>
+#endif
 
 using namespace shard;
 
@@ -91,7 +96,72 @@ namespace
 		const TypeShape* shape = GarbageCollector::get_header(payload)->shape;
 		vm.finalize_instance(ObjectInstance(shape, payload, &vm.get_collector()));
 	}
+
+#ifndef __EMSCRIPTEN__
+	ffi_type* ffi_type_for_value_kind(TypeShape::ValueKind kind, bool isReturn)
+	{
+		switch (kind)
+		{
+			case TypeShape::ValueKind::Void:
+				return isReturn ? &ffi_type_void : nullptr;
+			case TypeShape::ValueKind::Boolean:
+			case TypeShape::ValueKind::Byte:
+				return &ffi_type_uint8;
+			case TypeShape::ValueKind::Char:
+				return sizeof(wchar_t) == 2 ? &ffi_type_uint16 : &ffi_type_uint32;
+			case TypeShape::ValueKind::Integer:
+			case TypeShape::ValueKind::Enum:
+				return &ffi_type_sint64;
+			case TypeShape::ValueKind::NativeInteger:
+				return &ffi_type_pointer;
+			case TypeShape::ValueKind::Float:
+				return &ffi_type_double;
+			case TypeShape::ValueKind::String:
+				return &ffi_type_pointer;
+			case TypeShape::ValueKind::Reference:
+			case TypeShape::ValueKind::Array:
+				return isReturn ? nullptr : &ffi_type_pointer;
+			default:
+				return nullptr;
+		}
+	}
+#endif
 }
+
+#ifndef __EMSCRIPTEN__
+struct VirtualMachine::DirectCallCache
+{
+	struct Entry
+	{
+		ffi_cif cif{};
+		ffi_call_plan* plan = nullptr;
+		gmt::vector<ffi_type*> argFfiTypes;
+		gmt::vector<TypeShape::ValueKind> argKinds;
+		const TypeShape* returnShape = nullptr;
+		TypeShape::ValueKind returnKind = TypeShape::ValueKind::Void;
+		std::size_t stringArgCount = 0;
+		bool valid = false;
+
+		Entry() = default;
+		~Entry()
+		{
+			if (plan != nullptr)
+			{
+				ffi_call_plan_free(plan);
+				plan = nullptr;
+			}
+		}
+
+		Entry(const Entry&) = delete;
+		Entry& operator=(const Entry&) = delete;
+	};
+
+	gmt::unordered_map<MethodSymbol*, gmt::unique_ptr<Entry>> entries;
+};
+#else
+struct VirtualMachine::DirectCallCache
+{ };
+#endif
 
 VirtualMachine::VirtualMachine(VirtualProgramImage& program, SemanticModel& model, PragmaticModel& pragmatic)
 	: m_program(program)
@@ -128,6 +198,7 @@ VirtualMachine::VirtualMachine(VirtualProgramImage& program, SemanticModel& mode
 		static_cast<MethodSymbol*>(rangeCurrentGet)->set_function_pointer(reinterpret_cast<void*>(&native_range_current_get));
 
 	m_async = gmt::make_unique<AsyncRuntime>(*this);
+	m_directCalls = gmt::make_unique<DirectCallCache>();
 }
 
 VirtualMachine::~VirtualMachine()
@@ -1015,7 +1086,204 @@ ObjectInstance VirtualMachine::invoke_native(MethodSymbol* method, std::span<con
 
 ObjectInstance VirtualMachine::invoke_native_direct(MethodSymbol* method, std::span<const ObjectInstance> arguments, std::byte* destination, std::size_t destinationBytes)
 {
+#ifdef __EMSCRIPTEN__
+	(void)method;
+	(void)arguments;
+	(void)destination;
+	(void)destinationBytes;
+	raise_exception(StandardTypes::NotSupportedException, L"CDecl direct native calls are not supported on WebAssembly.");
+	return ObjectInstance::null();
+#else
 	void* const fn = method->get_function_pointer();
+	if (fn == nullptr) [[unlikely]]
+	{
+		raise_exception(StandardTypes::InvalidOperationException, L"direct native call target is null");
+		return ObjectInstance::null();
+	}
+
+	auto& cache = m_directCalls->entries;
+	auto it = cache.find(method);
+	DirectCallCache::Entry* entry = nullptr;
+	if (it != cache.end()) [[likely]]
+	{
+		entry = it->second.get();
+	}
+	else
+	{
+		auto created = gmt::make_unique<DirectCallCache::Entry>();
+
+		StructSymbol* const returnType = method->get_return_type();
+		const TypeShape* returnShape = nullptr;
+		TypeShape::ValueKind returnKind = TypeShape::ValueKind::Void;
+		if ((returnType != nullptr) && (returnType != m_voidPrimitive))
+		{
+			returnShape = resolve_shape(returnType);
+			returnKind = returnShape != nullptr ? returnShape->get_value_kind() : TypeShape::ValueKind::Unknown;
+		}
+
+		ffi_type* const retFfiType = ffi_type_for_value_kind(returnKind, true);
+		bool ok = retFfiType != nullptr;
+
+		if (ok && (method->get_linking() == LINK_INSTANCE))
+		{
+			StructSymbol* const ownerType = gmt::as<StructSymbol>(method->get_parent());
+			const TypeShape* const ownerShape = resolve_shape(ownerType);
+			const TypeShape::ValueKind ownerKind = ownerShape != nullptr ? ownerShape->get_value_kind() : TypeShape::ValueKind::Unknown;
+			ffi_type* const ownerFfiType = ffi_type_for_value_kind(ownerKind, false);
+			if (ownerFfiType == nullptr)
+			{
+				ok = false;
+			}
+			else
+			{
+				created->argFfiTypes.push_back(ownerFfiType);
+				created->argKinds.push_back(ownerKind);
+				if (ownerKind == TypeShape::ValueKind::String)
+					++created->stringArgCount;
+			}
+		}
+
+		if (ok)
+		{
+			for (ParameterSymbol* param : method->get_parameters())
+			{
+				StructSymbol* const paramType = param != nullptr ? param->get_type() : nullptr;
+				const TypeShape* const paramShape = resolve_shape(paramType);
+				const TypeShape::ValueKind paramKind = paramShape != nullptr ? paramShape->get_value_kind() : TypeShape::ValueKind::Unknown;
+				ffi_type* const paramFfiType = ffi_type_for_value_kind(paramKind, false);
+				if (paramFfiType == nullptr)
+				{
+					ok = false;
+					break;
+				}
+
+				created->argFfiTypes.push_back(paramFfiType);
+				created->argKinds.push_back(paramKind);
+				if (paramKind == TypeShape::ValueKind::String)
+					++created->stringArgCount;
+			}
+		}
+
+		if (ok)
+		{
+			const unsigned int nargs = static_cast<unsigned int>(created->argFfiTypes.size());
+			ffi_type** const argTypesPtr = nargs > 0 ? created->argFfiTypes.data() : nullptr;
+			if (ffi_prep_cif(&created->cif, FFI_DEFAULT_ABI, nargs, retFfiType, argTypesPtr) == FFI_OK)
+			{
+				created->plan = ffi_call_plan_alloc(&created->cif);
+				created->returnShape = returnShape;
+				created->returnKind = returnKind;
+				created->valid = true;
+			}
+		}
+
+		entry = created.get();
+		cache.emplace(method, std::move(created));
+	}
+
+	if (!entry->valid) [[unlikely]]
+	{
+		raise_exception(StandardTypes::InvalidOperationException, L"unsupported direct native call signature");
+		return ObjectInstance::null();
+	}
+
+	const std::size_t argCount = entry->argKinds.size();
+	if (arguments.size() != argCount) [[unlikely]]
+	{
+		raise_exception(StandardTypes::ArgumentException, L"direct native call argument count mismatch");
+		return ObjectInstance::null();
+	}
+
+	gmt::small_vector<std::uint64_t, 16> argStorage;
+	gmt::small_vector<void*, 16> argPointers;
+	gmt::vector<gmt::wstring> stringTemps;
+
+	if (entry->stringArgCount > 0) [[unlikely]]
+		stringTemps.reserve(entry->stringArgCount);
+
+	for (std::size_t i = 0; i < argCount; ++i)
+	{
+		const ObjectInstance& arg = arguments[i];
+		std::uint64_t slot = 0;
+
+		switch (entry->argKinds[i])
+		{
+			case TypeShape::ValueKind::Boolean:
+			{
+				const std::uint8_t value = arg.as_boolean() ? 1u : 0u;
+				std::memcpy(&slot, &value, sizeof(value));
+				break;
+			}
+			case TypeShape::ValueKind::Byte:
+			{
+				const std::uint8_t value = static_cast<std::uint8_t>(arg.as_integer());
+				std::memcpy(&slot, &value, sizeof(value));
+				break;
+			}
+			case TypeShape::ValueKind::Char:
+			{
+				const wchar_t value = arg.as_char();
+				std::memcpy(&slot, &value, sizeof(value));
+				break;
+			}
+			case TypeShape::ValueKind::Integer:
+			case TypeShape::ValueKind::Enum:
+			{
+				const std::int64_t value = arg.as_integer();
+				std::memcpy(&slot, &value, sizeof(value));
+				break;
+			}
+			case TypeShape::ValueKind::NativeInteger:
+			{
+				const std::uintptr_t value = arg.as_nint();
+				std::memcpy(&slot, &value, sizeof(value));
+				break;
+			}
+			case TypeShape::ValueKind::Float:
+			{
+				const double value = arg.as_float();
+				std::memcpy(&slot, &value, sizeof(value));
+				break;
+			}
+			case TypeShape::ValueKind::String:
+			{
+				const wchar_t* ptr = nullptr;
+				if (arg != nullptr)
+				{
+					const std::wstring_view view = arg.as_string();
+					stringTemps.emplace_back(view.data(), view.size());
+					ptr = stringTemps.back().c_str();
+				}
+				std::memcpy(&slot, &ptr, sizeof(ptr));
+				break;
+			}
+			case TypeShape::ValueKind::Reference:
+			case TypeShape::ValueKind::Array:
+			{
+				void* const ptr = arg != nullptr ? static_cast<void*>(arg.get_memory()) : nullptr;
+				std::memcpy(&slot, &ptr, sizeof(ptr));
+				break;
+			}
+			default:
+				raise_exception(StandardTypes::InvalidOperationException, L"unsupported direct native call argument type");
+				return ObjectInstance::null();
+		}
+
+		argStorage.push_back(slot);
+	}
+
+	for (std::size_t i = 0; i < argCount; ++i)
+		argPointers.push_back(&argStorage[i]);
+
+	alignas(16) std::uint64_t rawStorage[2] = {};
+	void* const rvalue = entry->returnKind == TypeShape::ValueKind::Void ? nullptr : static_cast<void*>(rawStorage);
+	void** const avalue = argCount > 0 ? argPointers.data() : nullptr;
+
+	if (entry->plan != nullptr) [[likely]]
+		ffi_call_plan_invoke(entry->plan, FFI_FN(fn), rvalue, avalue);
+	else
+		ffi_call(&entry->cif, FFI_FN(fn), rvalue, avalue);
+
 	auto finish = [&](const TypeShape* shape, const void* payload, std::size_t bytes) -> ObjectInstance
 	{
 		if ((destination != nullptr) && (destinationBytes >= bytes))
@@ -1029,64 +1297,74 @@ ObjectInstance VirtualMachine::invoke_native_direct(MethodSymbol* method, std::s
 		return instance;
 	};
 
-	switch (method->get_direct_signature())
+	switch (entry->returnKind)
 	{
-		case DirectCallSignature::FloatToFloat:
+		case TypeShape::ValueKind::Void:
+			return ObjectInstance::null();
+
+		case TypeShape::ValueKind::Boolean:
 		{
-			const double result = reinterpret_cast<DirectFloat1Fn>(fn)(arguments[0].as_float());
-			return finish(m_primitiveShapes.floatReal, &result, sizeof(double));
-		}
-		case DirectCallSignature::FloatFloatToFloat:
-		{
-			const double result = reinterpret_cast<DirectFloat2Fn>(fn)(arguments[0].as_float(), arguments[1].as_float());
-			return finish(m_primitiveShapes.floatReal, &result, sizeof(double));
-		}
-		case DirectCallSignature::FloatFloatFloatToFloat:
-		{
-			const double result = reinterpret_cast<DirectFloat3Fn>(fn)(arguments[0].as_float(), arguments[1].as_float(), arguments[2].as_float());
-			return finish(m_primitiveShapes.floatReal, &result, sizeof(double));
-		}
-		case DirectCallSignature::IntToInt:
-		{
-			const std::int64_t result = reinterpret_cast<DirectInt1Fn>(fn)(arguments[0].as_integer());
-			return finish(m_primitiveShapes.integer, &result, sizeof(std::int64_t));
-		}
-		case DirectCallSignature::IntIntToInt:
-		{
-			const std::int64_t result = reinterpret_cast<DirectInt2Fn>(fn)(arguments[0].as_integer(), arguments[1].as_integer());
-			return finish(m_primitiveShapes.integer, &result, sizeof(std::int64_t));
-		}
-		case DirectCallSignature::IntIntIntToInt:
-		{
-			const std::int64_t result = reinterpret_cast<DirectInt3Fn>(fn)(arguments[0].as_integer(), arguments[1].as_integer(), arguments[2].as_integer());
-			return finish(m_primitiveShapes.integer, &result, sizeof(std::int64_t));
-		}
-		case DirectCallSignature::FloatToInt:
-		{
-			const std::int64_t result = reinterpret_cast<DirectFloatToIntFn>(fn)(arguments[0].as_float());
-			return finish(m_primitiveShapes.integer, &result, sizeof(std::int64_t));
-		}
-		case DirectCallSignature::FloatToBool:
-		{
-			const bool result = reinterpret_cast<DirectFloatToBoolFn>(fn)(arguments[0].as_float());
+			ffi_arg raw = 0;
+			std::memcpy(&raw, rawStorage, sizeof(ffi_arg));
+			const bool result = raw != 0;
 			return finish(m_primitiveShapes.boolean, &result, sizeof(bool));
 		}
-		case DirectCallSignature::FloatFloatToBool:
+
+		case TypeShape::ValueKind::Byte:
 		{
-			const bool result = reinterpret_cast<DirectFloat2ToBoolFn>(fn)(arguments[0].as_float(), arguments[1].as_float());
-			return finish(m_primitiveShapes.boolean, &result, sizeof(bool));
+			ffi_arg raw = 0;
+			std::memcpy(&raw, rawStorage, sizeof(ffi_arg));
+			const std::uint8_t result = static_cast<std::uint8_t>(raw);
+			return finish(m_primitiveShapes.byte, &result, sizeof(std::uint8_t));
 		}
-		case DirectCallSignature::IntToBool:
+
+		case TypeShape::ValueKind::Char:
 		{
-			const bool result = reinterpret_cast<DirectIntToBoolFn>(fn)(arguments[0].as_integer());
-			return finish(m_primitiveShapes.boolean, &result, sizeof(bool));
+			ffi_arg raw = 0;
+			std::memcpy(&raw, rawStorage, sizeof(ffi_arg));
+			const wchar_t result = static_cast<wchar_t>(raw);
+			return finish(m_primitiveShapes.character, &result, sizeof(wchar_t));
 		}
+
+		case TypeShape::ValueKind::Integer:
+		case TypeShape::ValueKind::Enum:
+		{
+			std::int64_t result = 0;
+			std::memcpy(&result, rawStorage, sizeof(std::int64_t));
+			return finish(entry->returnShape, &result, sizeof(std::int64_t));
+		}
+
+		case TypeShape::ValueKind::NativeInteger:
+		{
+			std::uintptr_t result = 0;
+			std::memcpy(&result, rawStorage, sizeof(std::uintptr_t));
+			return finish(m_primitiveShapes.nint, &result, sizeof(std::uintptr_t));
+		}
+
+		case TypeShape::ValueKind::Float:
+		{
+			double result = 0.0;
+			std::memcpy(&result, rawStorage, sizeof(double));
+			return finish(m_primitiveShapes.floatReal, &result, sizeof(double));
+		}
+
+		case TypeShape::ValueKind::String:
+		{
+			const wchar_t* text = nullptr;
+			std::memcpy(&text, rawStorage, sizeof(const wchar_t*));
+			if (text == nullptr)
+				return ObjectInstance::null();
+
+			return m_collector.allocate_string(std::wstring_view(text));
+		}
+
 		default:
 			break;
 	}
 
-	raise_exception(StandardTypes::InvalidOperationException, L"unsupported direct native call signature");
+	raise_exception(StandardTypes::InvalidOperationException, L"unsupported direct native call return type");
 	return ObjectInstance::null();
+#endif
 }
 
 ObjectInstance VirtualMachine::invoke_native_handler(FuncHandler handler, std::span<const ObjectInstance> arguments)

@@ -1202,151 +1202,6 @@ struct VirtualMachine::Dispatch
 		[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
 
-	template <bool IntoLocal>
-	static SHARD_FORCE_INLINE bool try_call_native_direct(
-		VirtualMachine* vm, CallStackFrame* frame, MethodSymbol* method, std::uint16_t slot,
-		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride)
-	{
-		std::byte* const top = frame->m_evalTop;
-		const std::size_t avail = static_cast<std::size_t>(top - frame->m_evalRegion);
-		void* const fn = method->get_function_pointer();
-		const TypeShape* const floatShape = vm->m_primitiveShapes.floatReal;
-
-		auto finish = [&](std::size_t argCount, const TypeShape* resultShape, const void* payload, std::size_t bytes) -> bool
-		{
-			std::byte* const base = top - argCount * evalStride;
-			if constexpr (IntoLocal)
-			{
-				frame->m_evalTop = base;
-				frame->store_inline_local(slot, resultShape, payload, bytes);
-			}
-			else
-			{
-				auto* const header = reinterpret_cast<ObjectHeader*>(base);
-				header->shape = resultShape;
-				header->control = ObjectHeader::STACK_PINNED;
-				header->payloadBytes = static_cast<std::uint32_t>(bytes);
-				std::memcpy(base + CallStackFrame::EntryHeaderSize, payload, bytes);
-				frame->m_evalTop = base + evalStride;
-			}
-
-			return true;
-		};
-
-		auto read_scalar = [&](std::size_t argIndex, const TypeShape* expected, auto& out) -> bool
-		{
-			const std::byte* const entry = top - (argIndex + 1) * evalStride;
-			const auto* const header = reinterpret_cast<const ObjectHeader*>(entry);
-			if ((header->shape != expected) | (header->control != ObjectHeader::STACK_PINNED)) [[unlikely]]
-				return false;
-
-			std::memcpy(&out, entry + CallStackFrame::EntryHeaderSize, sizeof(out));
-			return true;
-		};
-
-		if constexpr (IntoLocal)
-		{
-			if (slot >= frame->m_localCount) [[unlikely]]
-				return false;
-		}
-
-		switch (method->get_direct_signature())
-		{
-			case DirectCallSignature::FloatToFloat:
-			{
-				double a0;
-				if ((avail < evalStride) || !read_scalar(0, floatShape, a0)) [[unlikely]]
-					return false;
-
-				const double result = reinterpret_cast<DirectFloat1Fn>(fn)(a0);
-				return finish(1, floatShape, &result, sizeof(double));
-			}
-			case DirectCallSignature::FloatFloatToFloat:
-			{
-				double a0, a1;
-				if ((avail < evalStride * 2) || !read_scalar(0, floatShape, a0) || !read_scalar(1, floatShape, a1)) [[unlikely]]
-					return false;
-
-				const double result = reinterpret_cast<DirectFloat2Fn>(fn)(a0, a1);
-				return finish(2, floatShape, &result, sizeof(double));
-			}
-			case DirectCallSignature::FloatFloatFloatToFloat:
-			{
-				double a0, a1, a2;
-				if ((avail < evalStride * 3) || !read_scalar(0, floatShape, a0) || !read_scalar(1, floatShape, a1) || !read_scalar(2, floatShape, a2)) [[unlikely]]
-					return false;
-
-				const double result = reinterpret_cast<DirectFloat3Fn>(fn)(a0, a1, a2);
-				return finish(3, floatShape, &result, sizeof(double));
-			}
-			case DirectCallSignature::IntToInt:
-			{
-				std::int64_t a0;
-				if ((avail < evalStride) || !read_scalar(0, intShape, a0)) [[unlikely]]
-					return false;
-
-				const std::int64_t result = reinterpret_cast<DirectInt1Fn>(fn)(a0);
-				return finish(1, intShape, &result, sizeof(std::int64_t));
-			}
-			case DirectCallSignature::IntIntToInt:
-			{
-				std::int64_t a0, a1;
-				if ((avail < evalStride * 2) || !read_scalar(0, intShape, a0) || !read_scalar(1, intShape, a1)) [[unlikely]]
-					return false;
-
-				const std::int64_t result = reinterpret_cast<DirectInt2Fn>(fn)(a0, a1);
-				return finish(2, intShape, &result, sizeof(std::int64_t));
-			}
-			case DirectCallSignature::IntIntIntToInt:
-			{
-				std::int64_t a0, a1, a2;
-				if ((avail < evalStride * 3) || !read_scalar(0, intShape, a0) || !read_scalar(1, intShape, a1) || !read_scalar(2, intShape, a2)) [[unlikely]]
-					return false;
-
-				const std::int64_t result = reinterpret_cast<DirectInt3Fn>(fn)(a0, a1, a2);
-				return finish(3, intShape, &result, sizeof(std::int64_t));
-			}
-			case DirectCallSignature::FloatToInt:
-			{
-				double a0;
-				if ((avail < evalStride) || !read_scalar(0, floatShape, a0)) [[unlikely]]
-					return false;
-
-				const std::int64_t result = reinterpret_cast<DirectFloatToIntFn>(fn)(a0);
-				return finish(1, intShape, &result, sizeof(std::int64_t));
-			}
-			case DirectCallSignature::FloatToBool:
-			{
-				double a0;
-				if ((avail < evalStride) || !read_scalar(0, floatShape, a0)) [[unlikely]]
-					return false;
-
-				const bool result = reinterpret_cast<DirectFloatToBoolFn>(fn)(a0);
-				return finish(1, boolShape, &result, sizeof(bool));
-			}
-			case DirectCallSignature::FloatFloatToBool:
-			{
-				double a0, a1;
-				if ((avail < evalStride * 2) || !read_scalar(0, floatShape, a0) || !read_scalar(1, floatShape, a1)) [[unlikely]]
-					return false;
-
-				const bool result = reinterpret_cast<DirectFloat2ToBoolFn>(fn)(a0, a1);
-				return finish(2, boolShape, &result, sizeof(bool));
-			}
-			case DirectCallSignature::IntToBool:
-			{
-				std::int64_t a0;
-				if ((avail < evalStride) || !read_scalar(0, intShape, a0)) [[unlikely]]
-					return false;
-
-				const bool result = reinterpret_cast<DirectIntToBoolFn>(fn)(a0);
-				return finish(1, boolShape, &result, sizeof(bool));
-			}
-			default:
-				return false;
-		}
-	}
-
 	[[clang::preserve_none, clang::no_stack_protector]] static void op_call_method(
 		VirtualMachine* vm, CallStackFrame* frame, const std::byte* ip, const std::byte* codeEnd,
 		const TypeShape* intShape, const TypeShape* boolShape, std::size_t evalStride, const Context* ctx)
@@ -1364,12 +1219,6 @@ struct VirtualMachine::Dispatch
 		ip += OperandBytes;
 
 		MethodSymbol* const method = reinterpret_cast<MethodSymbol*>(rawMethod);
-		if ((interfaceSlot == DirectCallSlot) && (method->get_calling_convention() == CallingConvention::CDecl))
-		{
-			if (try_call_native_direct<false>(vm, frame, method, returnSlot, intShape, boolShape, evalStride)) [[likely]]
-				[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
-		}
-
 		vm->handle_call_method(frame, method, interfaceSlot, returnSlot);
 		[[clang::musttail]] return fetch_after_check(vm, frame, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}
@@ -1389,12 +1238,6 @@ struct VirtualMachine::Dispatch
 		ip += OperandBytes;
 
 		MethodSymbol* const method = reinterpret_cast<MethodSymbol*>(rawMethod);
-		if (method->get_calling_convention() == CallingConvention::CDecl)
-		{
-			if (try_call_native_direct<true>(vm, frame, method, slot, intShape, boolShape, evalStride)) [[likely]]
-				[[clang::musttail]] return fetch_next(vm, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
-		}
-
 		vm->handle_call_method_into(frame, method, slot);
 		[[clang::musttail]] return fetch_after_check(vm, frame, ip, codeEnd)(vm, frame, ip, codeEnd, intShape, boolShape, evalStride, ctx);
 	}

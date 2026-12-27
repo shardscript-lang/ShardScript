@@ -75087,64 +75087,6 @@ extern "C"
 	}
 	}
 
-	SHARD_API int shard_DirectCallSignature(int value)
-	{
-	return value;
-	}
-
-	SHARD_API shard_DirectCallSignature_t shard_MethodSymbol_get_direct_signature(shard_MethodSymbol_t self)
-	{
-	if (!self)
-	{
-		return static_cast<shard_DirectCallSignature_t>(0);
-	}
-	try
-	{
-		return static_cast<shard_DirectCallSignature_t>(self->get_direct_signature());
-	}
-	catch (...)
-	{
-		return static_cast<shard_DirectCallSignature_t>(0);
-	}
-	}
-
-	SHARD_API shard_status_t shard_MethodSymbol_set_direct_signature(shard_MethodSymbol_t self, shard_DirectCallSignature_t signature)
-	{
-	if (!self)
-	{
-		return SHARD_STATUS_ERROR_NULL_POINTER;
-	}
-	try
-	{
-		self->set_direct_signature(static_cast<shard::DirectCallSignature>(signature));
-		return SHARD_STATUS_OK;
-	}
-		catch (const std::invalid_argument&)
-		{
-			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
-		}
-		catch (const std::out_of_range&)
-		{
-			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
-		}
-		catch (const std::length_error&)
-		{
-			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
-		}
-		catch (const std::bad_alloc&)
-		{
-			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
-		}
-		catch (const std::exception&)
-		{
-			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
-		}
-		catch (...)
-		{
-			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
-		}
-	}
-
 	SHARD_API shard_status_t shard_DestructorSymbol_DestructorSymbol_create(shard_SyntaxSymbol_t parent, shard_DestructorSymbol_t* out_handle)
 	{
 	if (!out_handle)
@@ -80183,7 +80125,7 @@ extern "C"
 	}
 	}
 
-	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_float1(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_float1_fn_t callback)
+	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback(shard_SymbolBuilder_MethodSymbol_t self, void* callback)
 	{
 	if (!self)
 	{
@@ -80191,151 +80133,7 @@ extern "C"
 	}
 	try
 	{
-		return &self->set_direct_callback(static_cast<shard::DirectFloat1Fn>(callback));
-	}
-	catch (...)
-	{
-		return nullptr;
-	}
-	}
-
-	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_float2(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_float2_fn_t callback)
-	{
-	if (!self)
-	{
-		return nullptr;
-	}
-	try
-	{
-		return &self->set_direct_callback(static_cast<shard::DirectFloat2Fn>(callback));
-	}
-	catch (...)
-	{
-		return nullptr;
-	}
-	}
-
-	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_float3(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_float3_fn_t callback)
-	{
-	if (!self)
-	{
-		return nullptr;
-	}
-	try
-	{
-		return &self->set_direct_callback(static_cast<shard::DirectFloat3Fn>(callback));
-	}
-	catch (...)
-	{
-		return nullptr;
-	}
-	}
-
-	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_int1(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_int1_fn_t callback)
-	{
-	if (!self)
-	{
-		return nullptr;
-	}
-	try
-	{
-		return &self->set_direct_callback(static_cast<shard::DirectInt1Fn>(callback));
-	}
-	catch (...)
-	{
-		return nullptr;
-	}
-	}
-
-	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_int2(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_int2_fn_t callback)
-	{
-	if (!self)
-	{
-		return nullptr;
-	}
-	try
-	{
-		return &self->set_direct_callback(static_cast<shard::DirectInt2Fn>(callback));
-	}
-	catch (...)
-	{
-		return nullptr;
-	}
-	}
-
-	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_int3(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_int3_fn_t callback)
-	{
-	if (!self)
-	{
-		return nullptr;
-	}
-	try
-	{
-		return &self->set_direct_callback(static_cast<shard::DirectInt3Fn>(callback));
-	}
-	catch (...)
-	{
-		return nullptr;
-	}
-	}
-
-	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_float_to_int(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_float_to_int_fn_t callback)
-	{
-	if (!self)
-	{
-		return nullptr;
-	}
-	try
-	{
-		return &self->set_direct_callback(static_cast<shard::DirectFloatToIntFn>(callback));
-	}
-	catch (...)
-	{
-		return nullptr;
-	}
-	}
-
-	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_float_to_bool(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_float_to_bool_fn_t callback)
-	{
-	if (!self)
-	{
-		return nullptr;
-	}
-	try
-	{
-		return &self->set_direct_callback(static_cast<shard::DirectFloatToBoolFn>(callback));
-	}
-	catch (...)
-	{
-		return nullptr;
-	}
-	}
-
-	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_float2_to_bool(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_float2_to_bool_fn_t callback)
-	{
-	if (!self)
-	{
-		return nullptr;
-	}
-	try
-	{
-		return &self->set_direct_callback(static_cast<shard::DirectFloat2ToBoolFn>(callback));
-	}
-	catch (...)
-	{
-		return nullptr;
-	}
-	}
-
-	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_int_to_bool(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_int_to_bool_fn_t callback)
-	{
-	if (!self)
-	{
-		return nullptr;
-	}
-	try
-	{
-		return &self->set_direct_callback(static_cast<shard::DirectIntToBoolFn>(callback));
+		return &self->set_direct_callback(callback);
 	}
 	catch (...)
 	{

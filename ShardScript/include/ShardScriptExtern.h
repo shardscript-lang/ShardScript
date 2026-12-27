@@ -358,21 +358,6 @@ extern "C"
 		shard_CallingConvention_CDecl = 4
 	} shard_CallingConvention_t;
 
-	typedef enum shard_DirectCallSignature
-	{
-		shard_DirectCallSignature_None = 0,
-		shard_DirectCallSignature_FloatToFloat = 1,
-		shard_DirectCallSignature_FloatFloatToFloat = 2,
-		shard_DirectCallSignature_FloatFloatFloatToFloat = 3,
-		shard_DirectCallSignature_IntToInt = 4,
-		shard_DirectCallSignature_IntIntToInt = 5,
-		shard_DirectCallSignature_IntIntIntToInt = 6,
-		shard_DirectCallSignature_FloatToInt = 7,
-		shard_DirectCallSignature_FloatToBool = 8,
-		shard_DirectCallSignature_FloatFloatToBool = 9,
-		shard_DirectCallSignature_IntToBool = 10
-	} shard_DirectCallSignature_t;
-
 	typedef enum shard_NullableConversionKind
 	{
 		shard_NullableConversionKind_NONE = 0,
@@ -812,16 +797,6 @@ extern "C"
 	// ========================================================================
 	typedef void (*shard_func_handler_t)(shard_FuncCallState_t);
 	typedef void (*shard_async_func_handler_t)(shard_AsyncFuncCallState_t);
-	typedef double (*shard_direct_float1_fn_t)(double);
-	typedef double (*shard_direct_float2_fn_t)(double, double);
-	typedef double (*shard_direct_float3_fn_t)(double, double, double);
-	typedef int64_t (*shard_direct_int1_fn_t)(int64_t);
-	typedef int64_t (*shard_direct_int2_fn_t)(int64_t, int64_t);
-	typedef int64_t (*shard_direct_int3_fn_t)(int64_t, int64_t, int64_t);
-	typedef int64_t (*shard_direct_float_to_int_fn_t)(double);
-	typedef bool (*shard_direct_float_to_bool_fn_t)(double);
-	typedef bool (*shard_direct_float2_to_bool_fn_t)(double, double);
-	typedef bool (*shard_direct_int_to_bool_fn_t)(int64_t);
 	typedef shard_StructSymbol_t(*shard_TypeArgumentResolver_t)(shard_TypeParameterSymbol_t);
 
 	// ========================================================================
@@ -3336,9 +3311,6 @@ extern "C"
 	SHARD_API shard_status_t shard_MemberSymbol_set_attributes(shard_MemberSymbol_t self, const shard_AttributeMetadata_t* attributes, size_t attributes_count);
 	SHARD_API shard_AttributeMetadata_t shard_MemberSymbol_find_attribute(shard_MemberSymbol_t self, const wchar_t* name);
 	SHARD_API int shard_MemberSymbol_has_attribute(shard_MemberSymbol_t self, const wchar_t* name);
-	SHARD_API int shard_DirectCallSignature(int value);
-	SHARD_API shard_DirectCallSignature_t shard_MethodSymbol_get_direct_signature(shard_MethodSymbol_t self);
-	SHARD_API shard_status_t shard_MethodSymbol_set_direct_signature(shard_MethodSymbol_t self, shard_DirectCallSignature_t signature);
 	SHARD_API shard_status_t shard_DestructorSymbol_DestructorSymbol_create(shard_SyntaxSymbol_t parent, shard_DestructorSymbol_t* out_handle);
 	SHARD_API void shard_DestructorSymbol_DestructorSymbol_destroy(shard_DestructorSymbol_t self);
 	SHARD_API int shard_FieldSymbol_has_slot_index(shard_FieldSymbol_t self);
@@ -3511,16 +3483,7 @@ extern "C"
 	SHARD_API shard_SymbolBuilder_PropertySymbol_t shard_SymbolBuilder_PropertySymbol_add_attribute(shard_SymbolBuilder_PropertySymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count);
 	SHARD_API shard_SymbolBuilder_IndexatorSymbol_t shard_SymbolBuilder_IndexatorSymbol_add_attribute(shard_SymbolBuilder_IndexatorSymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count);
 	SHARD_API shard_SymbolBuilder_AccessorSymbol_t shard_SymbolBuilder_AccessorSymbol_add_attribute(shard_SymbolBuilder_AccessorSymbol_t self, const wchar_t* name, const wchar_t* const* arguments, size_t arguments_count);
-	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_float1(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_float1_fn_t callback);
-	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_float2(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_float2_fn_t callback);
-	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_float3(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_float3_fn_t callback);
-	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_int1(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_int1_fn_t callback);
-	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_int2(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_int2_fn_t callback);
-	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_int3(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_int3_fn_t callback);
-	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_float_to_int(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_float_to_int_fn_t callback);
-	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_float_to_bool(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_float_to_bool_fn_t callback);
-	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_float2_to_bool(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_float2_to_bool_fn_t callback);
-	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback_int_to_bool(shard_SymbolBuilder_MethodSymbol_t self, shard_direct_int_to_bool_fn_t callback);
+	SHARD_API shard_SymbolBuilder_MethodSymbol_t shard_SymbolBuilder_MethodSymbol_set_direct_callback(shard_SymbolBuilder_MethodSymbol_t self, void* callback);
 	SHARD_API shard_SymbolBuilder_PropertySymbol_t shard_SymbolBuilder_PropertySymbol_set_instance_escape(shard_SymbolBuilder_PropertySymbol_t self, shard_EscapeContract_t escapeContract);
 	SHARD_API shard_SymbolBuilder_IndexatorSymbol_t shard_SymbolBuilder_IndexatorSymbol_set_instance_escape(shard_SymbolBuilder_IndexatorSymbol_t self, shard_EscapeContract_t escapeContract);
 	SHARD_API shard_status_t shard_FuncCallState_try_invoke_method_with_type_args(shard_FuncCallState_t self, shard_MethodSymbol_t method, const shard_ObjectInstance_t* args, size_t args_count, const shard_RuntimeTypeArgument_t* typeArgs, size_t typeArgs_count, shard_InvokeResult_t* out_value);

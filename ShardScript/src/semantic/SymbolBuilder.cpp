@@ -52,17 +52,6 @@ namespace
 
 		symbol->set_attributes(updated);
 	}
-
-	void assign_direct_callback(MethodSymbol* symbol, DirectCallSignature signature, void* functionPointer)
-	{
-		if (functionPointer == nullptr)
-			throw std::invalid_argument("direct method callback cannot be null");
-
-		symbol->set_calling_convention(CallingConvention::CDecl);
-		symbol->set_direct_signature(signature);
-		symbol->set_function_pointer(functionPointer);
-		symbol->set_effects_computed(true);
-	}
 }
 
 // =========================================================================
@@ -436,63 +425,14 @@ SymbolBuilder<MethodSymbol>& SymbolBuilder<MethodSymbol>::set_callback(AsyncFunc
 	return set_async_handler(callback);
 }
 
-SymbolBuilder<MethodSymbol>& SymbolBuilder<MethodSymbol>::set_direct_callback(DirectFloat1Fn callback)
+SymbolBuilder<MethodSymbol>& SymbolBuilder<MethodSymbol>::set_direct_callback(void* callback)
 {
-	assign_direct_callback(m_symbol, DirectCallSignature::FloatToFloat, reinterpret_cast<void*>(callback));
-	return *this;
-}
+	if (callback == nullptr)
+		throw std::invalid_argument("direct method callback cannot be null");
 
-SymbolBuilder<MethodSymbol>& SymbolBuilder<MethodSymbol>::set_direct_callback(DirectFloat2Fn callback)
-{
-	assign_direct_callback(m_symbol, DirectCallSignature::FloatFloatToFloat, reinterpret_cast<void*>(callback));
-	return *this;
-}
-
-SymbolBuilder<MethodSymbol>& SymbolBuilder<MethodSymbol>::set_direct_callback(DirectFloat3Fn callback)
-{
-	assign_direct_callback(m_symbol, DirectCallSignature::FloatFloatFloatToFloat, reinterpret_cast<void*>(callback));
-	return *this;
-}
-
-SymbolBuilder<MethodSymbol>& SymbolBuilder<MethodSymbol>::set_direct_callback(DirectInt1Fn callback)
-{
-	assign_direct_callback(m_symbol, DirectCallSignature::IntToInt, reinterpret_cast<void*>(callback));
-	return *this;
-}
-
-SymbolBuilder<MethodSymbol>& SymbolBuilder<MethodSymbol>::set_direct_callback(DirectInt2Fn callback)
-{
-	assign_direct_callback(m_symbol, DirectCallSignature::IntIntToInt, reinterpret_cast<void*>(callback));
-	return *this;
-}
-
-SymbolBuilder<MethodSymbol>& SymbolBuilder<MethodSymbol>::set_direct_callback(DirectInt3Fn callback)
-{
-	assign_direct_callback(m_symbol, DirectCallSignature::IntIntIntToInt, reinterpret_cast<void*>(callback));
-	return *this;
-}
-
-SymbolBuilder<MethodSymbol>& SymbolBuilder<MethodSymbol>::set_direct_callback(DirectFloatToIntFn callback)
-{
-	assign_direct_callback(m_symbol, DirectCallSignature::FloatToInt, reinterpret_cast<void*>(callback));
-	return *this;
-}
-
-SymbolBuilder<MethodSymbol>& SymbolBuilder<MethodSymbol>::set_direct_callback(DirectFloatToBoolFn callback)
-{
-	assign_direct_callback(m_symbol, DirectCallSignature::FloatToBool, reinterpret_cast<void*>(callback));
-	return *this;
-}
-
-SymbolBuilder<MethodSymbol>& SymbolBuilder<MethodSymbol>::set_direct_callback(DirectFloat2ToBoolFn callback)
-{
-	assign_direct_callback(m_symbol, DirectCallSignature::FloatFloatToBool, reinterpret_cast<void*>(callback));
-	return *this;
-}
-
-SymbolBuilder<MethodSymbol>& SymbolBuilder<MethodSymbol>::set_direct_callback(DirectIntToBoolFn callback)
-{
-	assign_direct_callback(m_symbol, DirectCallSignature::IntToBool, reinterpret_cast<void*>(callback));
+	m_symbol->set_calling_convention(CallingConvention::CDecl);
+	m_symbol->set_function_pointer(callback);
+	m_symbol->set_effects_computed(true);
 	return *this;
 }
 

@@ -45,6 +45,7 @@ namespace shard
 		friend struct AsyncRuntime;
 
 		struct Dispatch;
+		struct DirectCallCache;
 
 		// ---- fields ------------------------------------------------------------
 
@@ -70,6 +71,7 @@ namespace shard
 		/// is torn down before the collector disappears.
 		/// </summary>
 		gmt::unique_ptr<AsyncRuntime> m_async;
+		gmt::unique_ptr<DirectCallCache> m_directCalls;
 
 		ObjectInstance* m_exceptionCapture = nullptr;
 		ObjectInstance m_unhandledException;
