@@ -1,5 +1,5 @@
 #pragma once
-#include <shard/Definitions.hpp>
+#include <shard/Definitions.h>
 
 #include <cstddef>
 #include <cstdint>
