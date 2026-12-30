@@ -76,7 +76,7 @@ namespace
 			if (getMetadata == nullptr)
 				return false;
 
-			ShardLibMetadata metadata;
+			ShardLibMetadata metadata{};
 			getMetadata(metadata);
 
 			outLibrary.path = path;
@@ -415,7 +415,7 @@ void CompilationContext::add_lib(gmt::SharedLibrary library)
 		throw std::runtime_error(("library \"" + gmt::wide_to_utf8(path.wstring()) + "\" does not export ShardLib_GetMetadata").c_str());
 	}
 
-	ShardLibMetadata metadata;
+	ShardLibMetadata metadata{};
 	getMetadata(metadata);
 
 	ResolvedLibrary resolvedLib;

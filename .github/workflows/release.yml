@@ -262,7 +262,7 @@ jobs:
           Linking the C++ API (\`include/ShardScript.hpp\`) requires a compiler matching the archive's C++ ABI and standard library.
 
           ### C Embedding and FFI
-          The C API (\`include/ShardScriptExtern.h\`, \`include/ShardScriptLibrary.h\`) works with any C-compatible toolchain or FFI (C, Rust, Zig, C#, etc.) on the same OS/architecture.
+          The C API (\`include/ShardScriptExtern.h\`) works with any C-compatible toolchain or FFI (C, Rust, Zig, C#, etc.) on the same OS/architecture. Define \`SHARD_INCLUDE_NON_LIBRARY\` to expose the full embedder API beyond the native library surface.
 
           ### Notes
           - **CPU & Optimization:** Built in Release mode with **AVX2** and **ThinLTO** enabled (requires an x86-64 CPU with AVX2 support).

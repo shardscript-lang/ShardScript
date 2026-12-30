@@ -1,5 +1,7 @@
 // Flat C API implementation. Every entry point maps one public C++ entity
-#include <ShardScriptExtern.hpp>
+#define SHARD_EXTERN_TYPED_HANDLES
+#define SHARD_INCLUDE_NON_LIBRARY
+#include <ShardScriptExtern.h>
 
 #include <exception>
 #include <new>

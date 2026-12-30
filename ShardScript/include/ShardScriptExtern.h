@@ -1,71 +1,30 @@
 #pragma once
 
 // ============================================================================
-// ShardScript flat C API - C dialect
+// ShardScript flat C API
 // ============================================================================
-// Generated bindings for every public C++ entity in the ShardScript headers.
-// Every entry point uses C linkage, validates its arguments and shields the
-// ABI boundary from C++ exceptions.
+// Unified flat C ABI header for both native libraries and embedders.
+//
+// By default, only the native library surface (plus metadata and entry point
+// macros) is exposed. Define SHARD_INCLUDE_NON_LIBRARY before including this
+// header to expose the full embedder API (lexical, parsing, compilation, VM,
+// application domain, and diagnostic conveniences).
+//
+// Corelib implementation builds define SHARD_EXTERN_TYPED_HANDLES in C++ to
+// map handles directly to shard::/gmt:: pointer types instead of opaque
+// struct pointers.
 // ============================================================================
 
-#include <stdbool.h>
-#include <stddef.h>
-#include <stdint.h>
-#include <wchar.h>
+#include <shard/Definitions.h>
 
-#ifndef SHARD_API
-	#if defined(SHARDSCRIPT_STATIC)
-		#define SHARD_API
-	#elif defined(_WIN32) || defined(__CYGWIN__)
-		#ifdef SHARD_API_EXPORT
-			#define SHARD_API __declspec(dllexport)
-		#else
-			#define SHARD_API __declspec(dllimport)
-		#endif
-	#elif defined(__GNUC__)
-		#define SHARD_API __attribute__((visibility("default")))
-	#else
-		#define SHARD_API
-	#endif
-#endif
-
-#ifndef SHARD_VERSION_PACK
-	#define SHARDSCRIPT_VERSION_RELEASE 0
-	#define SHARDSCRIPT_VERSION_MAJOR   7
-	#define SHARDSCRIPT_VERSION_MINOR   0
-
-	#define SHARDSCRIPT_VERSION_STR  "0.7.0"
-	#define SHARDSCRIPT_WVERSION_STR L"0.7.0"
-
-	#define SHARD_VERSION_PACK(release, major, minor) \
-		((int64_t)((((uint64_t)((uint16_t)(release))) << 32) \
-		| (((uint64_t)((uint16_t)(major))) << 16) \
-		| ((uint64_t)((uint16_t)(minor)))))
-
-	#define SHARD_VERSION_RELEASE(packed) ((int16_t)((((uint64_t)(packed)) >> 32) & 0xFFFFU))
-	#define SHARD_VERSION_MAJOR(packed)   ((int16_t)((((uint64_t)(packed)) >> 16) & 0xFFFFU))
-	#define SHARD_VERSION_MINOR(packed)   ((int16_t)(((uint64_t)(packed)) & 0xFFFFU))
-
-	#define SHARDSCRIPT_VERSION_PACKED \
-		SHARD_VERSION_PACK(SHARDSCRIPT_VERSION_RELEASE, SHARDSCRIPT_VERSION_MAJOR, SHARDSCRIPT_VERSION_MINOR)
+#if defined(__cplusplus) && defined(SHARD_EXTERN_TYPED_HANDLES)
+	#include <ShardScript.hpp>
 #endif
 
 #ifdef __cplusplus
 extern "C"
 {
 #endif
-	// ========================================================================
-	// Primitive typedefs
-	// ========================================================================
-	typedef void           shard_void_t;
-	typedef bool           shard_bool_t;
-	typedef uint8_t        shard_byte_t;
-	typedef int64_t        shard_int_t;
-	typedef size_t         shard_nint_t;
-	typedef double         shard_float_t;
-	typedef wchar_t        shard_char_t;
-	typedef const wchar_t* shard_string_t;
-
 	// ========================================================================
 	// Status codes
 	// ========================================================================
@@ -302,6 +261,7 @@ extern "C"
 		shard_TokenType_FakeSemicolon = 123
 	} shard_TokenType_t;
 
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	typedef enum shard_DiagnosticSeverity
 	{
 		shard_DiagnosticSeverity_Info = 0,
@@ -309,6 +269,7 @@ extern "C"
 		shard_DiagnosticSeverity_Error = 2
 	} shard_DiagnosticSeverity_t;
 
+#endif
 	typedef enum shard_StandardTypes
 	{
 		shard_StandardTypes_Task = 0,
@@ -454,6 +415,7 @@ extern "C"
 		shard_CallingConvention_CDecl = 4
 	} shard_CallingConvention_t;
 
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	typedef enum shard_NullableConversionKind
 	{
 		shard_NullableConversionKind_NONE = 0,
@@ -462,6 +424,7 @@ extern "C"
 		shard_NullableConversionKind_UNWRAP = 3
 	} shard_NullableConversionKind_t;
 
+#endif
 	typedef enum shard_PlacementVerdict
 	{
 		shard_PlacementVerdict_Stack = 0,
@@ -485,6 +448,7 @@ extern "C"
 		shard_TypeShape_ValueKind_Reference = 11
 	} shard_TypeShape_ValueKind_t;
 
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	typedef enum shard_TypeShape_ShapeFlag
 	{
 		shard_TypeShape_ShapeFlag_None = 0,
@@ -493,6 +457,7 @@ extern "C"
 		shard_TypeShape_ShapeFlag_NativeLayout = 4
 	} shard_TypeShape_ShapeFlag_t;
 
+#endif
 	typedef enum shard_FrameSlotFlag
 	{
 		shard_FrameSlotFlag_None = 0,
@@ -510,6 +475,7 @@ extern "C"
 		shard_InterruptionReason_Awaiting = 3
 	} shard_InterruptionReason_t;
 
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	typedef enum shard_TaskStatus
 	{
 		shard_TaskStatus_Pending = 0,
@@ -675,20 +641,275 @@ extern "C"
 		shard_SinkRank_Heaped = 2
 	} shard_SinkRank_t;
 
+#endif
 
 	// ========================================================================
 	// Opaque handles
 	// ========================================================================
+#if defined(__cplusplus) && defined(SHARD_EXTERN_TYPED_HANDLES)
+	typedef gmt::Arena* gmt_Arena_t;
+	typedef gmt::SharedLibrary* gmt_SharedLibrary_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
+	typedef shard::TextLocation* shard_TextLocation_t;
+	typedef shard::SyntaxToken* shard_SyntaxToken_t;
+#endif
+	typedef shard::SyntaxNode* shard_SyntaxNode_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
+	typedef shard::AttributeSyntax* shard_AttributeSyntax_t;
+	typedef shard::AttributesListSyntax* shard_AttributesListSyntax_t;
+	typedef shard::TypeParameterSyntax* shard_TypeParameterSyntax_t;
+	typedef shard::TypeParametersListSyntax* shard_TypeParametersListSyntax_t;
+#endif
+	typedef shard::ExpressionSyntax* shard_ExpressionSyntax_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
+	typedef shard::TypeSyntax* shard_TypeSyntax_t;
+	typedef shard::WhereClauseSyntax* shard_WhereClauseSyntax_t;
+	typedef shard::WhereClausesListSyntax* shard_WhereClausesListSyntax_t;
+	typedef shard::MemberDeclarationSyntax* shard_MemberDeclarationSyntax_t;
+	typedef shard::UsingDirectiveSyntax* shard_UsingDirectiveSyntax_t;
+	typedef shard::NamespaceDirectiveSyntax* shard_NamespaceDirectiveSyntax_t;
+	typedef shard::TranslationUnitSyntax* shard_TranslationUnitSyntax_t;
+#endif
+	typedef shard::SyntaxTree* shard_SyntaxTree_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
+	typedef shard::Diagnostic* shard_Diagnostic_t;
+#endif
+	typedef shard::DiagnosticsContext* shard_DiagnosticsContext_t;
+	typedef shard::SyntaxSymbol* shard_SyntaxSymbol_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
+	typedef shard::SymbolInterner* shard_SymbolInterner_t;
+	typedef shard::SymbolInterner::Entry* shard_SymbolInterner_Entry_t;
+#endif
+	typedef shard::MethodEffectSummary* shard_MethodEffectSummary_t;
+	typedef shard::MemberSymbol* shard_MemberSymbol_t;
+	typedef shard::MethodSymbol* shard_MethodSymbol_t;
+	typedef shard::ConstructorSymbol* shard_ConstructorSymbol_t;
+	typedef shard::FieldSymbol* shard_FieldSymbol_t;
+	typedef shard::PropertySymbol* shard_PropertySymbol_t;
+	typedef shard::IndexatorSymbol* shard_IndexatorSymbol_t;
+	typedef shard::OperatorSymbol* shard_OperatorSymbol_t;
+	typedef shard::StructSymbol* shard_StructSymbol_t;
+	typedef shard::ArrayTypeSymbol* shard_ArrayTypeSymbol_t;
+	typedef shard::GenericTypeSymbol* shard_GenericTypeSymbol_t;
+	typedef shard::NamespaceSymbol* shard_NamespaceSymbol_t;
+	typedef shard::NullableTypeSymbol* shard_NullableTypeSymbol_t;
+	typedef shard::SymbolTable* shard_SymbolTable_t;
+	typedef shard::InterfaceSymbol* shard_InterfaceSymbol_t;
+	typedef shard::TypeParameterSymbol* shard_TypeParameterSymbol_t;
+	typedef shard::NullableConversion* shard_NullableConversion_t;
+	typedef shard::SemanticModel* shard_SemanticModel_t;
+	typedef shard::ObjectHeader* shard_ObjectHeader_t;
+	typedef shard::TypeShape* shard_TypeShape_t;
+	typedef shard::TypeShape::SlotInfo* shard_TypeShape_SlotInfo_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
+	typedef shard::FrameSlotRecipe* shard_FrameSlotRecipe_t;
+	typedef shard::FrameSlotPlan* shard_FrameSlotPlan_t;
+#endif
+	typedef shard::FrameLayout* shard_FrameLayout_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
+	typedef shard::SinkSet* shard_SinkSet_t;
+#endif
+	typedef shard::SinkSummary* shard_SinkSummary_t;
+	typedef shard::TypeShapeCache* shard_TypeShapeCache_t;
+	typedef shard::PragmaticModel* shard_PragmaticModel_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
+	typedef shard::CompilationState* shard_CompilationState_t;
+#endif
+	typedef shard::VirtualProgramImage* shard_VirtualProgramImage_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
+	typedef shard::VirtualProgramImage::StringLiteral* shard_VirtualProgramImage_StringLiteral_t;
+#endif
+	typedef shard::ObjectInstance* shard_ObjectInstance_t;
+	typedef shard::ExceptionHandlerRecord* shard_ExceptionHandlerRecord_t;
+	typedef shard::FrameEntryView* shard_FrameEntryView_t;
+	typedef shard::FrameBlockPool* shard_FrameBlockPool_t;
+	typedef shard::CallStackFrame* shard_CallStackFrame_t;
+	typedef shard::EventLoop* shard_EventLoop_t;
+	typedef shard::NativeAsyncResource* shard_NativeAsyncResource_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
+	typedef shard::TaskContinuation* shard_TaskContinuation_t;
+	typedef shard::ContinuationJob* shard_ContinuationJob_t;
+#endif
+	typedef shard::TaskRuntime* shard_TaskRuntime_t;
+	typedef shard::AsyncRuntime* shard_AsyncRuntime_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
+	typedef shard::SlabAllocator* shard_SlabAllocator_t;
+#endif
+	typedef shard::GarbageCollector* shard_GarbageCollector_t;
+	typedef shard::PrimitiveShapes* shard_PrimitiveShapes_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
+	typedef shard::ScalarResult* shard_ScalarResult_t;
+	typedef shard::PrimitiveMath* shard_PrimitiveMath_t;
+#endif
+	typedef shard::DelegateTypeSymbol* shard_DelegateTypeSymbol_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
+	typedef shard::ByteCodeDecoder* shard_ByteCodeDecoder_t;
+#endif
+	typedef shard::VirtualMachine* shard_VirtualMachine_t;
+	typedef shard::ApplicationDomain* shard_ApplicationDomain_t;
+	typedef shard::SourceProvider* shard_SourceProvider_t;
+	typedef shard::CompilationContext* shard_CompilationContext_t;
+	typedef shard::ShardLibDependencyInfo* shard_ShardLibDependencyInfo_t;
+	typedef shard::ShardLibMetadata* shard_ShardLibMetadata_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
+	typedef shard::SourceTextProvider* shard_SourceTextProvider_t;
+	typedef shard::StringStreamReader* shard_StringStreamReader_t;
+	typedef shard::FileReader* shard_FileReader_t;
+	typedef shard::LexicalBuffer* shard_LexicalBuffer_t;
+	typedef shard::LexicalAnalyzer* shard_LexicalAnalyzer_t;
+	typedef shard::semver::SemanticVersion* shard_semver_SemanticVersion_t;
+	typedef shard::semver::VersionExpression* shard_semver_VersionExpression_t;
+	typedef shard::semver::VersionExpression::Constraint* shard_semver_VersionExpression_Constraint_t;
+	typedef shard::StatementSyntax* shard_StatementSyntax_t;
+	typedef shard::BlockSyntax* shard_BlockSyntax_t;
+	typedef shard::ArrowClauseSyntax* shard_ArrowClauseSyntax_t;
+	typedef shard::StatementsBlockSyntax* shard_StatementsBlockSyntax_t;
+	typedef shard::AwaitExpressionSyntax* shard_AwaitExpressionSyntax_t;
+	typedef shard::BinaryExpressionSyntax* shard_BinaryExpressionSyntax_t;
+	typedef shard::CastExpressionSyntax* shard_CastExpressionSyntax_t;
+	typedef shard::CollectionExpressionSyntax* shard_CollectionExpressionSyntax_t;
+	typedef shard::IfExpressionSyntax* shard_IfExpressionSyntax_t;
+	typedef shard::IsExpressionSyntax* shard_IsExpressionSyntax_t;
+	typedef shard::LiteralExpressionSyntax* shard_LiteralExpressionSyntax_t;
+	typedef shard::MemberAccessExpressionSyntax* shard_MemberAccessExpressionSyntax_t;
+	typedef shard::RangeExpressionSyntax* shard_RangeExpressionSyntax_t;
+	typedef shard::UnaryExpressionSyntax* shard_UnaryExpressionSyntax_t;
+	typedef shard::ArgumentSyntax* shard_ArgumentSyntax_t;
+	typedef shard::ArgumentsListSyntax* shard_ArgumentsListSyntax_t;
+	typedef shard::IndexatorExpressionSyntax* shard_IndexatorExpressionSyntax_t;
+	typedef shard::ObjectExpressionSyntax* shard_ObjectExpressionSyntax_t;
+	typedef shard::BaseTypesListSyntax* shard_BaseTypesListSyntax_t;
+	typedef shard::ParameterSyntax* shard_ParameterSyntax_t;
+	typedef shard::ParametersListSyntax* shard_ParametersListSyntax_t;
+	typedef shard::LambdaExpressionSyntax* shard_LambdaExpressionSyntax_t;
+	typedef shard::TypeArgumentsListSyntax* shard_TypeArgumentsListSyntax_t;
+	typedef shard::InvokationExpressionSyntax* shard_InvokationExpressionSyntax_t;
+	typedef shard::TypeDeclarationSyntax* shard_TypeDeclarationSyntax_t;
+	typedef shard::ForInStatementSyntax* shard_ForInStatementSyntax_t;
+	typedef shard::UntilStatementSyntax* shard_UntilStatementSyntax_t;
+	typedef shard::WhileStatementSyntax* shard_WhileStatementSyntax_t;
+	typedef shard::AccessorDeclarationSyntax* shard_AccessorDeclarationSyntax_t;
+	typedef shard::ConstructorDeclarationSyntax* shard_ConstructorDeclarationSyntax_t;
+	typedef shard::DelegateDeclarationSyntax* shard_DelegateDeclarationSyntax_t;
+	typedef shard::EnumFieldDeclarationSyntax* shard_EnumFieldDeclarationSyntax_t;
+	typedef shard::EnumDeclarationSyntax* shard_EnumDeclarationSyntax_t;
+	typedef shard::FieldDeclarationSyntax* shard_FieldDeclarationSyntax_t;
+	typedef shard::FunctionDeclarationSyntax* shard_FunctionDeclarationSyntax_t;
+	typedef shard::IndexatorDeclarationSyntax* shard_IndexatorDeclarationSyntax_t;
+	typedef shard::InterfaceDeclarationSyntax* shard_InterfaceDeclarationSyntax_t;
+	typedef shard::OperatorDeclarationSyntax* shard_OperatorDeclarationSyntax_t;
+	typedef shard::PropertyDeclarationSyntax* shard_PropertyDeclarationSyntax_t;
+	typedef shard::StructDeclarationSyntax* shard_StructDeclarationSyntax_t;
+	typedef shard::BreakStatementSyntax* shard_BreakStatementSyntax_t;
+	typedef shard::CatchClauseSyntax* shard_CatchClauseSyntax_t;
+	typedef shard::ConditionalClauseBaseSyntax* shard_ConditionalClauseBaseSyntax_t;
+	typedef shard::ConditionalClauseSyntax* shard_ConditionalClauseSyntax_t;
+	typedef shard::ContinueStatementSyntax* shard_ContinueStatementSyntax_t;
+	typedef shard::DeferBlockSyntax* shard_DeferBlockSyntax_t;
+	typedef shard::DeferStatementSyntax* shard_DeferStatementSyntax_t;
+	typedef shard::ElseStatementSyntax* shard_ElseStatementSyntax_t;
+	typedef shard::ExpressionStatementSyntax* shard_ExpressionStatementSyntax_t;
+	typedef shard::IfStatementSyntax* shard_IfStatementSyntax_t;
+	typedef shard::ReturnStatementSyntax* shard_ReturnStatementSyntax_t;
+	typedef shard::ThrowStatementSyntax* shard_ThrowStatementSyntax_t;
+	typedef shard::TryStatementSyntax* shard_TryStatementSyntax_t;
+	typedef shard::UnlessStatementSyntax* shard_UnlessStatementSyntax_t;
+	typedef shard::VariableStatementSyntax* shard_VariableStatementSyntax_t;
+	typedef shard::DeferVariableSyntax* shard_DeferVariableSyntax_t;
+	typedef shard::ArrayTypeSyntax* shard_ArrayTypeSyntax_t;
+	typedef shard::GenericTypeSyntax* shard_GenericTypeSyntax_t;
+	typedef shard::IdentifierNameTypeSyntax* shard_IdentifierNameTypeSyntax_t;
+	typedef shard::NullableTypeSyntax* shard_NullableTypeSyntax_t;
+	typedef shard::PredefinedTypeSyntax* shard_PredefinedTypeSyntax_t;
+	typedef shard::QualifiedNameTypeSyntax* shard_QualifiedNameTypeSyntax_t;
+	typedef shard::DefaultExpressionSyntax* shard_DefaultExpressionSyntax_t;
+	typedef shard::SyntaxVisitor* shard_SyntaxVisitor_t;
+	typedef shard::SourceParser* shard_SourceParser_t;
+#endif
+	typedef shard::EnumSymbol* shard_EnumSymbol_t;
+	typedef shard::ParameterSymbol* shard_ParameterSymbol_t;
+	typedef shard::VariableSymbol* shard_VariableSymbol_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
+	typedef shard::LeftDenotationSymbol* shard_LeftDenotationSymbol_t;
+#endif
+	typedef shard::LiteralSymbol* shard_LiteralSymbol_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
+	typedef shard::SemanticScope* shard_SemanticScope_t;
+#endif
+	typedef shard::AccessorSymbol* shard_AccessorSymbol_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
+	typedef shard::SemanticVisitor* shard_SemanticVisitor_t;
+	typedef shard::SymbolFactory* shard_SymbolFactory_t;
+#endif
+	typedef shard::SymbolBuilder<shard::NamespaceSymbol>* shard_SymbolBuilder_NamespaceSymbol_t;
+	typedef shard::SymbolBuilder<shard::StructSymbol>* shard_SymbolBuilder_StructSymbol_t;
+	typedef shard::SymbolBuilder<shard::InterfaceSymbol>* shard_SymbolBuilder_InterfaceSymbol_t;
+	typedef shard::SymbolBuilder<shard::DelegateTypeSymbol>* shard_SymbolBuilder_DelegateTypeSymbol_t;
+	typedef shard::SymbolBuilder<shard::EnumSymbol>* shard_SymbolBuilder_EnumSymbol_t;
+	typedef shard::SymbolBuilder<shard::FieldSymbol>* shard_SymbolBuilder_FieldSymbol_t;
+	typedef shard::SymbolBuilder<shard::MethodSymbol>* shard_SymbolBuilder_MethodSymbol_t;
+	typedef shard::SymbolBuilder<shard::ConstructorSymbol>* shard_SymbolBuilder_ConstructorSymbol_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
+	typedef gmt::detail::destructor_entry* gmt_detail_destructor_entry_t;
+#endif
+	typedef shard::AttributeMetadata* shard_AttributeMetadata_t;
+	typedef shard::DestructorSymbol* shard_DestructorSymbol_t;
+	typedef shard::SymbolBuilder<shard::DestructorSymbol>* shard_SymbolBuilder_DestructorSymbol_t;
+	typedef shard::RuntimeTypeArgument* shard_RuntimeTypeArgument_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
+	typedef shard::DestructorDeclarationSyntax* shard_DestructorDeclarationSyntax_t;
+	typedef shard::NullExpressionSyntax* shard_NullExpressionSyntax_t;
+	typedef shard::SemanticVisitor::ScopePopGuard* shard_SemanticVisitor_ScopePopGuard_t;
+#endif
+	typedef shard::ArrayView* shard_ArrayView_t;
+	typedef shard::FieldView* shard_FieldView_t;
+	typedef shard::ScopedPin* shard_ScopedPin_t;
+	typedef shard::PinBatch* shard_PinBatch_t;
+	typedef shard::SymbolBuilder<shard::OperatorSymbol>* shard_SymbolBuilder_OperatorSymbol_t;
+	typedef shard::SymbolBuilder<shard::PropertySymbol>* shard_SymbolBuilder_PropertySymbol_t;
+	typedef shard::SymbolBuilder<shard::IndexatorSymbol>* shard_SymbolBuilder_IndexatorSymbol_t;
+	typedef shard::SymbolBuilder<shard::AccessorSymbol>* shard_SymbolBuilder_AccessorSymbol_t;
+	typedef shard::SymbolBuilder<shard::TypeParameterSymbol>* shard_SymbolBuilder_TypeParameterSymbol_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
+	typedef shard::DeclarationCollector* shard_DeclarationCollector_t;
+	typedef shard::TypeBinder* shard_TypeBinder_t;
+	typedef shard::ExpressionBinder* shard_ExpressionBinder_t;
+	typedef shard::ControlFlowAnalyzer* shard_ControlFlowAnalyzer_t;
+	typedef shard::SemanticAnalyzer* shard_SemanticAnalyzer_t;
+	typedef shard::SinkAnalyzer* shard_SinkAnalyzer_t;
+	typedef shard::PlacementAnalyzer* shard_PlacementAnalyzer_t;
+	typedef shard::LayoutGenerator* shard_LayoutGenerator_t;
+	typedef shard::PragmaticAnalyzer* shard_PragmaticAnalyzer_t;
+	typedef shard::ByteCodeEncoder* shard_ByteCodeEncoder_t;
+	typedef shard::ByteCodeEmitter* shard_ByteCodeEmitter_t;
+	typedef shard::ProgramDisassembler* shard_ProgramDisassembler_t;
+#endif
+	typedef shard::InvokeResult* shard_InvokeResult_t;
+	typedef shard::InvokeScratch* shard_InvokeScratch_t;
+	typedef shard::DelegateRef* shard_DelegateRef_t;
+	typedef shard::FuncCallState* shard_FuncCallState_t;
+	typedef shard::AsyncToken* shard_AsyncToken_t;
+	typedef shard::AsyncFuncCallState* shard_AsyncFuncCallState_t;
+	typedef shard::AsyncMutex* shard_AsyncMutex_t;
+	typedef shard::RecursiveAsyncMutex* shard_RecursiveAsyncMutex_t;
+	typedef shard::EnumerableAdapter* shard_EnumerableAdapter_t;
+	typedef shard::EnumerableAdapter::iterator* shard_EnumerableAdapter_iterator_t;
+#else
 	typedef struct gmt_Arena* gmt_Arena_t;
 	typedef struct gmt_SharedLibrary* gmt_SharedLibrary_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	typedef struct shard_TextLocation* shard_TextLocation_t;
 	typedef struct shard_SyntaxToken* shard_SyntaxToken_t;
+#endif
 	typedef struct shard_SyntaxNode* shard_SyntaxNode_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	typedef struct shard_AttributeSyntax* shard_AttributeSyntax_t;
 	typedef struct shard_AttributesListSyntax* shard_AttributesListSyntax_t;
 	typedef struct shard_TypeParameterSyntax* shard_TypeParameterSyntax_t;
 	typedef struct shard_TypeParametersListSyntax* shard_TypeParametersListSyntax_t;
+#endif
 	typedef struct shard_ExpressionSyntax* shard_ExpressionSyntax_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	typedef struct shard_TypeSyntax* shard_TypeSyntax_t;
 	typedef struct shard_WhereClauseSyntax* shard_WhereClauseSyntax_t;
 	typedef struct shard_WhereClausesListSyntax* shard_WhereClausesListSyntax_t;
@@ -696,12 +917,17 @@ extern "C"
 	typedef struct shard_UsingDirectiveSyntax* shard_UsingDirectiveSyntax_t;
 	typedef struct shard_NamespaceDirectiveSyntax* shard_NamespaceDirectiveSyntax_t;
 	typedef struct shard_TranslationUnitSyntax* shard_TranslationUnitSyntax_t;
+#endif
 	typedef struct shard_SyntaxTree* shard_SyntaxTree_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	typedef struct shard_Diagnostic* shard_Diagnostic_t;
+#endif
 	typedef struct shard_DiagnosticsContext* shard_DiagnosticsContext_t;
 	typedef struct shard_SyntaxSymbol* shard_SyntaxSymbol_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	typedef struct shard_SymbolInterner* shard_SymbolInterner_t;
 	typedef struct shard_SymbolInterner_Entry* shard_SymbolInterner_Entry_t;
+#endif
 	typedef struct shard_MethodEffectSummary* shard_MethodEffectSummary_t;
 	typedef struct shard_MemberSymbol* shard_MemberSymbol_t;
 	typedef struct shard_MethodSymbol* shard_MethodSymbol_t;
@@ -712,7 +938,6 @@ extern "C"
 	typedef struct shard_OperatorSymbol* shard_OperatorSymbol_t;
 	typedef struct shard_StructSymbol* shard_StructSymbol_t;
 	typedef struct shard_ArrayTypeSymbol* shard_ArrayTypeSymbol_t;
-	typedef struct shard_GenericMethodSymbol* shard_GenericMethodSymbol_t;
 	typedef struct shard_GenericTypeSymbol* shard_GenericTypeSymbol_t;
 	typedef struct shard_NamespaceSymbol* shard_NamespaceSymbol_t;
 	typedef struct shard_NullableTypeSymbol* shard_NullableTypeSymbol_t;
@@ -724,16 +949,24 @@ extern "C"
 	typedef struct shard_ObjectHeader* shard_ObjectHeader_t;
 	typedef struct shard_TypeShape* shard_TypeShape_t;
 	typedef struct shard_TypeShape_SlotInfo* shard_TypeShape_SlotInfo_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	typedef struct shard_FrameSlotRecipe* shard_FrameSlotRecipe_t;
 	typedef struct shard_FrameSlotPlan* shard_FrameSlotPlan_t;
+#endif
 	typedef struct shard_FrameLayout* shard_FrameLayout_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	typedef struct shard_SinkSet* shard_SinkSet_t;
+#endif
 	typedef struct shard_SinkSummary* shard_SinkSummary_t;
 	typedef struct shard_TypeShapeCache* shard_TypeShapeCache_t;
 	typedef struct shard_PragmaticModel* shard_PragmaticModel_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	typedef struct shard_CompilationState* shard_CompilationState_t;
+#endif
 	typedef struct shard_VirtualProgramImage* shard_VirtualProgramImage_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	typedef struct shard_VirtualProgramImage_StringLiteral* shard_VirtualProgramImage_StringLiteral_t;
+#endif
 	typedef struct shard_ObjectInstance* shard_ObjectInstance_t;
 	typedef struct shard_ExceptionHandlerRecord* shard_ExceptionHandlerRecord_t;
 	typedef struct shard_FrameEntryView* shard_FrameEntryView_t;
@@ -741,23 +974,32 @@ extern "C"
 	typedef struct shard_CallStackFrame* shard_CallStackFrame_t;
 	typedef struct shard_EventLoop* shard_EventLoop_t;
 	typedef struct shard_NativeAsyncResource* shard_NativeAsyncResource_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	typedef struct shard_TaskContinuation* shard_TaskContinuation_t;
 	typedef struct shard_ContinuationJob* shard_ContinuationJob_t;
+#endif
 	typedef struct shard_TaskRuntime* shard_TaskRuntime_t;
 	typedef struct shard_AsyncRuntime* shard_AsyncRuntime_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	typedef struct shard_SlabAllocator* shard_SlabAllocator_t;
+#endif
 	typedef struct shard_GarbageCollector* shard_GarbageCollector_t;
 	typedef struct shard_PrimitiveShapes* shard_PrimitiveShapes_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	typedef struct shard_ScalarResult* shard_ScalarResult_t;
 	typedef struct shard_PrimitiveMath* shard_PrimitiveMath_t;
+#endif
 	typedef struct shard_DelegateTypeSymbol* shard_DelegateTypeSymbol_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	typedef struct shard_ByteCodeDecoder* shard_ByteCodeDecoder_t;
+#endif
 	typedef struct shard_VirtualMachine* shard_VirtualMachine_t;
 	typedef struct shard_ApplicationDomain* shard_ApplicationDomain_t;
 	typedef struct shard_SourceProvider* shard_SourceProvider_t;
 	typedef struct shard_CompilationContext* shard_CompilationContext_t;
 	typedef struct shard_ShardLibDependencyInfo* shard_ShardLibDependencyInfo_t;
 	typedef struct shard_ShardLibMetadata* shard_ShardLibMetadata_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	typedef struct shard_SourceTextProvider* shard_SourceTextProvider_t;
 	typedef struct shard_StringStreamReader* shard_StringStreamReader_t;
 	typedef struct shard_FileReader* shard_FileReader_t;
@@ -831,15 +1073,22 @@ extern "C"
 	typedef struct shard_DefaultExpressionSyntax* shard_DefaultExpressionSyntax_t;
 	typedef struct shard_SyntaxVisitor* shard_SyntaxVisitor_t;
 	typedef struct shard_SourceParser* shard_SourceParser_t;
+#endif
 	typedef struct shard_EnumSymbol* shard_EnumSymbol_t;
 	typedef struct shard_ParameterSymbol* shard_ParameterSymbol_t;
 	typedef struct shard_VariableSymbol* shard_VariableSymbol_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	typedef struct shard_LeftDenotationSymbol* shard_LeftDenotationSymbol_t;
+#endif
 	typedef struct shard_LiteralSymbol* shard_LiteralSymbol_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	typedef struct shard_SemanticScope* shard_SemanticScope_t;
+#endif
 	typedef struct shard_AccessorSymbol* shard_AccessorSymbol_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	typedef struct shard_SemanticVisitor* shard_SemanticVisitor_t;
 	typedef struct shard_SymbolFactory* shard_SymbolFactory_t;
+#endif
 	typedef struct shard_SymbolBuilder_NamespaceSymbol* shard_SymbolBuilder_NamespaceSymbol_t;
 	typedef struct shard_SymbolBuilder_StructSymbol* shard_SymbolBuilder_StructSymbol_t;
 	typedef struct shard_SymbolBuilder_InterfaceSymbol* shard_SymbolBuilder_InterfaceSymbol_t;
@@ -848,14 +1097,18 @@ extern "C"
 	typedef struct shard_SymbolBuilder_FieldSymbol* shard_SymbolBuilder_FieldSymbol_t;
 	typedef struct shard_SymbolBuilder_MethodSymbol* shard_SymbolBuilder_MethodSymbol_t;
 	typedef struct shard_SymbolBuilder_ConstructorSymbol* shard_SymbolBuilder_ConstructorSymbol_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	typedef struct gmt_detail_destructor_entry* gmt_detail_destructor_entry_t;
+#endif
 	typedef struct shard_AttributeMetadata* shard_AttributeMetadata_t;
 	typedef struct shard_DestructorSymbol* shard_DestructorSymbol_t;
 	typedef struct shard_SymbolBuilder_DestructorSymbol* shard_SymbolBuilder_DestructorSymbol_t;
 	typedef struct shard_RuntimeTypeArgument* shard_RuntimeTypeArgument_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	typedef struct shard_DestructorDeclarationSyntax* shard_DestructorDeclarationSyntax_t;
 	typedef struct shard_NullExpressionSyntax* shard_NullExpressionSyntax_t;
 	typedef struct shard_SemanticVisitor_ScopePopGuard* shard_SemanticVisitor_ScopePopGuard_t;
+#endif
 	typedef struct shard_ArrayView* shard_ArrayView_t;
 	typedef struct shard_FieldView* shard_FieldView_t;
 	typedef struct shard_ScopedPin* shard_ScopedPin_t;
@@ -865,6 +1118,7 @@ extern "C"
 	typedef struct shard_SymbolBuilder_IndexatorSymbol* shard_SymbolBuilder_IndexatorSymbol_t;
 	typedef struct shard_SymbolBuilder_AccessorSymbol* shard_SymbolBuilder_AccessorSymbol_t;
 	typedef struct shard_SymbolBuilder_TypeParameterSymbol* shard_SymbolBuilder_TypeParameterSymbol_t;
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	typedef struct shard_DeclarationCollector* shard_DeclarationCollector_t;
 	typedef struct shard_TypeBinder* shard_TypeBinder_t;
 	typedef struct shard_ExpressionBinder* shard_ExpressionBinder_t;
@@ -877,6 +1131,7 @@ extern "C"
 	typedef struct shard_ByteCodeEncoder* shard_ByteCodeEncoder_t;
 	typedef struct shard_ByteCodeEmitter* shard_ByteCodeEmitter_t;
 	typedef struct shard_ProgramDisassembler* shard_ProgramDisassembler_t;
+#endif
 	typedef struct shard_InvokeResult* shard_InvokeResult_t;
 	typedef struct shard_InvokeScratch* shard_InvokeScratch_t;
 	typedef struct shard_DelegateRef* shard_DelegateRef_t;
@@ -887,6 +1142,7 @@ extern "C"
 	typedef struct shard_RecursiveAsyncMutex* shard_RecursiveAsyncMutex_t;
 	typedef struct shard_EnumerableAdapter* shard_EnumerableAdapter_t;
 	typedef struct shard_EnumerableAdapter_iterator* shard_EnumerableAdapter_iterator_t;
+#endif
 
 	// ========================================================================
 	// Callback signatures
@@ -898,6 +1154,7 @@ extern "C"
 	// ========================================================================
 	// general memory toolkit
 	// ========================================================================
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API shard_status_t gmt_Arena_Arena_create(gmt_Arena_t* out_handle);
 	SHARD_API void gmt_Arena_Arena_destroy(gmt_Arena_t self);
 	SHARD_API unsigned char* gmt_Arena_emplace(gmt_Arena_t self, size_t size, size_t alignment);
@@ -919,11 +1176,14 @@ extern "C"
 	SHARD_API gmt_SharedLibrary_t gmt_SharedLibrary_operator_assign_by_shared_library_move(gmt_SharedLibrary_t self, gmt_SharedLibrary_t other);
 	SHARD_API int gmt_SharedLibrary_try_load(gmt_SharedLibrary_t self);
 	SHARD_API shard_status_t gmt_SharedLibrary_unload(gmt_SharedLibrary_t self);
+#endif
 	SHARD_API wchar_t* gmt_ansi_to_wide(const char* narrow);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API void* gmt_detail_destructor_info_at(uint32_t type);
 	SHARD_API shard_status_t gmt_detail_register_destructor(void* entries, size_t offset, uint32_t type, size_t size, int startedNewChunk);
 	SHARD_API uint32_t gmt_detail_register_destructor_type(void* destroy, size_t size);
 	SHARD_API size_t gmt_detail_round_up(size_t value_, size_t alignment);
+#endif
 	SHARD_API void* gmt_global_interner(void);
 	SHARD_API void* gmt_intern(const wchar_t* text);
 	SHARD_API void* gmt_mem_alloc(size_t bytes);
@@ -941,6 +1201,7 @@ extern "C"
 	// ========================================================================
 	// core / platform
 	// ========================================================================
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API shard_status_t shard_ApplicationDomain_ApplicationDomain_create(shard_VirtualProgramImage_t program, const void* state, shard_ApplicationDomain_t* out_handle);
 	SHARD_API void shard_ApplicationDomain_ApplicationDomain_destroy(shard_ApplicationDomain_t self);
 	SHARD_API shard_PragmaticModel_t shard_ApplicationDomain_get_pragmatic_model(shard_ApplicationDomain_t self);
@@ -948,6 +1209,7 @@ extern "C"
 	SHARD_API shard_SemanticModel_t shard_ApplicationDomain_get_semantic_model(shard_ApplicationDomain_t self);
 	SHARD_API shard_VirtualMachine_t shard_ApplicationDomain_get_virtual_machine(shard_ApplicationDomain_t self);
 	SHARD_API shard_status_t shard_ApplicationDomain_operator_assign(shard_ApplicationDomain_t self, shard_ApplicationDomain_t ApplicationDomain);
+#endif
 	SHARD_API shard_status_t shard_CompilationContext_CompilationContext_create(shard_CompilationContext_t* out_handle);
 	SHARD_API void shard_CompilationContext_CompilationContext_destroy(shard_CompilationContext_t self);
 	SHARD_API shard_status_t shard_CompilationContext_add_lib_by_filesystem_path(shard_CompilationContext_t self, const wchar_t* path);
@@ -966,15 +1228,18 @@ extern "C"
 	SHARD_API shard_status_t shard_CompilationContext_operator_assign(shard_CompilationContext_t self, shard_CompilationContext_t CompilationContext);
 	SHARD_API shard_status_t shard_CompilationContext_parse_file(shard_CompilationContext_t self, const wchar_t* path);
 	SHARD_API shard_status_t shard_CompilationContext_parse_source(shard_CompilationContext_t self, const void* name, const void* source);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API shard_status_t shard_CompilationState_CompilationState_create(shard_CompilationState_t* out_handle);
 	SHARD_API void shard_CompilationState_CompilationState_destroy(shard_CompilationState_t self);
 	SHARD_API shard_status_t shard_CompilationState_operator_assign(shard_CompilationState_t self, shard_CompilationState_t CompilationState);
 	SHARD_API int shard_EscapeContract(int value);
+#endif
 	SHARD_API shard_status_t shard_ShardLibDependencyInfo_ShardLibDependencyInfo_create(shard_ShardLibDependencyInfo_t* out_handle);
 	SHARD_API void shard_ShardLibDependencyInfo_ShardLibDependencyInfo_destroy(shard_ShardLibDependencyInfo_t self);
 	SHARD_API shard_status_t shard_ShardLibMetadata_ShardLibMetadata_create(shard_ShardLibMetadata_t* out_handle);
 	SHARD_API void shard_ShardLibMetadata_ShardLibMetadata_destroy(shard_ShardLibMetadata_t self);
 
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	// ========================================================================
 	// lexical
 	// ========================================================================
@@ -1077,10 +1342,12 @@ extern "C"
 	SHARD_API int shard_is_type_keyword(shard_TokenType_t type);
 	SHARD_API int shard_is_unary_operator(shard_TokenType_t type);
 	SHARD_API int shard_is_valid_generic_type_token(shard_TokenType_t type);
+#endif
 
 	// ========================================================================
 	// parsing
 	// ========================================================================
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API shard_status_t shard_AccessorDeclarationSyntax_AccessorDeclarationSyntax_create(shard_SyntaxNode_t parent, shard_AccessorDeclarationSyntax_t* out_handle);
 	SHARD_API void shard_AccessorDeclarationSyntax_AccessorDeclarationSyntax_destroy(shard_AccessorDeclarationSyntax_t self);
 	SHARD_API shard_status_t shard_AccessorDeclarationSyntax_accept(shard_AccessorDeclarationSyntax_t self, shard_SyntaxVisitor_t visitor);
@@ -1976,8 +2243,11 @@ extern "C"
 	SHARD_API void shard_semver_VersionExpression_VersionExpression_destroy(shard_semver_VersionExpression_t self);
 	SHARD_API shard_status_t shard_semver_VersionExpression_parse(const void* text, void** out_value);
 	SHARD_API int shard_semver_VersionExpression_satisfies(shard_semver_VersionExpression_t self, shard_semver_SemanticVersion_t version);
+#endif
 	SHARD_API void* shard_semver_parse_version(const void* text);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API const wchar_t* shard_severity_to_wstring(shard_DiagnosticSeverity_t severity);
+#endif
 
 	// ========================================================================
 	// semantic
@@ -1994,11 +2264,14 @@ extern "C"
 	SHARD_API shard_status_t shard_ArrayTypeSymbol_operator_assign_by_array_type_symbol(shard_ArrayTypeSymbol_t self, shard_ArrayTypeSymbol_t other);
 	SHARD_API shard_status_t shard_ArrayTypeSymbol_operator_assign_by_array_type_symbol_move(shard_ArrayTypeSymbol_t self, shard_ArrayTypeSymbol_t other);
 	SHARD_API shard_status_t shard_ArrayTypeSymbol_set_length(shard_ArrayTypeSymbol_t self, size_t length);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API int shard_CallingConvention(int value);
+#endif
 	SHARD_API shard_status_t shard_ConstructorSymbol_ConstructorSymbol_create(shard_SyntaxSymbol_t parent, shard_ConstructorSymbol_t* out_handle);
 	SHARD_API void shard_ConstructorSymbol_ConstructorSymbol_destroy(shard_ConstructorSymbol_t self);
 	SHARD_API shard_status_t shard_ConstructorSymbol_operator_assign_by_constructor_symbol(shard_ConstructorSymbol_t self, shard_ConstructorSymbol_t other);
 	SHARD_API shard_status_t shard_ConstructorSymbol_operator_assign_by_constructor_symbol_move(shard_ConstructorSymbol_t self, shard_ConstructorSymbol_t other);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API int shard_ControlFlowAnalyzer_BodyState(void);
 	SHARD_API shard_status_t shard_ControlFlowAnalyzer_BodyState_BodyState_create(void** out_handle);
 	SHARD_API void shard_ControlFlowAnalyzer_BodyState_BodyState_destroy(void* self);
@@ -2032,6 +2305,7 @@ extern "C"
 	SHARD_API shard_status_t shard_DeclarationCollector_visit_translation_unit(shard_DeclarationCollector_t self, shard_TranslationUnitSyntax_t node);
 	SHARD_API shard_status_t shard_DeclarationCollector_visit_try_statement(shard_DeclarationCollector_t self, shard_TryStatementSyntax_t node);
 	SHARD_API shard_status_t shard_DeclarationCollector_visit_variable_statement(shard_DeclarationCollector_t self, shard_VariableStatementSyntax_t node);
+#endif
 	SHARD_API shard_status_t shard_DelegateTypeSymbol_DelegateTypeSymbol_create_by_name(const wchar_t* name, shard_SyntaxSymbol_t parent, shard_DelegateTypeSymbol_t* out_handle);
 	SHARD_API shard_status_t shard_DelegateTypeSymbol_DelegateTypeSymbol_create_by_reference(const void* name, shard_SyntaxSymbol_t parent, shard_DelegateTypeSymbol_t* out_handle);
 	SHARD_API void shard_DelegateTypeSymbol_DelegateTypeSymbol_destroy(shard_DelegateTypeSymbol_t self);
@@ -2053,6 +2327,7 @@ extern "C"
 	SHARD_API shard_status_t shard_EnumSymbol_operator_assign_by_enum_symbol(shard_EnumSymbol_t self, shard_EnumSymbol_t other);
 	SHARD_API shard_status_t shard_EnumSymbol_operator_assign_by_enum_symbol_move(shard_EnumSymbol_t self, shard_EnumSymbol_t other);
 	SHARD_API shard_status_t shard_EnumSymbol_set_is_flags(shard_EnumSymbol_t self, int is_flags);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API shard_status_t shard_ExpressionBinder_ExpressionBinder_create(shard_SemanticModel_t model, shard_DiagnosticsContext_t diagnostics, shard_ExpressionBinder_t* out_handle);
 	SHARD_API void shard_ExpressionBinder_ExpressionBinder_destroy(shard_ExpressionBinder_t self);
 	SHARD_API shard_status_t shard_ExpressionBinder_visit_accessor_declaration(shard_ExpressionBinder_t self, shard_AccessorDeclarationSyntax_t node);
@@ -2102,6 +2377,7 @@ extern "C"
 	SHARD_API shard_status_t shard_ExpressionBinder_visit_using_directive(shard_ExpressionBinder_t self, shard_UsingDirectiveSyntax_t node);
 	SHARD_API shard_status_t shard_ExpressionBinder_visit_variable_statement(shard_ExpressionBinder_t self, shard_VariableStatementSyntax_t node);
 	SHARD_API shard_status_t shard_ExpressionBinder_visit_while_statement(shard_ExpressionBinder_t self, shard_WhileStatementSyntax_t node);
+#endif
 	SHARD_API shard_status_t shard_FieldSymbol_FieldSymbol_create_by_name(const wchar_t* name, shard_SyntaxSymbol_t parent, shard_FieldSymbol_t* out_handle);
 	SHARD_API shard_status_t shard_FieldSymbol_FieldSymbol_create_by_reference(const void* name, shard_SyntaxSymbol_t parent, shard_FieldSymbol_t* out_handle);
 	SHARD_API void shard_FieldSymbol_FieldSymbol_destroy(shard_FieldSymbol_t self);
@@ -2115,14 +2391,6 @@ extern "C"
 	SHARD_API shard_status_t shard_FieldSymbol_set_is_enum_value(shard_FieldSymbol_t self, int is_enum_value);
 	SHARD_API shard_status_t shard_FieldSymbol_set_is_weak(shard_FieldSymbol_t self, int isWeak);
 	SHARD_API shard_status_t shard_FieldSymbol_set_return_type(shard_FieldSymbol_t self, shard_StructSymbol_t return_type);
-	SHARD_API shard_status_t shard_GenericMethodSymbol_GenericMethodSymbol_create(shard_MethodSymbol_t underlaying_method, shard_SyntaxSymbol_t parent, shard_GenericMethodSymbol_t* out_handle);
-	SHARD_API void shard_GenericMethodSymbol_GenericMethodSymbol_destroy(shard_GenericMethodSymbol_t self);
-	SHARD_API int shard_GenericMethodSymbol_get_is_generic_instantiation(shard_GenericMethodSymbol_t self);
-	SHARD_API shard_status_t shard_GenericMethodSymbol_get_type_arguments(shard_GenericMethodSymbol_t self, shard_StructSymbol_t* buffer, size_t buffer_len, size_t* out_len);
-	SHARD_API shard_MethodSymbol_t shard_GenericMethodSymbol_get_underlaying_method(shard_GenericMethodSymbol_t self);
-	SHARD_API shard_status_t shard_GenericMethodSymbol_operator_assign_by_generic_method_symbol(shard_GenericMethodSymbol_t self, shard_GenericMethodSymbol_t other);
-	SHARD_API shard_status_t shard_GenericMethodSymbol_operator_assign_by_generic_method_symbol_move(shard_GenericMethodSymbol_t self, shard_GenericMethodSymbol_t other);
-	SHARD_API shard_status_t shard_GenericMethodSymbol_set_type_arguments(shard_GenericMethodSymbol_t self, shard_StructSymbol_t* type_arguments, size_t type_arguments_count);
 	SHARD_API shard_status_t shard_GenericTypeSymbol_GenericTypeSymbol_create(shard_StructSymbol_t underlaying_type, shard_SyntaxSymbol_t parent, shard_GenericTypeSymbol_t* out_handle);
 	SHARD_API void shard_GenericTypeSymbol_GenericTypeSymbol_destroy(shard_GenericTypeSymbol_t self);
 	SHARD_API int shard_GenericTypeSymbol_add_type_parameter(shard_GenericTypeSymbol_t self, shard_TypeParameterSymbol_t type_parameter, shard_StructSymbol_t argument_type);
@@ -2144,6 +2412,7 @@ extern "C"
 	SHARD_API void shard_InterfaceSymbol_InterfaceSymbol_destroy(shard_InterfaceSymbol_t self);
 	SHARD_API shard_status_t shard_InterfaceSymbol_operator_assign_by_interface_symbol(shard_InterfaceSymbol_t self, shard_InterfaceSymbol_t other);
 	SHARD_API shard_status_t shard_InterfaceSymbol_operator_assign_by_interface_symbol_move(shard_InterfaceSymbol_t self, shard_InterfaceSymbol_t other);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API shard_status_t shard_LeftDenotationSymbol_LeftDenotationSymbol_create(shard_StructSymbol_t expected_type, shard_SyntaxSymbol_t parent, shard_LeftDenotationSymbol_t* out_handle);
 	SHARD_API void shard_LeftDenotationSymbol_LeftDenotationSymbol_destroy(shard_LeftDenotationSymbol_t self);
 	SHARD_API shard_StructSymbol_t shard_LeftDenotationSymbol_get_expected_type(shard_LeftDenotationSymbol_t self);
@@ -2151,10 +2420,13 @@ extern "C"
 	SHARD_API shard_status_t shard_LeftDenotationSymbol_operator_assign_by_left_denotation_symbol_move(shard_LeftDenotationSymbol_t self, shard_LeftDenotationSymbol_t other);
 	SHARD_API shard_status_t shard_LeftDenotationSymbol_set_expected_type(shard_LeftDenotationSymbol_t self, shard_StructSymbol_t expected_type);
 	SHARD_API int shard_LiteralSymbol_(void);
+#endif
 	SHARD_API shard_status_t shard_LiteralSymbol_LiteralSymbol_create(shard_TokenType_t literal_type, shard_SyntaxSymbol_t parent, shard_LiteralSymbol_t* out_handle);
 	SHARD_API void shard_LiteralSymbol_LiteralSymbol_destroy(shard_LiteralSymbol_t self);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API shard_status_t shard_LiteralSymbol__create(void** out_handle);
 	SHARD_API void shard_LiteralSymbol__destroy(void* self);
+#endif
 	SHARD_API int shard_LiteralSymbol_get_boolean_value(shard_LiteralSymbol_t self);
 	SHARD_API shard_StructSymbol_t shard_LiteralSymbol_get_bound_type(shard_LiteralSymbol_t self);
 	SHARD_API wchar_t shard_LiteralSymbol_get_char_value(shard_LiteralSymbol_t self);
@@ -2195,7 +2467,6 @@ extern "C"
 	SHARD_API void* shard_MethodSymbol_get_function_pointer(shard_MethodSymbol_t self);
 	SHARD_API shard_EscapeContract_t shard_MethodSymbol_get_instance_escape_contract(shard_MethodSymbol_t self);
 	SHARD_API int shard_MethodSymbol_get_is_async(shard_MethodSymbol_t self);
-	SHARD_API int shard_MethodSymbol_get_is_generic_instantiation(shard_MethodSymbol_t self);
 	SHARD_API int shard_MethodSymbol_get_is_virtual(shard_MethodSymbol_t self);
 	SHARD_API shard_status_t shard_MethodSymbol_get_parameters(shard_MethodSymbol_t self, shard_ParameterSymbol_t* buffer, size_t buffer_len, size_t* out_len);
 	SHARD_API shard_StructSymbol_t shard_MethodSymbol_get_return_type(shard_MethodSymbol_t self);
@@ -2223,9 +2494,11 @@ extern "C"
 	SHARD_API shard_status_t shard_NamespaceSymbol_on_symbol_declared(shard_NamespaceSymbol_t self, shard_SyntaxSymbol_t symbol);
 	SHARD_API shard_status_t shard_NamespaceSymbol_operator_assign_by_namespace_symbol(shard_NamespaceSymbol_t self, shard_NamespaceSymbol_t other);
 	SHARD_API shard_status_t shard_NamespaceSymbol_operator_assign_by_namespace_symbol_move(shard_NamespaceSymbol_t self, shard_NamespaceSymbol_t other);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API int shard_NullableConversionKind(int value);
 	SHARD_API shard_status_t shard_NullableConversion_NullableConversion_create(shard_NullableConversion_t* out_handle);
 	SHARD_API void shard_NullableConversion_NullableConversion_destroy(shard_NullableConversion_t self);
+#endif
 	SHARD_API shard_status_t shard_NullableTypeSymbol_NullableTypeSymbol_create(shard_StructSymbol_t underlaying_type, shard_SyntaxSymbol_t parent, shard_NullableTypeSymbol_t* out_handle);
 	SHARD_API void shard_NullableTypeSymbol_NullableTypeSymbol_destroy(shard_NullableTypeSymbol_t self);
 	SHARD_API shard_StructSymbol_t shard_NullableTypeSymbol_get_underlaying_type(shard_NullableTypeSymbol_t self);
@@ -2261,9 +2534,11 @@ extern "C"
 	SHARD_API shard_status_t shard_PropertySymbol_set_getter(shard_PropertySymbol_t self, shard_AccessorSymbol_t getter);
 	SHARD_API shard_status_t shard_PropertySymbol_set_return_type(shard_PropertySymbol_t self, shard_StructSymbol_t return_type);
 	SHARD_API shard_status_t shard_PropertySymbol_set_setter(shard_PropertySymbol_t self, shard_AccessorSymbol_t setter);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API shard_status_t shard_SemanticAnalyzer_SemanticAnalyzer_create(shard_DiagnosticsContext_t diagnostics, shard_SemanticAnalyzer_t* out_handle);
 	SHARD_API void shard_SemanticAnalyzer_SemanticAnalyzer_destroy(shard_SemanticAnalyzer_t self);
 	SHARD_API shard_status_t shard_SemanticAnalyzer_analyze(shard_SemanticAnalyzer_t self, shard_SyntaxTree_t tree, shard_SemanticModel_t model);
+#endif
 	SHARD_API shard_status_t shard_SemanticModel_SemanticModel_create(shard_SyntaxTree_t tree, shard_SemanticModel_t* out_handle);
 	SHARD_API void shard_SemanticModel_SemanticModel_destroy(shard_SemanticModel_t self);
 	SHARD_API int shard_SemanticModel_are_types_equal(shard_StructSymbol_t left, shard_StructSymbol_t right);
@@ -2283,6 +2558,7 @@ extern "C"
 	SHARD_API shard_SyntaxTree_t shard_SemanticModel_get_tree(shard_SemanticModel_t self);
 	SHARD_API shard_status_t shard_SemanticModel_get_type_display_name(shard_SemanticModel_t self, shard_StructSymbol_t type, wchar_t* buffer, size_t buffer_len, size_t* out_len);
 	SHARD_API int shard_SemanticModel_is_assignable_to(shard_SemanticModel_t self, shard_StructSymbol_t target, shard_StructSymbol_t source);
+	SHARD_API int shard_SemanticModel_is_error_type(shard_SemanticModel_t self, shard_StructSymbol_t type);
 	SHARD_API int shard_SemanticModel_is_null_type(shard_SemanticModel_t self, shard_StructSymbol_t type);
 	SHARD_API int shard_SemanticModel_is_primitive_type(shard_SemanticModel_t self, shard_StructSymbol_t type);
 	SHARD_API int shard_SemanticModel_is_reference_shaped(shard_SemanticModel_t self, shard_StructSymbol_t type);
@@ -2300,6 +2576,7 @@ extern "C"
 	SHARD_API int shard_SemanticModel_try_resolve_generic_arguments(shard_SemanticModel_t self, shard_StructSymbol_t type, const shard_TypeArgumentResolver_t resolveParameter, shard_StructSymbol_t* outBaseType, shard_StructSymbol_t* outGenericArgs, size_t bufferLen, size_t* outLen);
 	SHARD_API int shard_SemanticModel_type_implements_interface(shard_SemanticModel_t self, shard_StructSymbol_t type, shard_InterfaceSymbol_t interface);
 	SHARD_API int shard_SemanticModel_type_satisfies_constraint(shard_SemanticModel_t self, shard_StructSymbol_t typeArgument, shard_StructSymbol_t constraint);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API shard_status_t shard_SemanticScope_SemanticScope_create(shard_SyntaxSymbol_t owner, shard_SemanticScope_t parent, shard_SemanticScope_t* out_handle);
 	SHARD_API void shard_SemanticScope_SemanticScope_destroy(shard_SemanticScope_t self);
 	SHARD_API shard_status_t shard_SemanticScope_add_imported_namespace(shard_SemanticScope_t self, shard_NamespaceSymbol_t namespaceSymbol);
@@ -2324,6 +2601,7 @@ extern "C"
 	SHARD_API shard_status_t shard_SemanticVisitor_pop_scope_stack(shard_SemanticVisitor_t self);
 	SHARD_API shard_status_t shard_SemanticVisitor_push_scope(shard_SemanticVisitor_t self, shard_SyntaxSymbol_t symbol);
 	SHARD_API int shard_StandardTypes(int value);
+#endif
 	SHARD_API shard_status_t shard_StructSymbol_StructSymbol_create_by_name(const wchar_t* name, shard_SyntaxKind_t kind, shard_SyntaxSymbol_t parent, shard_StructSymbol_t* out_handle);
 	SHARD_API shard_status_t shard_StructSymbol_StructSymbol_create_by_reference(const void* name, shard_SyntaxKind_t kind, shard_SyntaxSymbol_t parent, shard_StructSymbol_t* out_handle);
 	SHARD_API void shard_StructSymbol_StructSymbol_destroy(shard_StructSymbol_t self);
@@ -2331,7 +2609,9 @@ extern "C"
 	SHARD_API shard_status_t shard_StructSymbol_on_symbol_declared(shard_StructSymbol_t self, shard_SyntaxSymbol_t symbol);
 	SHARD_API shard_status_t shard_StructSymbol_operator_assign_by_struct_symbol(shard_StructSymbol_t self, shard_StructSymbol_t other);
 	SHARD_API shard_status_t shard_StructSymbol_operator_assign_by_struct_symbol_move(shard_StructSymbol_t self, shard_StructSymbol_t other);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API int shard_SymbolAccesibility(int value);
+#endif
 	SHARD_API shard_status_t shard_SymbolBuilder_AccessorSymbol_SymbolBuilder_create_from_context(shard_CompilationContext_t context, shard_AccessorSymbol_t symbol, shard_SymbolBuilder_AccessorSymbol_t* out_handle);
 	SHARD_API shard_status_t shard_SymbolBuilder_AccessorSymbol_SymbolBuilder_create_from_context_with_symbol_accesibility_and_property_symbol(shard_CompilationContext_t context, int isGetter, shard_SymbolAccesibility_t access, shard_PropertySymbol_t property, shard_SymbolBuilder_AccessorSymbol_t* out_handle);
 	SHARD_API shard_status_t shard_SymbolBuilder_AccessorSymbol_SymbolBuilder_create_from_table(shard_SymbolTable_t table, shard_AccessorSymbol_t symbol, shard_SymbolBuilder_AccessorSymbol_t* out_handle);
@@ -2460,6 +2740,7 @@ extern "C"
 	SHARD_API shard_status_t shard_SymbolBuilder_TypeParameterSymbol_SymbolBuilder_create_from_table(shard_SymbolTable_t table, const wchar_t* name, shard_SyntaxSymbol_t parent, shard_SymbolBuilder_TypeParameterSymbol_t* out_handle);
 	SHARD_API void shard_SymbolBuilder_TypeParameterSymbol_SymbolBuilder_destroy(shard_SymbolBuilder_TypeParameterSymbol_t self);
 	SHARD_API shard_SymbolBuilder_TypeParameterSymbol_t shard_SymbolBuilder_TypeParameterSymbol_add_constraint(shard_SymbolBuilder_TypeParameterSymbol_t self, shard_StructSymbol_t constraint);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API shard_status_t shard_SymbolFactory_SymbolFactory_create(shard_SymbolTable_t table, shard_SymbolFactory_t* out_handle);
 	SHARD_API void shard_SymbolFactory_SymbolFactory_destroy(shard_SymbolFactory_t self);
 	SHARD_API shard_AccessorSymbol_t shard_SymbolFactory_create_accessor(shard_SymbolFactory_t self, shard_AccessorDeclarationSyntax_t node, shard_PropertySymbol_t property);
@@ -2521,17 +2802,16 @@ extern "C"
 	SHARD_API shard_status_t shard_SymbolInterner_insert(shard_SymbolInterner_t self, uint64_t* words, uint16_t count, shard_SyntaxSymbol_t symbol);
 	SHARD_API shard_status_t shard_SymbolInterner_operator_assign(shard_SymbolInterner_t self, shard_SymbolInterner_t SymbolInterner);
 	SHARD_API int shard_SymbolLinking(int value);
+#endif
 	SHARD_API shard_status_t shard_SymbolTable_SymbolTable_create(shard_SymbolTable_t* out_handle);
 	SHARD_API void shard_SymbolTable_SymbolTable_destroy(shard_SymbolTable_t self);
 	SHARD_API shard_status_t shard_SymbolTable_bind_type_arguments(shard_SymbolTable_t self, shard_SyntaxNode_t node, shard_StructSymbol_t* typeArguments, size_t typeArguments_count);
 	SHARD_API shard_ArrayTypeSymbol_t shard_SymbolTable_find_array_type(shard_SymbolTable_t self, shard_StructSymbol_t underlaying);
 	SHARD_API shard_ArrayTypeSymbol_t shard_SymbolTable_find_array_type_by_overload_with_size(shard_SymbolTable_t self, shard_StructSymbol_t underlaying, size_t size);
-	SHARD_API shard_GenericMethodSymbol_t shard_SymbolTable_find_generic_method(shard_SymbolTable_t self, shard_MethodSymbol_t underlaying, shard_StructSymbol_t* typeArguments, size_t typeArguments_count);
 	SHARD_API shard_GenericTypeSymbol_t shard_SymbolTable_find_generic_type(shard_SymbolTable_t self, shard_StructSymbol_t underlaying, shard_StructSymbol_t* typeArguments, size_t typeArguments_count);
 	SHARD_API shard_NullableTypeSymbol_t shard_SymbolTable_find_nullable_type(shard_SymbolTable_t self, shard_StructSymbol_t underlaying);
 	SHARD_API shard_ArrayTypeSymbol_t shard_SymbolTable_find_or_create_array_type(shard_SymbolTable_t self, shard_StructSymbol_t underlaying);
 	SHARD_API shard_ArrayTypeSymbol_t shard_SymbolTable_find_or_create_array_type_by_overload_with_size(shard_SymbolTable_t self, shard_StructSymbol_t underlaying, size_t size);
-	SHARD_API shard_GenericMethodSymbol_t shard_SymbolTable_find_or_create_generic_method(shard_SymbolTable_t self, shard_MethodSymbol_t underlaying, shard_StructSymbol_t* typeArguments, size_t typeArguments_count, shard_StructSymbol_t returnType);
 	SHARD_API shard_GenericTypeSymbol_t shard_SymbolTable_find_or_create_generic_type(shard_SymbolTable_t self, shard_StructSymbol_t underlaying, shard_StructSymbol_t* typeArguments, size_t typeArguments_count);
 	SHARD_API shard_NullableTypeSymbol_t shard_SymbolTable_find_or_create_nullable_type(shard_SymbolTable_t self, shard_StructSymbol_t underlaying);
 	SHARD_API shard_status_t shard_SymbolTable_find_root_functions(shard_SymbolTable_t self, const wchar_t* name, shard_MethodSymbol_t* buffer, size_t buffer_len, size_t* out_len);
@@ -2540,6 +2820,7 @@ extern "C"
 	SHARD_API shard_StructSymbol_t shard_SymbolTable_get_boolean_primitive(shard_SymbolTable_t self);
 	SHARD_API shard_StructSymbol_t shard_SymbolTable_get_byte_primitive(shard_SymbolTable_t self);
 	SHARD_API shard_StructSymbol_t shard_SymbolTable_get_char_primitive(shard_SymbolTable_t self);
+	SHARD_API shard_StructSymbol_t shard_SymbolTable_get_error_type(shard_SymbolTable_t self);
 	SHARD_API shard_StructSymbol_t shard_SymbolTable_get_float_primitive(shard_SymbolTable_t self);
 	SHARD_API shard_StructSymbol_t shard_SymbolTable_get_integer_primitive(shard_SymbolTable_t self);
 	SHARD_API shard_StructSymbol_t shard_SymbolTable_get_nint_primitive(shard_SymbolTable_t self);
@@ -2568,6 +2849,7 @@ extern "C"
 	SHARD_API shard_status_t shard_SyntaxSymbol_operator_assign_by_syntax_symbol(shard_SyntaxSymbol_t self, shard_SyntaxSymbol_t other);
 	SHARD_API shard_status_t shard_SyntaxSymbol_operator_assign_by_syntax_symbol_move(shard_SyntaxSymbol_t self, shard_SyntaxSymbol_t other);
 	SHARD_API shard_status_t shard_SyntaxSymbol_set_name(shard_SyntaxSymbol_t self, const wchar_t* name);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API shard_status_t shard_TypeBinder_TypeBinder_create(shard_SemanticModel_t model, shard_DiagnosticsContext_t diagnostics, shard_TypeBinder_t* out_handle);
 	SHARD_API void shard_TypeBinder_TypeBinder_destroy(shard_TypeBinder_t self);
 	SHARD_API shard_status_t shard_TypeBinder_visit_accessor_declaration(shard_TypeBinder_t self, shard_AccessorDeclarationSyntax_t node);
@@ -2607,6 +2889,7 @@ extern "C"
 	SHARD_API shard_status_t shard_TypeBinder_visit_using_directive(shard_TypeBinder_t self, shard_UsingDirectiveSyntax_t node);
 	SHARD_API shard_status_t shard_TypeBinder_visit_variable_statement(shard_TypeBinder_t self, shard_VariableStatementSyntax_t node);
 	SHARD_API shard_status_t shard_TypeBinder_visit_while_statement(shard_TypeBinder_t self, shard_WhileStatementSyntax_t node);
+#endif
 	SHARD_API shard_status_t shard_TypeParameterSymbol_TypeParameterSymbol_create_by_name(const wchar_t* name, shard_SyntaxSymbol_t parent, shard_TypeParameterSymbol_t* out_handle);
 	SHARD_API shard_status_t shard_TypeParameterSymbol_TypeParameterSymbol_create_by_reference(const void* name, shard_SyntaxSymbol_t parent, shard_TypeParameterSymbol_t* out_handle);
 	SHARD_API void shard_TypeParameterSymbol_TypeParameterSymbol_destroy(shard_TypeParameterSymbol_t self);
@@ -2629,6 +2912,7 @@ extern "C"
 	// ========================================================================
 	// pragmatic
 	// ========================================================================
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API shard_status_t shard_FrameLayout_FrameLayout_create(shard_FrameLayout_t* out_handle);
 	SHARD_API void shard_FrameLayout_FrameLayout_destroy(shard_FrameLayout_t self);
 	SHARD_API shard_status_t shard_FrameLayout_add_argument(shard_FrameLayout_t self, shard_StructSymbol_t type);
@@ -2690,6 +2974,7 @@ extern "C"
 	SHARD_API shard_status_t shard_PragmaticAnalyzer_PragmaticAnalyzer_create(shard_DiagnosticsContext_t diagnostics, shard_PragmaticAnalyzer_t* out_handle);
 	SHARD_API void shard_PragmaticAnalyzer_PragmaticAnalyzer_destroy(shard_PragmaticAnalyzer_t self);
 	SHARD_API shard_status_t shard_PragmaticAnalyzer_analyze(shard_PragmaticAnalyzer_t self, shard_SyntaxTree_t tree, shard_SemanticModel_t model, shard_PragmaticModel_t pragmatic);
+#endif
 	SHARD_API shard_status_t shard_PragmaticModel_PragmaticModel_create(shard_PragmaticModel_t* out_handle);
 	SHARD_API void shard_PragmaticModel_PragmaticModel_destroy(shard_PragmaticModel_t self);
 	SHARD_API shard_status_t shard_PragmaticModel_declare_native_layout(shard_PragmaticModel_t self, shard_StructSymbol_t type, uint32_t declaredBytes);
@@ -2718,6 +3003,7 @@ extern "C"
 	SHARD_API shard_status_t shard_PragmaticModel_set_local_slot(shard_PragmaticModel_t self, shard_MethodSymbol_t method, shard_SyntaxSymbol_t local, uint16_t slot);
 	SHARD_API shard_status_t shard_PragmaticModel_set_local_verdict(shard_PragmaticModel_t self, shard_MethodSymbol_t method, shard_SyntaxSymbol_t local, shard_PlacementVerdict_t verdict);
 	SHARD_API shard_status_t shard_PragmaticModel_set_sink_summary(shard_PragmaticModel_t self, shard_MethodSymbol_t method, shard_SinkSummary_t summary);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API int shard_SinkAnalyzer_CallSite(void);
 	SHARD_API shard_status_t shard_SinkAnalyzer_CallSite_CallSite_create(void** out_handle);
 	SHARD_API void shard_SinkAnalyzer_CallSite_CallSite_destroy(void* self);
@@ -2755,11 +3041,14 @@ extern "C"
 	SHARD_API int shard_TypeShapeCache_is_native_layout(shard_TypeShapeCache_t self, shard_StructSymbol_t type);
 	SHARD_API shard_status_t shard_TypeShapeCache_operator_assign(shard_TypeShapeCache_t self, shard_TypeShapeCache_t TypeShapeCache);
 	SHARD_API int shard_TypeShape_ShapeFlag(int value);
+#endif
 	SHARD_API shard_status_t shard_TypeShape_SlotInfo_SlotInfo_create(shard_TypeShape_SlotInfo_t* out_handle);
 	SHARD_API void shard_TypeShape_SlotInfo_SlotInfo_destroy(shard_TypeShape_SlotInfo_t self);
 	SHARD_API shard_status_t shard_TypeShape_TypeShape_create(shard_StructSymbol_t baseType, const shard_StructSymbol_t* genericArguments, size_t genericArguments_count, shard_TypeShape_t* out_handle);
 	SHARD_API void shard_TypeShape_TypeShape_destroy(shard_TypeShape_t self);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API int shard_TypeShape_ValueKind(int value);
+#endif
 	SHARD_API shard_StructSymbol_t shard_TypeShape_get_base_type(shard_TypeShape_t self);
 	SHARD_API shard_DestructorSymbol_t shard_TypeShape_get_destructor(shard_TypeShape_t self);
 	SHARD_API shard_TypeShape_t shard_TypeShape_get_element_shape(shard_TypeShape_t self);
@@ -2785,6 +3074,7 @@ extern "C"
 	SHARD_API int shard_is_frame_storage(shard_PlacementVerdict_t verdict);
 	SHARD_API shard_FrameSlotFlag_t shard_operator_bit_or(shard_FrameSlotFlag_t left, shard_FrameSlotFlag_t right);
 
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	// ========================================================================
 	// compilation
 	// ========================================================================
@@ -2971,6 +3261,7 @@ extern "C"
 	SHARD_API shard_status_t shard_VirtualProgramImage_get_text_section_const(shard_VirtualProgramImage_t self, unsigned char* buffer, size_t buffer_len, size_t* out_len);
 	SHARD_API shard_status_t shard_VirtualProgramImage_operator_assign(shard_VirtualProgramImage_t self, shard_VirtualProgramImage_t other);
 	SHARD_API shard_status_t shard_VirtualProgramImage_set_entry_point(shard_VirtualProgramImage_t self, shard_MethodSymbol_t method);
+#endif
 
 	// ========================================================================
 	// runtime
@@ -2995,9 +3286,11 @@ extern "C"
 	SHARD_API shard_status_t shard_AsyncRuntime_operator_assign(shard_AsyncRuntime_t self, shard_AsyncRuntime_t AsyncRuntime);
 	SHARD_API shard_status_t shard_CallStackFrame_CallStackFrame_create(shard_CallStackFrame_t* out_handle);
 	SHARD_API void shard_CallStackFrame_CallStackFrame_destroy(shard_CallStackFrame_t self);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API int shard_CallStackFrame_LocalSlot(void);
 	SHARD_API shard_status_t shard_CallStackFrame_LocalSlot_LocalSlot_create(void** out_handle);
 	SHARD_API void shard_CallStackFrame_LocalSlot_LocalSlot_destroy(void* self);
+#endif
 	SHARD_API shard_status_t shard_CallStackFrame_complete_return(shard_CallStackFrame_t self, shard_ObjectInstance_t value_);
 	SHARD_API shard_CallStackFrame_t shard_CallStackFrame_create(shard_MethodSymbol_t method, shard_FrameLayout_t layout, shard_SemanticModel_t model, shard_PragmaticModel_t pragmatic, shard_CallStackFrame_t previous, shard_GarbageCollector_t collector, unsigned char* externalReturnDestination, size_t externalReturnPayload, shard_FrameBlockPool_t pool);
 	SHARD_API shard_status_t shard_CallStackFrame_decrement_pending_children(shard_CallStackFrame_t self);
@@ -3051,8 +3344,10 @@ extern "C"
 	SHARD_API shard_status_t shard_CallStackFrame_set_return_result(shard_CallStackFrame_t self, shard_ObjectInstance_t value_);
 	SHARD_API shard_status_t shard_CallStackFrame_set_suspended_at_return(shard_CallStackFrame_t self, int value_);
 	SHARD_API shard_status_t shard_CallStackFrame_write_return(shard_CallStackFrame_t self, shard_TypeShape_t shape, const void* payload, size_t bytes);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API shard_status_t shard_ContinuationJob_ContinuationJob_create(shard_ContinuationJob_t* out_handle);
 	SHARD_API void shard_ContinuationJob_ContinuationJob_destroy(shard_ContinuationJob_t self);
+#endif
 	SHARD_API shard_status_t shard_EventLoop_EventLoop_create(shard_EventLoop_t* out_handle);
 	SHARD_API void shard_EventLoop_EventLoop_destroy(shard_EventLoop_t self);
 	SHARD_API void* shard_EventLoop_get_native_loop(shard_EventLoop_t self);
@@ -3061,6 +3356,7 @@ extern "C"
 	SHARD_API int shard_EventLoop_run_once(shard_EventLoop_t self, int block_);
 	SHARD_API shard_status_t shard_EventLoop_schedule_timer(shard_EventLoop_t self, uint64_t milliseconds, void* callback, void* context, void* cancel);
 	SHARD_API shard_status_t shard_EventLoop_stop(shard_EventLoop_t self);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API shard_status_t shard_ExceptionHandlerRecord_ExceptionHandlerRecord_create(shard_ExceptionHandlerRecord_t* out_handle);
 	SHARD_API void shard_ExceptionHandlerRecord_ExceptionHandlerRecord_destroy(shard_ExceptionHandlerRecord_t self);
 	SHARD_API shard_status_t shard_FrameBlockPool_FrameBlockPool_create(shard_FrameBlockPool_t* out_handle);
@@ -3071,8 +3367,10 @@ extern "C"
 	SHARD_API shard_status_t shard_FrameBlockPool_release_all(shard_FrameBlockPool_t self);
 	SHARD_API shard_status_t shard_FrameEntryView_FrameEntryView_create(shard_FrameEntryView_t* out_handle);
 	SHARD_API void shard_FrameEntryView_FrameEntryView_destroy(shard_FrameEntryView_t self);
+#endif
 	SHARD_API shard_status_t shard_GarbageCollector_GarbageCollector_create(shard_SemanticModel_t model, shard_PragmaticModel_t pragmatic, shard_GarbageCollector_t* out_handle);
 	SHARD_API void shard_GarbageCollector_GarbageCollector_destroy(shard_GarbageCollector_t self);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API int shard_GarbageCollector_Schedule(void);
 	SHARD_API shard_status_t shard_GarbageCollector_Schedule_Schedule_create(void** out_handle);
 	SHARD_API void shard_GarbageCollector_Schedule_Schedule_destroy(void* self);
@@ -3090,6 +3388,7 @@ extern "C"
 	SHARD_API int shard_GarbageCollector_Stats(void);
 	SHARD_API shard_status_t shard_GarbageCollector_Stats_Stats_create(void** out_handle);
 	SHARD_API void shard_GarbageCollector_Stats_Stats_destroy(void* self);
+#endif
 	SHARD_API shard_status_t shard_GarbageCollector_add_root(shard_GarbageCollector_t self, shard_ObjectInstance_t instance);
 	SHARD_API shard_status_t shard_GarbageCollector_allocate_array(shard_GarbageCollector_t self, shard_StructSymbol_t elementType, int64_t length, shard_ObjectInstance_t* out_value);
 	SHARD_API shard_status_t shard_GarbageCollector_allocate_array_by_overload_with_integer(shard_GarbageCollector_t self, shard_TypeShape_t arrayShape, shard_TypeShape_t elementShape, int64_t length, shard_ObjectInstance_t* out_value);
@@ -3128,7 +3427,9 @@ extern "C"
 	SHARD_API shard_status_t shard_GarbageCollector_terminate(shard_GarbageCollector_t self);
 	SHARD_API shard_status_t shard_GarbageCollector_unpin(shard_GarbageCollector_t self, size_t count);
 	SHARD_API shard_status_t shard_GarbageCollector_unregister_frame(shard_GarbageCollector_t self, shard_CallStackFrame_t frame);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API int shard_InterruptionReason(int value);
+#endif
 	SHARD_API shard_status_t shard_NativeAsyncResource_NativeAsyncResource_create(shard_NativeAsyncResource_t* out_handle);
 	SHARD_API void shard_NativeAsyncResource_NativeAsyncResource_destroy(shard_NativeAsyncResource_t self);
 	SHARD_API shard_status_t shard_ObjectHeader_ObjectHeader_create(shard_ObjectHeader_t* out_handle);
@@ -3191,6 +3492,7 @@ extern "C"
 	SHARD_API shard_status_t shard_ObjectInstance_write_integer(shard_ObjectInstance_t self, int64_t value_);
 	SHARD_API shard_status_t shard_ObjectInstance_write_length(shard_ObjectInstance_t self, int64_t value_);
 	SHARD_API shard_status_t shard_ObjectInstance_write_pointer(shard_ObjectInstance_t self, unsigned char* value_);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API shard_status_t shard_PrimitiveMath_PrimitiveMath_create(shard_PrimitiveMath_t* out_handle);
 	SHARD_API void shard_PrimitiveMath_PrimitiveMath_destroy(shard_PrimitiveMath_t self);
 	SHARD_API shard_PrimitiveStatus_t shard_PrimitiveMath_binary_math(shard_OpCode_t op, shard_PrimitiveShapes_t shapes, shard_ObjectInstance_t left, shard_ObjectInstance_t right, shard_ScalarResult_t result_);
@@ -3224,6 +3526,7 @@ extern "C"
 	SHARD_API shard_status_t shard_TaskRuntime_TaskRuntime_create(shard_TaskRuntime_t* out_handle);
 	SHARD_API void shard_TaskRuntime_TaskRuntime_destroy(shard_TaskRuntime_t self);
 	SHARD_API int shard_TaskStatus(int value);
+#endif
 	SHARD_API shard_status_t shard_VirtualMachine_VirtualMachine_create(shard_VirtualProgramImage_t program, shard_SemanticModel_t model, shard_PragmaticModel_t pragmatic, shard_VirtualMachine_t* out_handle);
 	SHARD_API void shard_VirtualMachine_VirtualMachine_destroy(shard_VirtualMachine_t self);
 	SHARD_API shard_status_t shard_VirtualMachine_build_runtime_exception(shard_VirtualMachine_t self, const wchar_t* message, shard_ObjectInstance_t* out_value);
@@ -3398,12 +3701,14 @@ extern "C"
 	SHARD_API shard_status_t shard_RecursiveAsyncMutex_operator_assign(shard_RecursiveAsyncMutex_t self, shard_RecursiveAsyncMutex_t RecursiveAsyncMutex);
 	SHARD_API int shard_RecursiveAsyncMutex_try_lock(shard_RecursiveAsyncMutex_t self);
 	SHARD_API shard_status_t shard_RecursiveAsyncMutex_unlock(shard_RecursiveAsyncMutex_t self);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API int shard_SinkRank(int value);
 	SHARD_API int shard_detail_unwrap_arg(shard_ObjectInstance_t value_, bool* bool_);
 	SHARD_API wchar_t* shard_detail_unwrap_string(shard_ObjectInstance_t instance);
 
 	SHARD_API shard_status_t gmt_detail_destructor_entry_destructor_entry_create(gmt_detail_destructor_entry_t* out_handle);
 	SHARD_API void gmt_detail_destructor_entry_destructor_entry_destroy(gmt_detail_destructor_entry_t self);
+#endif
 	SHARD_API shard_status_t shard_AttributeMetadata_AttributeMetadata_create(shard_AttributeMetadata_t* out_handle);
 	SHARD_API void shard_AttributeMetadata_AttributeMetadata_destroy(shard_AttributeMetadata_t self);
 	SHARD_API shard_status_t shard_AttributeMetadata_get_name(shard_AttributeMetadata_t self, wchar_t* buffer, size_t buffer_len, size_t* out_len);
@@ -3413,13 +3718,17 @@ extern "C"
 	SHARD_API int shard_MemberSymbol_has_attribute(shard_MemberSymbol_t self, const wchar_t* name);
 	SHARD_API shard_status_t shard_DestructorSymbol_DestructorSymbol_create(shard_SyntaxSymbol_t parent, shard_DestructorSymbol_t* out_handle);
 	SHARD_API void shard_DestructorSymbol_DestructorSymbol_destroy(shard_DestructorSymbol_t self);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API int shard_FieldSymbol_has_slot_index(shard_FieldSymbol_t self);
 	SHARD_API uint32_t shard_FieldSymbol_get_slot_index(shard_FieldSymbol_t self);
 	SHARD_API shard_status_t shard_FieldSymbol_set_slot_index(shard_FieldSymbol_t self, uint32_t slotIndex);
+#endif
 	SHARD_API shard_DestructorSymbol_t shard_StructSymbol_get_destructor(shard_StructSymbol_t self);
 	SHARD_API shard_DestructorSymbol_t shard_GenericTypeSymbol_get_destructor(shard_GenericTypeSymbol_t self);
 	SHARD_API shard_DestructorSymbol_t shard_NullableTypeSymbol_get_destructor(shard_NullableTypeSymbol_t self);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API shard_TypeShape_SlotInfo_t shard_TypeShape_get_slot_unchecked(shard_TypeShape_t self, uint32_t slotIndex);
+#endif
 	SHARD_API int shard_TypeShape_is_packed_value_array(shard_TypeShape_t self);
 	SHARD_API shard_status_t shard_RuntimeTypeArgument_RuntimeTypeArgument_create(shard_RuntimeTypeArgument_t* out_handle);
 	SHARD_API void shard_RuntimeTypeArgument_RuntimeTypeArgument_destroy(shard_RuntimeTypeArgument_t self);
@@ -3429,18 +3738,23 @@ extern "C"
 	SHARD_API shard_StructSymbol_t shard_RuntimeTypeArgument_to_symbol(shard_RuntimeTypeArgument_t self, shard_SymbolTable_t table);
 	SHARD_API int shard_RuntimeTypeArgument_operator_equal(shard_RuntimeTypeArgument_t self, shard_RuntimeTypeArgument_t other);
 	SHARD_API int shard_RuntimeTypeArgument_operator_not_equal(shard_RuntimeTypeArgument_t self, shard_RuntimeTypeArgument_t other);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API shard_status_t shard_FrameLayout_reset_arguments(shard_FrameLayout_t self);
 	SHARD_API shard_status_t shard_FrameLayout_reset_variables(shard_FrameLayout_t self);
 	SHARD_API shard_status_t shard_VirtualProgramImage_set_static_initializer(shard_VirtualProgramImage_t self, shard_MethodSymbol_t method);
 	SHARD_API shard_MethodSymbol_t shard_VirtualProgramImage_get_static_initializer(shard_VirtualProgramImage_t self);
+#endif
 	SHARD_API uint32_t shard_ObjectInstance_resolve_field_slot(shard_FieldSymbol_t field);
 	SHARD_API shard_status_t shard_CallStackFrame_get_type_arguments(shard_CallStackFrame_t self, shard_RuntimeTypeArgument_t* buffer, size_t buffer_len, size_t* out_len);
 	SHARD_API shard_status_t shard_CallStackFrame_get_type_argument(shard_CallStackFrame_t self, size_t index, shard_RuntimeTypeArgument_t* out_value);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API uint16_t shard_CallStackFrame_get_local_count(shard_CallStackFrame_t self);
 	SHARD_API shard_status_t shard_CallStackFrame_store_inline_local(shard_CallStackFrame_t self, uint16_t slot, shard_TypeShape_t shape, const void* payload, size_t bytes);
 	SHARD_API uint8_t shard_ByteCodeDecoder_absorb_byte(shard_ByteCodeDecoder_t self);
 	SHARD_API shard_status_t shard_VirtualMachine_run_interactive(shard_VirtualMachine_t self, shard_MethodSymbol_t method, size_t offset, shard_ObjectInstance_t* out_value);
+#endif
 	SHARD_API shard_status_t shard_VirtualMachine_build_exception(shard_VirtualMachine_t self, shard_StructSymbol_t exceptionType, const wchar_t* message, shard_ObjectInstance_t* out_value);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API shard_status_t shard_IfExpressionSyntax_get_then_keyword(shard_IfExpressionSyntax_t self, shard_SyntaxToken_t* out_value);
 	SHARD_API shard_status_t shard_IfExpressionSyntax_set_then_keyword(shard_IfExpressionSyntax_t self, shard_SyntaxToken_t token);
 	SHARD_API shard_status_t shard_DestructorDeclarationSyntax_DestructorDeclarationSyntax_create(shard_SyntaxNode_t parent, shard_DestructorDeclarationSyntax_t* out_handle);
@@ -3471,6 +3785,7 @@ extern "C"
 	SHARD_API shard_status_t shard_SemanticVisitor_ScopePopGuard_pop(shard_SemanticVisitor_ScopePopGuard_t self);
 	SHARD_API shard_DestructorSymbol_t shard_SymbolFactory_create_destructor_by_destructor_declaration_syntax(shard_SymbolFactory_t self, shard_DestructorDeclarationSyntax_t node, shard_SyntaxSymbol_t parent);
 	SHARD_API shard_DestructorSymbol_t shard_SymbolFactory_create_destructor_by_syntax_symbol_and_symbol_accesibility(shard_SymbolFactory_t self, shard_SyntaxSymbol_t parent, shard_SymbolAccesibility_t accesibility);
+#endif
 	SHARD_API shard_status_t shard_SymbolBuilder_StructSymbol_add_destructor(shard_SymbolBuilder_StructSymbol_t self, shard_SymbolAccesibility_t access, shard_SymbolBuilder_DestructorSymbol_t* out_value);
 	SHARD_API shard_status_t shard_SymbolBuilder_DestructorSymbol_SymbolBuilder_create_from_context(shard_CompilationContext_t context, shard_SymbolAccesibility_t access, shard_SyntaxSymbol_t parent, shard_SymbolBuilder_DestructorSymbol_t* out_handle);
 	SHARD_API shard_status_t shard_SymbolBuilder_DestructorSymbol_SymbolBuilder_create_from_table(shard_SymbolTable_t table, shard_SymbolAccesibility_t access, shard_SyntaxSymbol_t parent, shard_SymbolBuilder_DestructorSymbol_t* out_handle);
@@ -3485,12 +3800,14 @@ extern "C"
 	SHARD_API shard_SymbolBuilder_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_set_has_unknown_side_effects(shard_SymbolBuilder_DestructorSymbol_t self, int value_);
 	SHARD_API shard_SymbolBuilder_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_promise_pure_function(shard_SymbolBuilder_DestructorSymbol_t self, int value_);
 	SHARD_API shard_SymbolBuilder_DestructorSymbol_t shard_SymbolBuilder_DestructorSymbol_set_throws_type(shard_SymbolBuilder_DestructorSymbol_t self, shard_StructSymbol_t type);
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API shard_status_t shard_ByteCodeEncoder_reset_fusion(shard_ByteCodeEncoder_t self);
 	SHARD_API size_t shard_ByteCodeEncoder_emit_jump_false_fused(shard_ByteCodeEncoder_t self, size_t jump);
 	SHARD_API shard_status_t shard_ByteCodeEncoder_emit_load_default(shard_ByteCodeEncoder_t self, shard_StructSymbol_t type);
 	SHARD_API size_t shard_ByteCodeEmitter_emit_interactive_statement(shard_ByteCodeEmitter_t self, shard_MethodSymbol_t method, shard_StatementSyntax_t statement);
 	SHARD_API shard_status_t shard_ByteCodeEmitter_visit_field_declaration(shard_ByteCodeEmitter_t self, shard_FieldDeclarationSyntax_t node);
 	SHARD_API shard_status_t shard_ByteCodeEmitter_visit_property_declaration(shard_ByteCodeEmitter_t self, shard_PropertyDeclarationSyntax_t node);
+#endif
 	SHARD_API shard_status_t shard_ArrayView_ArrayView_create(shard_ObjectInstance_t array, shard_ArrayView_t* out_handle);
 	SHARD_API void shard_ArrayView_ArrayView_destroy(shard_ArrayView_t self);
 	SHARD_API int shard_ArrayView_is_null(shard_ArrayView_t self);
@@ -3619,10 +3936,12 @@ extern "C"
 	// return would have to be unboxed by the caller, std::span carries no size and
 	// no indexer, a std::wstring result has no accessor pair, and add_libraries
 	// takes a C++ vector. Declared here so they survive regeneration.
+#ifdef SHARD_INCLUDE_NON_LIBRARY
 	SHARD_API shard_status_t shard_DiagnosticsContext_get_count(shard_DiagnosticsContext_t self, size_t* out_count);
 	SHARD_API shard_status_t shard_DiagnosticsContext_get_diagnostic_at(shard_DiagnosticsContext_t self, size_t index, shard_Diagnostic_t* out_value);
 	SHARD_API shard_status_t shard_VirtualMachine_get_unhandled_message_w(shard_VirtualMachine_t self, wchar_t* buffer, size_t buffer_len, size_t* out_len);
 	SHARD_API shard_status_t shard_CompilationContext_add_libraries_w(shard_CompilationContext_t self, const wchar_t* const* paths, size_t count);
+#endif
 	SHARD_API int64_t shard_get_corelib_version(void);
 	SHARD_API const wchar_t* shard_get_corelib_version_string(void);
 
@@ -3647,6 +3966,12 @@ extern "C"
 	SHARD_API void shard_dispose_std_span_const_shard_diagnostic(void* value);
 	SHARD_API void shard_dispose_std_span_const_shard_syntaxtoken(void* value);
 	SHARD_API void shard_ApplicationDomain_delete(shard_ApplicationDomain_t value);
+
+
+#ifndef SHARD_EXTERN_TYPED_HANDLES
+	#define SHARDLIB_GETMETADATA(metadata) SHARDLIB_EXTERN_C SHARDLIB_EXPORT void SHARDLIB_GETMETADATA_FUNCNAME(shard_lib_metadata_t* metadata)
+	#define SHARDLIB_ENTRYPOINT(context)   SHARDLIB_EXTERN_C SHARDLIB_EXPORT void SHARDLIB_ENTRYPOINT_FUNCNAME(shard_CompilationContext_t context)
+#endif
 
 #ifdef __cplusplus
 }

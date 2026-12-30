@@ -11,8 +11,8 @@ threshold = 100.0
 format = "table"
 
 api_header_prefix = ["D:/repos/Rikitav/ShardScript/ShardScript/include"]
-flat_api_header = "D:/repos/Rikitav/ShardScript/ShardScript/include/ShardScriptExtern.hpp"
-input = "D:/repos/Rikitav/ShardScript/ShardScript/include/ShardScriptExtern.hpp"
+flat_api_header = "D:/repos/Rikitav/ShardScript/ShardScript/include/ShardScriptExtern.h"
+input = "D:/repos/Rikitav/ShardScript/ShardScript/include/ShardScriptExtern.h"
 
 compile_flags = [
     "-x", "c++",
@@ -22,4 +22,6 @@ compile_flags = [
     "-isystem", "D:/repos/Rikitav/ShardScript/ShardScript/third-party/mimalloc/include",
     "-isystem", "D:/repos/Rikitav/ShardScript/ShardScript/third-party/string-intern/include",
     "-DSHARD_API_EXPORT",
+    "-DSHARD_EXTERN_TYPED_HANDLES",
+    "-DSHARD_INCLUDE_NON_LIBRARY",
 ]
