@@ -1,0 +1,217 @@
+using stdio;
+
+func check(condition: bool, label: string) -> void
+{
+	if (!condition)
+	{
+		println("FAIL: " + label);
+	}
+}
+
+func check_str(actual: string, expected: string, label: string) -> void
+{
+	if (actual != expected)
+	{
+		println("FAIL (" + label + "): got '" + actual + "' expected '" + expected + "'");
+	}
+}
+
+func check_int(actual: int, expected: int, label: string) -> void
+{
+	if (actual != expected)
+	{
+		println("FAIL (" + label + "): got " + actual.to_string() + " expected " + expected.to_string());
+	}
+}
+
+func print_printable(p: IPrintable) -> string
+{
+	return p.to_string();
+}
+
+func hash_of(h: IHashable) -> int
+{
+	return h.get_hash_code();
+}
+
+func compare_via_interface(a: IComparable<Version>, b: Version) -> int
+{
+	return a.compare_to(b);
+}
+
+func Main() -> void
+{
+	// 1. Constructors & properties
+	v0 := new Version();
+	check_int(v0.major, 0, "default major");
+	check_int(v0.minor, 0, "default minor");
+	check_int(v0.patch, 0, "default patch");
+	check_str(v0.prerelease, "", "default prerelease");
+	check_str(v0.buildMetadata, "", "default buildMetadata");
+	check(!v0.isPrerelease, "default isPrerelease");
+	check_str(v0.to_string(), "0.0.0", "default to_string");
+
+	v2 := new Version(1, 2);
+	check_str(v2.to_string(), "1.2.0", "2-arg ctor");
+
+	v3 := new Version(1, 2, 3);
+	check_str(v3.to_string(), "1.2.3", "3-arg ctor");
+
+	vPre := new Version(2, 0, 0, "rc.1");
+	check(vPre.isPrerelease, "isPrerelease true");
+	check_str(vPre.prerelease, "rc.1", "prerelease prop");
+	check_str(vPre.to_string(), "2.0.0-rc.1", "4-arg ctor");
+
+	vFull := new Version(2, 1, 3, "beta.2", "build.042");
+	check_str(vFull.prerelease, "beta.2", "full prerelease");
+	check_str(vFull.buildMetadata, "build.042", "full buildMetadata");
+	check_str(vFull.to_string(), "2.1.3-beta.2+build.042", "5-arg ctor");
+
+	vStr := new Version("3.4.5-alpha.1+sha.abc123");
+	check_int(vStr.major, 3, "str ctor major");
+	check_int(vStr.minor, 4, "str ctor minor");
+	check_int(vStr.patch, 5, "str ctor patch");
+	check_str(vStr.prerelease, "alpha.1", "str ctor prerelease");
+	check_str(vStr.buildMetadata, "sha.abc123", "str ctor buildMetadata");
+
+	// 2. to_string(fieldCount)
+	check_str(vFull.to_string(0), "", "to_string(0)");
+	check_str(vFull.to_string(1), "2", "to_string(1)");
+	check_str(vFull.to_string(2), "2.1", "to_string(2)");
+	check_str(vFull.to_string(3), "2.1.3", "to_string(3)");
+
+	// 3. Static parse & try_parse
+	p1 := Version.parse("  1.2.3-alpha.1+exp.sha  ");
+	check_str(p1.to_string(), "1.2.3-alpha.1+exp.sha", "parse trimmed");
+
+	pShort := Version.parse("4.7");
+	check_str(pShort.to_string(), "4.7.0", "parse major.minor");
+
+	tpOk := Version.try_parse("10.20.30-rc.1");
+	check(tpOk != null, "try_parse valid not null");
+	if (tpOk != null)
+	{
+		check_str(tpOk.to_string(), "10.20.30-rc.1", "try_parse value");
+	}
+
+	check(Version.try_parse("") == null, "try_parse empty");
+	check(Version.try_parse("1") == null, "try_parse single number");
+	check(Version.try_parse("01.2.3") == null, "try_parse leading zero");
+	check(Version.try_parse("1.2.3-") == null, "try_parse empty prerelease");
+	check(Version.try_parse("1.2.3+") == null, "try_parse empty build");
+	check(Version.try_parse("1.2.3-01") == null, "try_parse leading zero numeric prerelease");
+	check(Version.try_parse("1.2.3-alpha..1") == null, "try_parse empty dot segment");
+	check(Version.try_parse("v1.2.3") == null, "try_parse v prefix");
+	check(Version.try_parse("1.2.3.4") == null, "try_parse 4 components");
+
+	// 4. SemVer 2.0.0 §11 precedence chain:
+	// 1.0.0-alpha < 1.0.0-alpha.1 < 1.0.0-alpha.beta < 1.0.0-beta < 1.0.0-beta.2 < 1.0.0-beta.11 < 1.0.0-rc.1 < 1.0.0
+	chain: Version[] = [
+		Version.parse("1.0.0-alpha"),
+		Version.parse("1.0.0-alpha.1"),
+		Version.parse("1.0.0-alpha.beta"),
+		Version.parse("1.0.0-beta"),
+		Version.parse("1.0.0-beta.2"),
+		Version.parse("1.0.0-beta.11"),
+		Version.parse("1.0.0-rc.1"),
+		Version.parse("1.0.0"),
+		Version.parse("1.0.1"),
+		Version.parse("1.1.0"),
+		Version.parse("2.0.0")
+	];
+
+	i := 0;
+	while i < chain.length
+	{
+		j := 0;
+		while j < chain.length
+		{
+			a := chain[i];
+			b := chain[j];
+			if (i < j)
+			{
+				check(a < b, "lt " + a.to_string() + " < " + b.to_string());
+				check(a <= b, "lte " + a.to_string() + " <= " + b.to_string());
+				check(b > a, "gt " + b.to_string() + " > " + a.to_string());
+				check(b >= a, "gte " + b.to_string() + " >= " + a.to_string());
+				check(a != b, "neq " + a.to_string() + " != " + b.to_string());
+				check(a.compare_to(b) < 0, "compare_to < 0");
+			}
+			else if (i == j)
+			{
+				check(a == b, "eq self");
+				check(a <= b, "lte self");
+				check(a >= b, "gte self");
+				check(a.equals(b), "equals self");
+				check(a.compare_to(b) == 0, "compare_to == 0");
+			}
+			j = j + 1;
+		}
+		i = i + 1;
+	}
+
+	// Numeric vs alphanumeric prerelease: 1.0.0-1 < 1.0.0-alpha
+	check(Version.parse("1.0.0-1") < Version.parse("1.0.0-alpha"), "numeric < alpha");
+
+	// Build metadata ignored in equality/comparison/hash, checked in equals_exact
+	m1 := Version.parse("1.2.3-alpha+001");
+	m2 := Version.parse("1.2.3-alpha+20130313144700");
+	check(m1 == m2, "build metadata ignored in ==");
+	check(!(m1 != m2), "build metadata ignored in !=");
+	check(m1.equals(m2), "build metadata ignored in equals");
+	check(!m1.equals_exact(m2), "equals_exact distinguishes metadata");
+	check(m1.equals_exact(m1.clone()), "clone equals_exact");
+	check(m1.get_hash_code() == m2.get_hash_code(), "equal versions share hash");
+
+	// 5. Interfaces: IPrintable, IHashable, IComparable<Version>, global equals()
+	check_str(print_printable(vFull), "2.1.3-beta.2+build.042", "IPrintable");
+	check_int(hash_of(m1), hash_of(m2), "IHashable");
+	check(compare_via_interface(v2, v3) < 0, "IComparable<Version>");
+	check(equals(m1, m2), "global equals extension");
+
+	// 6. Immutable transform helpers
+	base := new Version(1, 2, 3, "alpha.1", "meta");
+	check_str(base.next_major().to_string(), "2.0.0", "next_major");
+	check_str(base.next_minor().to_string(), "1.3.0", "next_minor");
+	check_str(base.next_patch().to_string(), "1.2.4", "next_patch");
+	check_str(base.with_prerelease("rc.2").to_string(), "1.2.3-rc.2+meta", "with_prerelease");
+	check_str(base.with_prerelease("").to_string(), "1.2.3+meta", "clear prerelease");
+	check_str(base.with_build_metadata("sha.99").to_string(), "1.2.3-alpha.1+sha.99", "with_build_metadata");
+	check_str(base.with_build_metadata("").to_string(), "1.2.3-alpha.1", "clear buildMetadata");
+	check_str(base.to_string(), "1.2.3-alpha.1+meta", "immutability preserved");
+
+	// 7. Range satisfaction
+	v150 := new Version(1, 5, 0);
+	check(v150.satisfies("^1.2.3"), "^1.2.3 matches 1.5.0");
+	check(!new Version(2, 0, 0).satisfies("^1.2.3"), "^1.2.3 rejects 2.0.0");
+	check(!new Version(2, 0, 0, "alpha").satisfies("^1.2.3"), "^1.2.3 rejects 2.0.0-alpha");
+	check(new Version(0, 2, 5).satisfies("^0.2.3"), "^0.2.3 matches 0.2.5");
+	check(!new Version(0, 3, 0).satisfies("^0.2.3"), "^0.2.3 rejects 0.3.0");
+	check(new Version(1, 2, 9).satisfies("~1.2.3"), "~1.2.3 matches 1.2.9");
+	check(!new Version(1, 3, 0).satisfies("~1.2.3"), "~1.2.3 rejects 1.3.0");
+	check(v150.satisfies(">=1.0.0 <2.0.0"), "compound range matches");
+	check(!new Version(2, 0, 0).satisfies(">=1.0.0 <2.0.0"), "compound range rejects");
+
+	// 8. Exception handling
+	caughtNeg := false;
+	try { new Version(-1, 0, 0); }
+	catch e1: ArgumentOutOfRangeException { caughtNeg = true; }
+	check(caughtNeg, "negative component throws ArgumentOutOfRangeException");
+
+	caughtFmt := false;
+	try { Version.parse("not-a-version"); }
+	catch e2: FormatException { caughtFmt = true; }
+	check(caughtFmt, "bad parse throws FormatException");
+
+	caughtFieldCount := false;
+	try { v3.to_string(4); }
+	catch e3: ArgumentOutOfRangeException { caughtFieldCount = true; }
+	check(caughtFieldCount, "bad fieldCount throws ArgumentOutOfRangeException");
+
+	caughtBadRange := false;
+	try { v3.satisfies("^^^1.0.0"); }
+	catch e4: FormatException { caughtBadRange = true; }
+	check(caughtBadRange, "bad range throws FormatException");
+
+	println("version_type ok");
+}

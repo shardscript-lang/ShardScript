@@ -43,12 +43,15 @@ SymbolTable::SymbolTable()
 	// async types build on the exception surface
 	resolve_primitives();
 	resolve_interfaces();
+	resolve_delegates();
 	resolve_primitive_printables();
 	resolve_primitive_hashables();
 	resolve_primitive_comparables();
 	resolve_equality();
 	resolve_enumerables();
 	resolve_exceptions();
+	resolve_version();
+	resolve_progress();
 	resolve_async_types();
 }
 

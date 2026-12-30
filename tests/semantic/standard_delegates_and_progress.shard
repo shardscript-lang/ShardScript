@@ -1,0 +1,179 @@
+using stdio;
+
+struct Counter
+{
+	public count: int;
+	public sum: int;
+	public lastFloat: float;
+	public lastText: string;
+
+	public new()
+	{
+		this.count = 0;
+		this.sum = 0;
+		this.lastFloat = 0.0;
+		this.lastText = "";
+	}
+}
+
+func check(cond: bool, label: string) -> void
+{
+	if (!cond)
+	{
+		println("FAIL: " + label);
+	}
+}
+
+func check_int(actual: int, expected: int, label: string) -> void
+{
+	if (actual != expected)
+	{
+		println("FAIL (" + label + "): got " + actual.to_string() + " expected " + expected.to_string());
+	}
+}
+
+func check_str(actual: string, expected: string, label: string) -> void
+{
+	if (actual != expected)
+	{
+		println("FAIL (" + label + "): got '" + actual + "' expected '" + expected + "'");
+	}
+}
+
+func run_work(progress: IProgress<float>) -> void
+{
+	progress.report(0.25);
+	progress.report(0.5);
+	progress.report(1.0);
+}
+
+func run_named_steps(progress: IProgress<string>) -> void
+{
+	progress.report("init");
+	progress.report("done");
+}
+
+func apply_func_12(
+	fn: Func<int, int, int, int, int, int, int, int, int, int, int, int, int>
+) -> int
+{
+	try { return fn(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12); }
+	catch { return -1; }
+}
+
+func apply_action_12(
+	fn: Action<int, int, int, int, int, int, int, int, int, int, int, int>
+) -> void
+{
+	try { fn(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12); }
+	catch { println("FAIL: apply_action_12 threw"); }
+}
+
+func apply_pred_12(
+	fn: Predicate<int, int, int, int, int, int, int, int, int, int, int, int>
+) -> bool
+{
+	try { return fn(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12); }
+	catch { return false; }
+}
+
+func Main() -> void
+{
+	c := new Counter();
+
+	try
+	{
+		// 1. Action (0..12)
+		a0: Action = || { c.count = c.count + 1; };
+		a0();
+		check_int(c.count, 1, "Action()");
+
+		a1: Action<int> = |x| { c.sum = c.sum + x; };
+		a1(10);
+		check_int(c.sum, 10, "Action<T>");
+
+		a3: Action<int, int, int> = |x, y, z| { c.sum = c.sum + x + y + z; };
+		a3(1, 2, 3);
+		check_int(c.sum, 16, "Action<T1, T2, T3>");
+
+		apply_action_12(|v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12| {
+			c.sum = c.sum + v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8 + v9 + v10 + v11 + v12;
+		});
+		check_int(c.sum, 16 + 78, "Action<T1..T12>");
+
+		// 2. Func (0..12 -> TResult)
+		f0: Func<int> = || => 42;
+		check_int(f0(), 42, "Func<TResult>");
+
+		f1: Func<int, string> = |n| => "n=" + n.to_string();
+		check_str(f1(7), "n=7", "Func<T, TResult>");
+
+		f2: Func<int, int, int> = |x, y| => x * y;
+		check_int(f2(6, 7), 42, "Func<T1, T2, TResult>");
+
+		sum12 := apply_func_12(|v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12| =>
+			v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8 + v9 + v10 + v11 + v12
+		);
+		check_int(sum12, 78, "Func<T1..T12, TResult>");
+
+		// 3. Predicate (1..12 -> bool)
+		p1: Predicate<int> = |n| => n > 5;
+		check(p1(10), "Predicate<T> true");
+		check(!p1(3), "Predicate<T> false");
+
+		p2: Predicate<int, int> = |x, y| => x + y == 10;
+		check(p2(4, 6), "Predicate<T1, T2> true");
+		check(!p2(4, 5), "Predicate<T1, T2> false");
+
+		pred12 := apply_pred_12(|v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12| =>
+			(v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8 + v9 + v10 + v11 + v12) == 78
+		);
+		check(pred12, "Predicate<T1..T12>");
+	}
+	catch
+	{
+		println("FAIL: unexpected delegate exception");
+	}
+
+	// 4. Progress (non-generic, IProgress<float>, constructed from Action<float> lambda)
+	pEmpty := new Progress();
+	pEmpty.report(0.75);
+	check(pEmpty.value == 0.75, "Progress() records value");
+
+	c.count = 0;
+	pFloat := new Progress(|v| {
+		c.count = c.count + 1;
+		c.lastFloat = v;
+	});
+	run_work(pFloat);
+	check_int(c.count, 3, "Progress(Action<float>) invoked 3 times via IProgress<float>");
+	check(c.lastFloat == 1.0, "Progress handler saw 1.0");
+	check(pFloat.value == 1.0, "Progress.value == 1.0");
+
+	// 5. Progress<T> (generic, IProgress<T>, constructed from Action<T> lambda)
+	c.count = 0;
+	pStr := new Progress<string>(|msg| {
+		c.count = c.count + 1;
+		c.lastText = msg;
+	});
+	run_named_steps(pStr);
+	check_int(c.count, 2, "Progress<string> invoked 2 times via IProgress<string>");
+	check_str(c.lastText, "done", "Progress<string> saw 'done'");
+
+	// 6. Exception thrown inside Progress handler propagates to caller
+	pThrow := new Progress(|v| {
+		throw new InvalidOperationException("stop");
+	});
+	caught := false;
+	try
+	{
+		pThrow.report(0.5);
+	}
+	catch ex: InvalidOperationException
+	{
+		caught = true;
+	}
+	check(caught, "Progress.report propagates exception from handler");
+
+	println("standard_delegates_and_progress ok");
+}

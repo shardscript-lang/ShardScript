@@ -107,8 +107,7 @@ void SymbolTable::resolve_async_types()
 	set_standard_type(StandardTypes::TaskState_ResultField, resultFieldT);
 
 	// ---- continuation delegate -------------------------------------------
-	SymbolBuilder<DelegateTypeSymbol> actionBuilder(*this, L"Action", voidType, m_rootNamespace);
-	set_standard_type(StandardTypes::AsyncAction, actionBuilder.get());
+	DelegateTypeSymbol* actionDelegate = static_cast<DelegateTypeSymbol*>(get_standard_type(StandardTypes::AsyncAction));
 
 	// ---- Task -------------------------------------------------------------
 	SymbolBuilder<StructSymbol> taskBuilder(*this, L"Task", m_rootNamespace);
@@ -145,7 +144,7 @@ void SymbolTable::resolve_async_types()
 	// extension call: 'task.ContinueWith(continuation)'
 	MethodSymbol* continueMethod = SymbolBuilder<MethodSymbol>(*this, L"continue_with", task, LINK_STATIC, ACS_PUBLIC, m_rootNamespace)
 		.add_parameter(L"task", task, EscapeContract::BORROWED_REFERENCE)
-		.add_parameter(L"continuation", actionBuilder.get(), EscapeContract::GLOBAL)
+		.add_parameter(L"continuation", actionDelegate, EscapeContract::GLOBAL)
 		.set_callback(&task_continue_with)
 		.get();
 
@@ -157,7 +156,7 @@ void SymbolTable::resolve_async_types()
 	continueGeneric.get()->set_return_type(continueTaskType);
 	MethodSymbol* continueTMethod = continueGeneric
 		.add_parameter(L"task", continueTaskType, EscapeContract::BORROWED_REFERENCE)
-		.add_parameter(L"continuation", actionBuilder.get(), EscapeContract::GLOBAL)
+		.add_parameter(L"continuation", actionDelegate, EscapeContract::GLOBAL)
 		.set_callback(&task_continue_with)
 		.get();
 

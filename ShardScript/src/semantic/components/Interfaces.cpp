@@ -172,4 +172,22 @@ void SymbolTable::resolve_interfaces()
 		set_standard_type(StandardTypes::IComparable, comparable);
 		set_standard_type(StandardTypes::IComparable_CompareTo, compareTo);
 	}
+
+	// IProgress<T>
+	{
+		InterfaceSymbol* progress = m_arena.emplace_obj<InterfaceSymbol>(L"IProgress", m_rootNamespace);
+
+		TypeParameterSymbol* progressT = m_arena.emplace_obj<TypeParameterSymbol>(L"T", progress);
+		progress->type_parameters.push_back(progressT);
+
+		MethodSymbol* report = make_virtual_method(*this, progress, L"report", m_void);
+
+		ParameterSymbol* value = m_arena.emplace_obj<ParameterSymbol>(L"value", report);
+		value->set_type(progressT);
+		report->on_symbol_declared(value);
+
+		m_rootNamespace->members.push_back(progress);
+		set_standard_type(StandardTypes::IProgress, progress);
+		set_standard_type(StandardTypes::IProgress_Report, report);
+	}
 }
