@@ -387,6 +387,12 @@ namespace shard
 		/// </summary>
 		void copy_payload(std::byte* destination, std::byte* source, const TypeShape* shape, bool counted);
 
+		/// <summary>
+		/// Zeroes one object body in place, releasing any counted reference fields and
+		/// unregistering any weak slots it previously held.
+		/// </summary>
+		void clear_payload(std::byte* destination, const TypeShape* shape, bool counted);
+
 		// ---- reclamation -------------------------------------------------------
 
 		/// <summary>

@@ -163,8 +163,21 @@ void ObjectInstance::set_field(std::uint32_t slot, const ObjectInstance& value)
 
 	if (info.isInline)
 	{
-		if (value != nullptr)
+		if (value == nullptr)
+		{
+			if (m_collector != nullptr)
+				m_collector->clear_payload(fieldAddress, info.fieldShape, GarbageCollector::counts_field_references(m_memory));
+			else
+				std::memset(fieldAddress, 0, info.fieldShape->get_size());
+		}
+		else if (m_collector != nullptr)
+		{
+			m_collector->copy_payload(fieldAddress, value.get_memory(), info.fieldShape, GarbageCollector::counts_field_references(m_memory));
+		}
+		else
+		{
 			std::memcpy(fieldAddress, value.get_memory(), info.fieldShape->get_size());
+		}
 
 		return;
 	}
@@ -236,7 +249,10 @@ void ObjectInstance::set_field(std::uint32_t slot, const ObjectInstance& value)
 		store(fieldPointer);
 	}
 
-	std::memcpy(fieldPointer, value.get_memory(), info.fieldShape->get_size());
+	if (m_collector != nullptr)
+		m_collector->copy_payload(fieldPointer, value.get_memory(), info.fieldShape, counted);
+	else
+		std::memcpy(fieldPointer, value.get_memory(), info.fieldShape->get_size());
 }
 
 void ObjectInstance::set_field(FieldSymbol* field, const ObjectInstance& value)
@@ -500,10 +516,24 @@ void ObjectInstance::set_array_element(std::int64_t index, ObjectInstance value,
 	if (m_shape != nullptr && m_shape->is_packed_value_array())
 	{
 		std::byte* inlineSlot = m_memory + sizeof(std::int64_t) + static_cast<std::size_t>(index) * shape->get_size();
+		const bool counted = GarbageCollector::counts_field_references(m_memory);
+		GarbageCollector* owner = m_collector != nullptr ? m_collector : value.get_collector();
+
 		if (value == nullptr)
-			std::memset(inlineSlot, 0, shape->get_size());
+		{
+			if (owner != nullptr)
+				owner->clear_payload(inlineSlot, shape, counted);
+			else
+				std::memset(inlineSlot, 0, shape->get_size());
+		}
+		else if (owner != nullptr)
+		{
+			owner->copy_payload(inlineSlot, value.get_memory(), shape, counted);
+		}
 		else
+		{
 			std::memcpy(inlineSlot, value.get_memory(), shape->get_size());
+		}
 
 		return;
 	}
@@ -530,7 +560,7 @@ void ObjectInstance::set_array_element(std::int64_t index, ObjectInstance value,
 		owner->store_pointer(address, pointer, counted);
 	}
 
-	std::memcpy(pointer, value.get_memory(), shape->get_size());
+	owner->copy_payload(pointer, value.get_memory(), shape, counted);
 }
 
 void ObjectInstance::clear_array_element(std::int64_t index)
@@ -544,7 +574,10 @@ void ObjectInstance::clear_array_element(std::int64_t index)
 		if (elemShape != nullptr)
 		{
 			std::byte* inlineSlot = m_memory + sizeof(std::int64_t) + static_cast<std::size_t>(index) * elemShape->get_size();
-			std::memset(inlineSlot, 0, elemShape->get_size());
+			if (m_collector != nullptr)
+				m_collector->clear_payload(inlineSlot, elemShape, GarbageCollector::counts_field_references(m_memory));
+			else
+				std::memset(inlineSlot, 0, elemShape->get_size());
 		}
 
 		return;
@@ -664,4 +697,120 @@ bool ObjectInstance::equals(const ObjectInstance& other) const
 		return get_memory() == other.get_memory();
 
 	return std::memcmp(get_memory(), other.get_memory(), leftShape->get_size()) == 0;
+}
+
+void ObjectInstance::copy_to(void* destination, bool counted) const
+{
+	if (destination == nullptr)
+		throw std::invalid_argument("copy_to destination cannot be null");
+
+	if (m_shape == nullptr)
+		throw std::logic_error("cannot copy_to raw storage without a type shape");
+
+	auto* dest = static_cast<std::byte*>(destination);
+
+	if (m_shape->is_reference())
+	{
+		if (counted)
+		{
+			if (m_collector == nullptr)
+				throw std::logic_error("counted copy_to of a reference instance requires a collector");
+
+			m_collector->store_pointer(dest, m_memory, true);
+		}
+		else
+		{
+			std::memcpy(dest, &m_memory, sizeof(std::byte*));
+		}
+
+		return;
+	}
+
+	if (m_memory == nullptr)
+	{
+		if (m_collector != nullptr)
+		{
+			m_collector->clear_payload(dest, m_shape, counted);
+		}
+		else
+		{
+			if (counted && (m_shape->has_non_weak_slots() || m_shape->has_weak_fields()))
+				throw std::logic_error("counted copy_to of a value struct with reference fields requires a collector");
+
+			std::memset(dest, 0, m_shape->get_size());
+		}
+
+		return;
+	}
+
+	if (m_collector != nullptr)
+	{
+		m_collector->copy_payload(dest, m_memory, m_shape, counted);
+	}
+	else
+	{
+		if (counted && (m_shape->has_non_weak_slots() || m_shape->has_weak_fields()))
+			throw std::logic_error("counted copy_to of a value struct with reference fields requires a collector");
+
+		if (dest != m_memory)
+			std::memcpy(dest, m_memory, m_shape->get_size());
+	}
+}
+
+void ObjectInstance::copy_to(ObjectInstance destination, bool counted) const
+{
+	if (destination.is_null() || destination.get_shape() == nullptr)
+		throw std::invalid_argument("copy_to destination instance is null or has no type shape");
+
+	const TypeShape* destShape = destination.get_shape();
+	if (destShape->get_value_kind() == TypeShape::ValueKind::String || destShape->is_array())
+		throw std::logic_error("copy_to cannot overwrite a variable-length string or array payload in place");
+
+	GarbageCollector* collector = m_collector != nullptr ? m_collector : destination.get_collector();
+
+	if (m_memory == nullptr)
+	{
+		if (collector != nullptr)
+		{
+			collector->clear_payload(destination.get_memory(), destShape, counted);
+		}
+		else
+		{
+			if (counted && (destShape->has_non_weak_slots() || destShape->has_weak_fields()))
+				throw std::logic_error("counted copy_to of a struct with reference fields requires a collector");
+
+			std::memset(destination.get_memory(), 0, destShape->get_size());
+		}
+
+		return;
+	}
+
+	if (m_shape != nullptr && m_shape != destShape && m_shape->get_size() != destShape->get_size())
+		throw std::logic_error("copy_to shape mismatch between source and destination");
+
+	if (collector != nullptr)
+	{
+		collector->copy_payload(destination.get_memory(), m_memory, destShape, counted);
+	}
+	else
+	{
+		if (counted && (destShape->has_non_weak_slots() || destShape->has_weak_fields()))
+			throw std::logic_error("counted copy_to of a struct with reference fields requires a collector");
+
+		if (destination.get_memory() != m_memory)
+			std::memcpy(destination.get_memory(), m_memory, destShape->get_size());
+	}
+}
+
+ObjectInstance ObjectInstance::clone() const
+{
+	if (m_memory == nullptr || m_shape == nullptr || m_shape->is_reference())
+		return *this;
+
+	if (m_collector == nullptr)
+		throw std::logic_error("cannot clone a value instance without a garbage collector");
+
+	ObjectInstance copy = m_collector->allocate_instance(m_shape);
+	m_collector->copy_payload(copy.get_memory(), m_memory, m_shape, true);
+	return copy;
 }

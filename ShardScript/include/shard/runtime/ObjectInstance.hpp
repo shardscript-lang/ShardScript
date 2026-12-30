@@ -73,6 +73,27 @@ namespace shard
 		// Promoted from the two library copies that had to agree on it.
 		bool equals(const ObjectInstance& other) const;
 
+		/// <summary>
+		/// Writes this value into raw storage: for a reference type, stores the object pointer
+		/// (sizeof(void*)) into destination; for a value type, copies inline payload bytes
+		/// (shape->get_size()). When counted is true, destination must be zeroed or hold a valid
+		/// previous value so overwritten references are released cleanly.
+		/// </summary>
+		void copy_to(void* destination, bool counted = true) const;
+
+		/// <summary>
+		/// Copies this value's payload into destination's storage. Handles null sources safely
+		/// using destination's shape and updates reference counts when counted is true.
+		/// </summary>
+		void copy_to(ObjectInstance destination, bool counted = true) const;
+
+		/// <summary>
+		/// Returns an independent handle to this value: for null or reference types, returns
+		/// itself; for value types, allocates a fresh heap cell and copies the payload (retaining
+		/// any nested reference fields).
+		/// </summary>
+		ObjectInstance clone() const;
+
 		// the length header of a variable length object (string, array)
 		std::int64_t as_length() const;
 

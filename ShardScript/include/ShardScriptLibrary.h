@@ -1648,6 +1648,10 @@ extern "C"
 	SHARD_API shard_status_t shard_AsyncToken_fail_by_standard_type(shard_AsyncToken_t self, shard_StandardTypes_t exceptionType, const wchar_t* errorMessage);
 	SHARD_API shard_status_t shard_AsyncFuncCallState_fail_by_struct(shard_AsyncFuncCallState_t self, shard_StructSymbol_t exceptionType, const wchar_t* errorMessage);
 	SHARD_API shard_status_t shard_AsyncFuncCallState_fail_by_standard_type(shard_AsyncFuncCallState_t self, shard_StandardTypes_t exceptionType, const wchar_t* errorMessage);
+	SHARD_API shard_status_t shard_GarbageCollector_clear_payload(shard_GarbageCollector_t self, unsigned char* destination, shard_TypeShape_t shape, int counted);
+	SHARD_API shard_status_t shard_ObjectInstance_clone(shard_ObjectInstance_t self, shard_ObjectInstance_t* out_value);
+	SHARD_API shard_status_t shard_ObjectInstance_copy_to_raw(shard_ObjectInstance_t self, void* destination, int counted);
+	SHARD_API shard_status_t shard_ObjectInstance_copy_to_instance(shard_ObjectInstance_t self, shard_ObjectInstance_t destination, int counted);
 
 #ifdef __cplusplus
 }

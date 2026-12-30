@@ -2987,6 +2987,7 @@ extern "C"
 	SHARD_API shard_status_t shard_GarbageCollector_allocate_instance(shard_GarbageCollector_t self, shard_TypeShape_t shape, shard_ObjectInstance_t* out_value);
 	SHARD_API shard_status_t shard_GarbageCollector_allocate_instance_by_overload_with_size(shard_GarbageCollector_t self, shard_TypeShape_t shape, size_t payloadBytes, shard_ObjectInstance_t* out_value);
 	SHARD_API shard_status_t shard_GarbageCollector_allocate_string(shard_GarbageCollector_t self, const wchar_t* value_, shard_ObjectInstance_t* out_value);
+	SHARD_API shard_status_t shard_GarbageCollector_clear_payload(shard_GarbageCollector_t self, unsigned char* destination, shard_TypeShape_t shape, int counted);
 	SHARD_API shard_status_t shard_GarbageCollector_collect(shard_GarbageCollector_t self);
 	SHARD_API shard_status_t shard_GarbageCollector_copy_payload(shard_GarbageCollector_t self, unsigned char* destination, unsigned char* source, shard_TypeShape_t shape, int counted);
 	SHARD_API int shard_GarbageCollector_counts_field_references(unsigned char* payload);
@@ -3056,6 +3057,9 @@ extern "C"
 	SHARD_API shard_status_t shard_ObjectInstance_as_string(shard_ObjectInstance_t self, wchar_t* buffer, size_t buffer_len, size_t* out_len);
 	SHARD_API uint8_t* shard_ObjectInstance_byte_array_data(shard_ObjectInstance_t self);
 	SHARD_API shard_status_t shard_ObjectInstance_clear_array_element(shard_ObjectInstance_t self, int64_t index);
+	SHARD_API shard_status_t shard_ObjectInstance_clone(shard_ObjectInstance_t self, shard_ObjectInstance_t* out_value);
+	SHARD_API shard_status_t shard_ObjectInstance_copy_to_raw(shard_ObjectInstance_t self, void* destination, int counted);
+	SHARD_API shard_status_t shard_ObjectInstance_copy_to_instance(shard_ObjectInstance_t self, shard_ObjectInstance_t destination, int counted);
 	SHARD_API int shard_ObjectInstance_equals(shard_ObjectInstance_t self, shard_ObjectInstance_t other);
 	SHARD_API shard_GarbageCollector_t shard_ObjectInstance_get_collector(shard_ObjectInstance_t self);
 	SHARD_API shard_TypeShape_t shard_ObjectInstance_get_concrete_shape(shard_ObjectInstance_t self);

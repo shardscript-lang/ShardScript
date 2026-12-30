@@ -7,13 +7,24 @@ struct CustomError : IThrowable
 
     public message -> string
     {
-        get { return storedMessage; }
+        get => storedMessage;
+        set => storedMessage = value;
     }
 
     public stackTrace -> string
     {
-        get { return storedTrace; }
-        set { storedTrace = value; }
+        get => storedTrace;
+        set => storedTrace = value;
+    }
+
+    new()
+    {
+        storedMessage = "Unexpected error occured";
+    }
+
+    new(msg: string)
+    {
+        storedMessage = msg;
     }
 }
 

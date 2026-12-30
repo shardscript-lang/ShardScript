@@ -862,6 +862,38 @@ void GarbageCollector::copy_payload(std::byte* destination, std::byte* source, c
 	}
 }
 
+void GarbageCollector::clear_payload(std::byte* destination, const TypeShape* shape, bool counted)
+{
+	if (destination == nullptr || shape == nullptr)
+		return;
+
+	gmt::small_vector<std::byte*, 8> previous;
+	if (counted)
+	{
+		for_each_reference_slot(shape, destination, [&previous](std::byte* child)
+		{
+			if (child != nullptr)
+				previous.push_back(child);
+		});
+	}
+
+	if (shape->has_weak_fields())
+	{
+		for (const TypeShape::SlotInfo& slot : shape->slots_span())
+		{
+			if (!slot.isWeak)
+				continue;
+
+			forget_weak_slot(reinterpret_cast<std::byte**>(destination + slot.offset));
+		}
+	}
+
+	std::memset(destination, 0, shape->get_size());
+
+	for (std::size_t i = 0; i < previous.size(); ++i)
+		release(previous[i]);
+}
+
 void GarbageCollector::mark_stack_value(std::byte* payload)
 {
 	if (payload == nullptr)

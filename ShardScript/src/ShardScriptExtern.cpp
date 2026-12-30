@@ -80885,4 +80885,158 @@ extern "C"
 			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
 		}
 	}
+
+	SHARD_API shard_status_t shard_GarbageCollector_clear_payload(shard_GarbageCollector_t self, unsigned char* destination, shard_TypeShape_t shape, int counted)
+	{
+		if (!self)
+		{
+			return SHARD_STATUS_ERROR_NULL_POINTER;
+		}
+		try
+		{
+			self->clear_payload(reinterpret_cast<std::byte*>(destination), shape, counted != 0);
+			return SHARD_STATUS_OK;
+		}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_ObjectInstance_clone(shard_ObjectInstance_t self, shard_ObjectInstance_t* out_value)
+	{
+		if (!self || !out_value)
+		{
+			return SHARD_STATUS_ERROR_NULL_POINTER;
+		}
+		*out_value = nullptr;
+		try
+		{
+			auto* boxed = shard_box_value<shard::ObjectInstance>(self->clone());
+			if (!boxed)
+			{
+				return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+			}
+			*out_value = boxed;
+			return SHARD_STATUS_OK;
+		}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_ObjectInstance_copy_to_raw(shard_ObjectInstance_t self, void* destination, int counted)
+	{
+		if (!self)
+		{
+			return SHARD_STATUS_ERROR_NULL_POINTER;
+		}
+		try
+		{
+			self->copy_to(destination, counted != 0);
+			return SHARD_STATUS_OK;
+		}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
+
+	SHARD_API shard_status_t shard_ObjectInstance_copy_to_instance(shard_ObjectInstance_t self, shard_ObjectInstance_t destination, int counted)
+	{
+		if (!self || !destination)
+		{
+			return SHARD_STATUS_ERROR_NULL_POINTER;
+		}
+		try
+		{
+			self->copy_to(*destination, counted != 0);
+			return SHARD_STATUS_OK;
+		}
+		catch (const std::invalid_argument&)
+		{
+			return SHARD_STATUS_ERROR_INVALID_ARGUMENT;
+		}
+		catch (const std::out_of_range&)
+		{
+			return SHARD_STATUS_ERROR_INDEX_OUT_OF_BOUNDS;
+		}
+		catch (const std::length_error&)
+		{
+			return SHARD_STATUS_ERROR_LENGTH_EXCEEDED;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return SHARD_STATUS_ERROR_OUT_OF_MEMORY;
+		}
+		catch (const std::exception&)
+		{
+			return SHARD_STATUS_ERROR_EXECUTION_FAILED;
+		}
+		catch (...)
+		{
+			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
+		}
+	}
 }
