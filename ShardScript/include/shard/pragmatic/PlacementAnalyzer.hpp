@@ -51,6 +51,7 @@ namespace shard
 			StructSymbol* type = nullptr;
 			std::int32_t group = -1;
 			State state = State::UNKNOWN;
+			bool escaped = false;
 		};
 
 		/// <summary>
@@ -60,6 +61,17 @@ namespace shard
 		{
 			const ExpressionSyntax* closureSite = nullptr;
 			SyntaxSymbol* captured = nullptr;
+		};
+
+		/// <summary>
+		/// A local that may hold a returned alias of another local or allocation site.
+		/// When the alias local escapes, the aliased target escapes to the heap with it.
+		/// </summary>
+		struct AliasEdge
+		{
+			SyntaxSymbol* aliasLocal = nullptr;
+			SyntaxSymbol* targetLocal = nullptr;
+			const ExpressionSyntax* targetSite = nullptr;
 		};
 
 		/// <summary>
@@ -85,6 +97,12 @@ namespace shard
 			/// The captures a closure box holds; the edge raises them when the box itself is raised.
 			/// </summary>
 			gmt::vector<CaptureEdge> captures;
+
+			/// <summary>
+			/// Directed alias edges from locals initialized/assigned from calls that return
+			/// an alias of their receiver or an argument.
+			/// </summary>
+			gmt::vector<AliasEdge> aliasEdges;
 
 			gmt::vector<SyntaxSymbol*> localWork;
 			gmt::vector<const ExpressionSyntax*> siteWork;
@@ -128,12 +146,21 @@ namespace shard
 		void register_site(const ExpressionSyntax* site);
 		void raise_local(SyntaxSymbol* symbol, State state);
 		void raise_site(const ExpressionSyntax* site, State state);
+		void mark_local_escaped(SyntaxSymbol* symbol);
+		void mark_site_escaped(const ExpressionSyntax* site);
+		void escape_local(SyntaxSymbol* symbol);
+		void escape_site(const ExpressionSyntax* site);
 		void raise_group(Frame& frame, std::int32_t group, State state);
 		void raise_expression(const ExpressionSyntax* expression, State state, bool includeReceivers);
+		void escape_expression(const ExpressionSyntax* expression, bool includeReceivers);
 		void raise_arguments(const ArgumentsListSyntax* arguments, State state);
+		void escape_arguments(const ArgumentsListSyntax* arguments);
 
 		void collect_expression_nodes(const ExpressionSyntax* expression, bool includeReceivers,
 			gmt::vector<SyntaxSymbol*>& locals, gmt::vector<const ExpressionSyntax*>& sites);
+		void collect_call_return_aliases(const ExpressionSyntax* expression,
+			gmt::vector<SyntaxSymbol*>& locals, gmt::vector<const ExpressionSyntax*>& sites);
+		void record_return_aliases(SyntaxSymbol* aliasLocal, const ExpressionSyntax* expression);
 
 		void join(SyntaxSymbol* target, SyntaxSymbol* source);
 		void join_site_local(const ExpressionSyntax* site, SyntaxSymbol* local);

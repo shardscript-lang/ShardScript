@@ -8,6 +8,7 @@
 #include <shard/parsing/nodes/expressions/BinaryExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/CastExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/CollectionExpressionSyntax.hpp>
+#include <shard/parsing/nodes/expressions/IfExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/IndexatorExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/InvokationExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/LambdaExpressionSyntax.hpp>
@@ -505,16 +506,85 @@ SinkSet SinkAnalyzer::origin_of(const ExpressionSyntax* expression)
 		case SyntaxKind::CastExpression:
 			return origin_of(static_cast<const CastExpressionSyntax*>(expression)->get_expression());
 
+		case SyntaxKind::IfExpression:
+		{
+			const auto* ifExpr = static_cast<const IfExpressionSyntax*>(expression);
+			return origin_of(ifExpr->get_then_expression()) | origin_of(ifExpr->get_else_expression());
+		}
+
 		case SyntaxKind::ObjectExpression:
 		case SyntaxKind::CollectionExpression:
 		case SyntaxKind::LambdaExpression:
 			return SinkSet::none();
 
 		case SyntaxKind::InvokationExpression:
+		{
+			const auto* invocation = static_cast<const InvokationExpressionSyntax*>(expression);
+			SyntaxSymbol* bound = symbol_of(invocation);
+			MethodSymbol* callee = bound != nullptr && bound->is_method() ? static_cast<MethodSymbol*>(bound) : nullptr;
+			const ExpressionSyntax* receiver = invocation->get_previous();
+
+			if (callee != nullptr && callee->get_is_virtual() && receiver != nullptr)
+			{
+				SemanticModel& model = get_model();
+				StructSymbol* receiverType = model.get_expression_type(receiver);
+				if (receiverType != nullptr && receiverType->get_kind() != SyntaxKind::InterfaceDeclaration)
+				{
+					MethodSymbol* implementation = model.find_interface_implementation(receiverType, callee);
+					if (implementation != nullptr)
+						callee = implementation;
+				}
+			}
+
+			if (callee != nullptr && is_native(callee))
+			{
+				const ArgumentsListSyntax* arguments = invocation->get_arguments();
+				const std::size_t explicitArguments = arguments != nullptr ? arguments->get_arguments().size() : 0;
+				const gmt::vector<ParameterSymbol*>& parameters = callee->get_parameters();
+				const bool extension = callee->get_linking() == LINK_STATIC && receiver != nullptr
+					&& parameters.size() == explicitArguments + 1;
+
+				bool hasReturnedAlias = false;
+				SinkSet origins = SinkSet::none();
+
+				if (receiver != nullptr)
+				{
+					const EscapeContract receiverContract = extension && !parameters.empty()
+						? parameters[0]->get_escape_contract()
+						: callee->get_instance_escape_contract();
+
+					if (receiverContract == EscapeContract::RETURNED_ALIAS)
+					{
+						origins |= origin_of(receiver);
+						hasReturnedAlias = true;
+					}
+				}
+
+				if (arguments != nullptr)
+				{
+					const std::span<ArgumentSyntax* const> args = arguments->get_arguments();
+					for (std::size_t index = 0; index < args.size(); ++index)
+					{
+						const std::size_t parameterIndex = extension ? index + 1 : index;
+						if (parameterIndex < parameters.size()
+							&& parameters[parameterIndex]->get_escape_contract() == EscapeContract::RETURNED_ALIAS)
+						{
+							if (args[index] != nullptr)
+								origins |= origin_of(args[index]->get_expression());
+							hasReturnedAlias = true;
+						}
+					}
+				}
+
+				if (hasReturnedAlias)
+					return origins;
+			}
+
 			// without a return summary the result may alias anything (MVP keeps this
 			// conservative; the placement pass still recovers the common store-of-call-
 			// result case by walking the arguments)
 			return SinkSet::top();
+		}
 
 		default:
 			return SinkSet::top();
@@ -562,9 +632,17 @@ void SinkAnalyzer::record_store(const ExpressionSyntax* target, const Expression
 
 	const std::optional<std::int32_t> container = root_node(target);
 	if (container.has_value() && *container >= 0)
+	{
 		retain(*graph, source, *container);
+
+		const SinkSet targetOrigin = origin_of(target);
+		if (!targetOrigin.empty())
+			graph->retainedIn[source] |= targetOrigin;
+	}
 	else
+	{
 		mark_top(*graph, source);
+	}
 }
 
 void SinkAnalyzer::record_invocation(MethodSymbol* callee, std::int32_t receiverNode, const ArgumentsListSyntax* arguments,
@@ -628,6 +706,7 @@ void SinkAnalyzer::record_native_invocation(const MethodSymbol* callee, std::int
 	// For a static factory the object under construction is the instance an
 	// INSTANCE_BOUNDED parameter is bounded by; for an instance call it is the receiver.
 	const std::int32_t instanceNode = receiverNode >= 0 ? receiverNode : result;
+	bool resultAliased = false;
 
 	for (std::size_t index = 0; index < argumentNodes.size(); ++index)
 	{
@@ -657,6 +736,19 @@ void SinkAnalyzer::record_native_invocation(const MethodSymbol* callee, std::int
 				break;
 			}
 
+			case EscapeContract::RETURNED_ALIAS:
+			{
+				// not stored by the callee, but may be handed back as the call result:
+				// its escape follows the call result's escape.
+				if (result >= 0)
+				{
+					alias(*graph, result, argumentNodes[index]);
+					resultAliased = true;
+				}
+
+				break;
+			}
+
 			default:
 			{
 				mark_top(*graph, argumentNodes[index]);
@@ -665,15 +757,35 @@ void SinkAnalyzer::record_native_invocation(const MethodSymbol* callee, std::int
 		}
 	}
 
-	if (receiverNode >= 0 && callee->get_instance_escape_contract() != EscapeContract::BORROWED_REFERENCE)
-		mark_top(*graph, receiverNode);
+	if (receiverNode >= 0)
+	{
+		const EscapeContract receiverContract = extension && !parameters.empty()
+			? parameters[0]->get_escape_contract()
+			: callee->get_instance_escape_contract();
+
+		if (receiverContract == EscapeContract::RETURNED_ALIAS)
+		{
+			if (result >= 0)
+			{
+				alias(*graph, result, receiverNode);
+				resultAliased = true;
+			}
+		}
+		else if (receiverContract != EscapeContract::BORROWED_REFERENCE)
+		{
+			mark_top(*graph, receiverNode);
+		}
+	}
 
 	if (result < 0)
 		return;
 
-	// a native has no body to read: its result may hand back a parameter, a static or
-	// a view into the receiver, so it reaches every sink
-	mark_top(*graph, result);
+	if (!resultAliased)
+	{
+		// a native has no body to read: its result may hand back a parameter, a static or
+		// a view into the receiver, so it reaches every sink
+		mark_top(*graph, result);
+	}
 }
 
 void SinkAnalyzer::record_call(const InvokationExpressionSyntax* node)
@@ -743,6 +855,10 @@ void SinkAnalyzer::record_return(const ExpressionSyntax* expression)
 		return;
 
 	graph->returnAliases |= origin_of(expression);
+
+	const std::int32_t node = node_for_expression(expression);
+	if (node >= 0)
+		graph->returnNodes.push_back(node);
 }
 
 void SinkAnalyzer::mark_top_expression(const ExpressionSyntax* expression)
@@ -1013,6 +1129,18 @@ SinkSummary SinkAnalyzer::derive_summary(const Graph& graph) const
 		summary.receiver = graph.sinks[static_cast<std::size_t>(graph.receiver)];
 
 	summary.returnAliases = graph.returnAliases;
+	for (const std::int32_t returnNode : graph.returnNodes)
+	{
+		if (returnNode < 0 || returnNode >= static_cast<std::int32_t>(graph.sinks.size()))
+			continue;
+
+		summary.returnAliases |= graph.sinks[static_cast<std::size_t>(returnNode)];
+
+		const auto retained = graph.retainedIn.find(returnNode);
+		if (retained != graph.retainedIn.end())
+			summary.returnAliases |= retained->second;
+	}
+
 	return summary;
 }
 

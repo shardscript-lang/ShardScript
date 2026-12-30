@@ -330,7 +330,8 @@ extern "C"
 	{
 		shard_EscapeContract_BORROWED_REFERENCE = 0,
 		shard_EscapeContract_INSTANCE_BOUNDED = 1,
-		shard_EscapeContract_GLOBAL = 2
+		shard_EscapeContract_GLOBAL = 2,
+		shard_EscapeContract_RETURNED_ALIAS = 3
 	} shard_EscapeContract_t;
 
 	typedef enum shard_SymbolAccesibility

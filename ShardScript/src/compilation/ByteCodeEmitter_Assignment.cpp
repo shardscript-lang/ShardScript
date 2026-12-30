@@ -140,12 +140,14 @@ void ByteCodeEmitter::emit_assignment(const BinaryExpressionSyntax* node)
 		std::optional<std::uint16_t> slot = slot_of(bound);
 		if (slot.has_value())
 		{
-			// the value the slot holds now stops being owned here, so it is released
-			// before the store overwrites the only reference to it
-			StructSymbol* slotType = bound->get_kind() == SyntaxKind::VariableStatement
-				? static_cast<VariableSymbol*>(bound)->get_type()
-				: nullptr;
-			emit_release_before_store(*slot, slotType);
+			// Only a frame-resident local owns its value; a heap local (such as an alias
+			// initialized from a call or parameter) belongs to the collector or its owner.
+			if (bound->get_kind() == SyntaxKind::VariableStatement
+				&& local_verdict(bound) == PlacementVerdict::Stack)
+			{
+				StructSymbol* slotType = static_cast<VariableSymbol*>(bound)->get_type();
+				emit_release_before_store(*slot, slotType);
+			}
 
 			emit_converted(node->get_right());
 			if (discardResult)

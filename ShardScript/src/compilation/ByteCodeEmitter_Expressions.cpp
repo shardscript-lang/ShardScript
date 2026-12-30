@@ -1376,7 +1376,8 @@ void ByteCodeEmitter::emit_method_call(MethodSymbol* method, const ExpressionSyn
 			? PlacementVerdict::Stack
 			: PlacementVerdict::Heap;
 		returnSlot = allocate_temporary(resultType, verdict);
-		emit_temp_release(returnSlot, resultType);
+		if (discarded && returns_fresh_owned_value(method, receiverType))
+			emit_temp_release(returnSlot, resultType);
 	}
 
 	emit_call_method(method, returnSlot, resultType, callSite, receiverType);
@@ -1413,6 +1414,44 @@ void ByteCodeEmitter::emit_method_call_into(MethodSymbol* method, const Expressi
 	emit_type_arguments_for_call(callSite, method, receiverType);
 	m_encoder.emit_call_method_into(method, slot);
 	eval_pop(method->get_parameters().size() + (extension ? 0 : receiverEval));
+}
+
+bool ByteCodeEmitter::returns_fresh_owned_value(MethodSymbol* method, StructSymbol* receiverType)
+{
+	if (method == nullptr || method->get_is_async())
+		return false;
+
+	MethodSymbol* resolved = method;
+	if (resolved->get_is_virtual() && receiverType != nullptr)
+	{
+		StructSymbol* concreteReceiver = receiverType;
+		while (concreteReceiver != nullptr && concreteReceiver->get_kind() == SyntaxKind::NullableType)
+			concreteReceiver = static_cast<NullableTypeSymbol*>(concreteReceiver)->get_underlaying_type();
+
+		if (concreteReceiver != nullptr && concreteReceiver->get_kind() != SyntaxKind::InterfaceDeclaration)
+		{
+			MethodSymbol* implementation = get_model().find_interface_implementation(concreteReceiver, resolved);
+			if (implementation != nullptr)
+				resolved = implementation;
+		}
+	}
+
+	if (resolved->get_is_virtual())
+		return false;
+
+	const CallingConvention convention = resolved->get_calling_convention();
+	if (convention == CallingConvention::NativeSync
+		|| convention == CallingConvention::NativeAsync
+		|| convention == CallingConvention::CDecl)
+	{
+		// Native bodies are opaque: a native returning a droppable type may hand back
+		// `this` (RETURNED_ALIAS), a container element (e.g. List.get), or a cached
+		// object. Leaving the heap temporary to the collector avoids premature drop.
+		return false;
+	}
+
+	const SinkSummary summary = m_pragmatic.get_sink_summary(resolved);
+	return summary.computed && summary.returnAliases.empty();
 }
 
 MethodSymbol* ByteCodeEmitter::into_call_method(const ExpressionSyntax* expression)
@@ -1863,7 +1902,7 @@ void ByteCodeEmitter::emit_object_construction(const ObjectExpressionSyntax* nod
 	const bool openType = get_model().contains_type_parameter(type);
 	bool direct = directSlot.has_value() && is_frame_storage(verdict) && !openType;
 
-	if (is_frame_storage(verdict) && !openType)
+	if (is_frame_storage(verdict) && !openType && (direct || type->get_destructor() == nullptr))
 	{
 		std::uint16_t slot = direct ? *directSlot : allocate_temporary(type, verdict);
 		if (!direct)

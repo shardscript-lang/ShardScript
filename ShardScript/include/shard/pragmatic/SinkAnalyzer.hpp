@@ -50,6 +50,11 @@ namespace shard
 			gmt::unordered_map<const ExpressionSyntax*, std::int32_t> sites;
 			gmt::unordered_map<SyntaxSymbol*, SinkSet> origins;
 
+			// nodes stored into a container field/element, mapped to that container's origin
+			gmt::unordered_map<std::int32_t, SinkSet> retainedIn;
+			// nodes returned from this body, checked against sinks/stores when deriving summary
+			gmt::vector<std::int32_t> returnNodes;
+
 			// the values the result may alias: THIS, PARAMETER(j), TOP, or none
 			SinkSet returnAliases;
 		};

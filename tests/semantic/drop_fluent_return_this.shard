@@ -1,0 +1,205 @@
+using stdio;
+
+// Regression test for drop ownership on fluent methods returning `this`,
+// aliased local reassignments, cached returns, and fresh droppable temporaries.
+
+struct Box
+{
+	public alive: bool;
+	public id: int;
+	public static drops: int;
+	public static useAfterDrops: int;
+
+	public new(id: int)
+	{
+		this.alive = true;
+		this.id = id;
+	}
+
+	public drop
+	{
+		Box.drops = Box.drops + 1;
+		this.alive = false;
+	}
+
+	public func touch() -> Box
+	{
+		if (!this.alive)
+		{
+			Box.useAfterDrops = Box.useAfterDrops + 1;
+		}
+		return this;
+	}
+}
+
+struct Cache
+{
+	public cached: Box?;
+
+	public new()
+	{
+		this.cached = null;
+	}
+
+	public func make_and_cache(id: int) -> Box
+	{
+		b := new Box(id);
+		this.cached = b;
+		return b;
+	}
+}
+
+struct Node
+{
+	public value: int;
+
+	public new(v: int)
+	{
+		this.value = v;
+	}
+
+	public func set_val(v: int) -> Node
+	{
+		this.value = v;
+		return this;
+	}
+}
+
+func make_box(id: int) -> Box
+{
+	return new Box(id);
+}
+
+func test_fluent_loop() -> void
+{
+	before := Box.drops;
+	b := new Box(1);
+	i := 0;
+	while i < 5
+	{
+		b.touch().touch();
+		i = i + 1;
+	}
+
+	if (!b.alive) { println("FAIL: b dropped during fluent loop"); }
+	if (Box.drops - before != 0) { println("FAIL: unexpected drop during fluent loop"); }
+}
+
+func test_aliased_reassign_loop() -> void
+{
+	before := Box.drops;
+	b := new Box(2);
+	r := b.touch();
+	i := 0;
+	while i < 4
+	{
+		r = b.touch();
+		i = i + 1;
+	}
+
+	if (!b.alive) { println("FAIL: b dropped during alias reassignment loop"); }
+	if (!r.alive) { println("FAIL: r dropped during alias reassignment loop"); }
+	if (Box.drops - before != 0) { println("FAIL: unexpected drop during alias reassignment loop"); }
+}
+
+func test_fresh_discarded_loop() -> void
+{
+	before := Box.drops;
+	i := 0;
+	while i < 10
+	{
+		make_box(100 + i);
+		i = i + 1;
+	}
+
+	// Each iteration drops the previous iteration's discarded fresh Box (9 drops).
+	diff := Box.drops - before;
+	if (diff != 9) { println("FAIL: expected 9 fresh discarded drops, got " + diff.to_string()); }
+}
+
+func test_fresh_consumed_loop() -> void
+{
+	items: Box?[] = [null, null, null];
+	i := 0;
+	while i < 3
+	{
+		items[i] = make_box(200 + i);
+		i = i + 1;
+	}
+
+	j := 0;
+	while j < 3
+	{
+		item := items[j];
+		if (item == null) { println("FAIL: consumed fresh Box was null"); }
+		else if (!item.alive) { println("FAIL: consumed fresh Box was prematurely dropped"); }
+		j = j + 1;
+	}
+}
+
+func test_cached_return_discarded_loop() -> void
+{
+	c := new Cache();
+	first := c.make_and_cache(300);
+	i := 0;
+	while i < 3
+	{
+		c.make_and_cache(301 + i);
+		i = i + 1;
+	}
+
+	if (!first.alive) { println("FAIL: cached Box dropped prematurely"); }
+	cur := c.cached;
+	if (cur == null) { println("FAIL: latest cached Box was null"); }
+	else if (!cur.alive) { println("FAIL: latest cached Box dropped prematurely"); }
+}
+
+func test_temp_new_with_drop() -> void
+{
+	i := 0;
+	while i < 4
+	{
+		new Box(400 + i).touch();
+		i = i + 1;
+	}
+}
+
+func managed_alias_ret() -> Node
+{
+	n := new Node(10);
+	r := n.set_val(42);
+	return r;
+}
+
+func clobber_stack() -> int
+{
+	a := new Node(999);
+	b := new Node(888);
+	return a.value + b.value;
+}
+
+func Main() -> void
+{
+	beforeFluent := Box.drops;
+	test_fluent_loop();
+	fluentDiff := Box.drops - beforeFluent;
+	if (fluentDiff != 1) { println("FAIL: fluent loop should drop b once at scope exit, got " + fluentDiff.to_string()); }
+
+	beforeReassign := Box.drops;
+	test_aliased_reassign_loop();
+	reassignDiff := Box.drops - beforeReassign;
+	if (reassignDiff != 1) { println("FAIL: reassign loop should drop b once at scope exit, got " + reassignDiff.to_string()); }
+
+	test_fresh_discarded_loop();
+	test_fresh_consumed_loop();
+	test_cached_return_discarded_loop();
+	test_temp_new_with_drop();
+
+	escaped := managed_alias_ret();
+	clobber_stack();
+	if (escaped.value != 42) { println("FAIL: managed alias escaped value corrupted: " + escaped.value.to_string()); }
+
+	if (Box.useAfterDrops != 0) { println("FAIL: useAfterDrops=" + Box.useAfterDrops.to_string()); }
+
+	println("drop_fluent_return_this ok");
+}

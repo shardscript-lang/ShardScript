@@ -12,7 +12,9 @@
 #include <shard/parsing/nodes/lists/ParametersListSyntax.hpp>
 
 #include <shard/parsing/nodes/expressions/BinaryExpressionSyntax.hpp>
+#include <shard/parsing/nodes/expressions/CastExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/CollectionExpressionSyntax.hpp>
+#include <shard/parsing/nodes/expressions/IfExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/IndexatorExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/InvokationExpressionSyntax.hpp>
 #include <shard/parsing/nodes/expressions/LambdaExpressionSyntax.hpp>
@@ -36,6 +38,7 @@
 #include <shard/semantic/SymbolTable.hpp>
 #include <shard/semantic/symbols/FieldSymbol.hpp>
 #include <shard/semantic/symbols/MethodSymbol.hpp>
+#include <shard/semantic/symbols/NullableTypeSymbol.hpp>
 #include <shard/semantic/symbols/ParameterSymbol.hpp>
 #include <shard/semantic/symbols/StructSymbol.hpp>
 #include <shard/semantic/symbols/VariableSymbol.hpp>
@@ -166,6 +169,31 @@ namespace
 	bool is_array_type(const StructSymbol* type)
 	{
 		return type != nullptr && type->get_kind() == SyntaxKind::ArrayType;
+	}
+
+	bool may_alias_type(const StructSymbol* resultType, const StructSymbol* candidateType)
+	{
+		if (resultType == nullptr || candidateType == nullptr)
+			return true;
+
+		while (resultType->get_kind() == SyntaxKind::NullableType)
+			resultType = static_cast<const NullableTypeSymbol*>(resultType)->get_underlaying_type();
+
+		while (candidateType->get_kind() == SyntaxKind::NullableType)
+			candidateType = static_cast<const NullableTypeSymbol*>(candidateType)->get_underlaying_type();
+
+		if (resultType == nullptr || candidateType == nullptr)
+			return true;
+
+		if (resultType == candidateType)
+			return true;
+
+		const SyntaxKind resultKind = resultType->get_kind();
+		const SyntaxKind candidateKind = candidateType->get_kind();
+		return resultKind == SyntaxKind::InterfaceDeclaration
+			|| resultKind == SyntaxKind::TypeParameter
+			|| candidateKind == SyntaxKind::InterfaceDeclaration
+			|| candidateKind == SyntaxKind::TypeParameter;
 	}
 
 	PlacementVerdict to_verdict(PlacementAnalyzer::State state, bool isArray)
@@ -449,6 +477,42 @@ void PlacementAnalyzer::raise_site(const ExpressionSyntax* site, State state)
 	current_frame()->siteWork.push_back(site);
 }
 
+void PlacementAnalyzer::mark_local_escaped(SyntaxSymbol* symbol)
+{
+	Node* node = node_of(symbol);
+	if (node == nullptr)
+		return;
+
+	if (!is_tracked_type(get_model(), node->type))
+		return;
+
+	node->escaped = true;
+}
+
+void PlacementAnalyzer::mark_site_escaped(const ExpressionSyntax* site)
+{
+	Node* node = site_node(site);
+	if (node == nullptr)
+		return;
+
+	if (!is_tracked_type(get_model(), node->type))
+		return;
+
+	node->escaped = true;
+}
+
+void PlacementAnalyzer::escape_local(SyntaxSymbol* symbol)
+{
+	raise_local(symbol, State::HEAP);
+	mark_local_escaped(symbol);
+}
+
+void PlacementAnalyzer::escape_site(const ExpressionSyntax* site)
+{
+	raise_site(site, State::HEAP);
+	mark_site_escaped(site);
+}
+
 void PlacementAnalyzer::collect_expression_nodes(const ExpressionSyntax* expression, bool includeReceivers,
 	gmt::vector<SyntaxSymbol*>& locals, gmt::vector<const ExpressionSyntax*>& sites)
 {
@@ -457,6 +521,160 @@ void PlacementAnalyzer::collect_expression_nodes(const ExpressionSyntax* express
 
 	ExpressionNodes collector(get_symbol_table(), includeReceivers, locals, sites);
 	expression->accept(collector);
+}
+
+void PlacementAnalyzer::collect_call_return_aliases(const ExpressionSyntax* expression,
+	gmt::vector<SyntaxSymbol*>& locals, gmt::vector<const ExpressionSyntax*>& sites)
+{
+	if (expression == nullptr)
+		return;
+
+	switch (expression->get_kind())
+	{
+		case SyntaxKind::IdentifierNameType:
+		{
+			SyntaxSymbol* symbol = get_symbol_table().lookup_symbol(expression);
+			if (symbol != nullptr)
+			{
+				const SyntaxKind kind = symbol->get_kind();
+				if (kind == SyntaxKind::VariableStatement || kind == SyntaxKind::Parameter)
+					locals.push_back(symbol);
+			}
+			return;
+		}
+
+		case SyntaxKind::ObjectExpression:
+		case SyntaxKind::CollectionExpression:
+		case SyntaxKind::LambdaExpression:
+		{
+			sites.push_back(expression);
+			return;
+		}
+
+		case SyntaxKind::CastExpression:
+		{
+			collect_call_return_aliases(static_cast<const CastExpressionSyntax*>(expression)->get_expression(), locals, sites);
+			return;
+		}
+
+		case SyntaxKind::IfExpression:
+		{
+			const auto* ifExpr = static_cast<const IfExpressionSyntax*>(expression);
+			collect_call_return_aliases(ifExpr->get_then_expression(), locals, sites);
+			collect_call_return_aliases(ifExpr->get_else_expression(), locals, sites);
+			return;
+		}
+
+		case SyntaxKind::InvokationExpression:
+		{
+			const auto* invocation = static_cast<const InvokationExpressionSyntax*>(expression);
+			SyntaxSymbol* bound = get_symbol_table().lookup_symbol(invocation);
+			MethodSymbol* callee = bound != nullptr && bound->is_method() ? static_cast<MethodSymbol*>(bound) : nullptr;
+			if (callee == nullptr)
+				return;
+
+			const CallSite site = call_site_of(invocation, callee);
+			const ExpressionSyntax* receiver = invocation->get_previous();
+			const gmt::vector<ParameterSymbol*>& parameters = *site.parameters;
+
+			if (!site.managed && !site.summarised)
+			{
+				if (receiver != nullptr)
+				{
+					const EscapeContract receiverContract = site.offset == 1 && !parameters.empty()
+						? parameters[0]->get_escape_contract()
+						: site.callee->get_instance_escape_contract();
+
+					if (receiverContract == EscapeContract::RETURNED_ALIAS)
+						collect_call_return_aliases(receiver, locals, sites);
+				}
+
+				if (site.arguments != nullptr)
+				{
+					const std::span<ArgumentSyntax* const> arguments = site.arguments->get_arguments();
+					for (std::size_t index = 0; index < arguments.size(); ++index)
+					{
+						if (arguments[index] == nullptr || arguments[index]->get_expression() == nullptr)
+							continue;
+
+						const std::size_t parameterIndex = index + site.offset;
+						if (native_parameter_contract(site, parameterIndex) == EscapeContract::RETURNED_ALIAS)
+							collect_call_return_aliases(arguments[index]->get_expression(), locals, sites);
+					}
+				}
+
+				return;
+			}
+
+			if (!site.summarised)
+				return;
+
+			SemanticModel& model = get_model();
+			const StructSymbol* resultType = model.get_expression_type(invocation);
+			const SinkSet& aliases = site.summary.returnAliases;
+			if (aliases.empty())
+				return;
+
+			if (receiver != nullptr)
+			{
+				const bool receiverAliases = site.offset == 1
+					? (aliases.has_parameter(0) || aliases.has_top())
+					: (aliases.has_receiver() || aliases.has_top());
+
+				if (receiverAliases && may_alias_type(resultType, model.get_expression_type(receiver)))
+					collect_call_return_aliases(receiver, locals, sites);
+			}
+
+			if (site.arguments != nullptr)
+			{
+				const std::span<ArgumentSyntax* const> arguments = site.arguments->get_arguments();
+				for (std::size_t index = 0; index < arguments.size(); ++index)
+				{
+					if (arguments[index] == nullptr || arguments[index]->get_expression() == nullptr)
+						continue;
+
+					const std::size_t parameterIndex = index + site.offset;
+					const bool paramAliases = (parameterIndex < SinkSet::MAX_PARAMETERS && aliases.has_parameter(static_cast<std::uint32_t>(parameterIndex)))
+						|| aliases.has_top();
+
+					if (paramAliases && may_alias_type(resultType, model.get_expression_type(arguments[index]->get_expression())))
+						collect_call_return_aliases(arguments[index]->get_expression(), locals, sites);
+				}
+			}
+
+			return;
+		}
+
+		default:
+			return;
+	}
+}
+
+void PlacementAnalyzer::record_return_aliases(SyntaxSymbol* aliasLocal, const ExpressionSyntax* expression)
+{
+	Frame* frame = current_frame();
+	if (frame == nullptr || aliasLocal == nullptr || expression == nullptr)
+		return;
+
+	gmt::vector<SyntaxSymbol*> locals;
+	gmt::vector<const ExpressionSyntax*> sites;
+	collect_call_return_aliases(expression, locals, sites);
+
+	for (SyntaxSymbol* target : locals)
+	{
+		if (target == nullptr || target == aliasLocal)
+			continue;
+
+		frame->aliasEdges.push_back(AliasEdge{ aliasLocal, target, nullptr });
+	}
+
+	for (const ExpressionSyntax* site : sites)
+	{
+		if (site == nullptr)
+			continue;
+
+		frame->aliasEdges.push_back(AliasEdge{ aliasLocal, nullptr, site });
+	}
 }
 
 void PlacementAnalyzer::raise_expression(const ExpressionSyntax* expression, State state, bool includeReceivers)
@@ -476,6 +694,24 @@ void PlacementAnalyzer::raise_expression(const ExpressionSyntax* expression, Sta
 		raise_site(site, state);
 }
 
+void PlacementAnalyzer::escape_expression(const ExpressionSyntax* expression, bool includeReceivers)
+{
+	Frame* frame = current_frame();
+	if (frame == nullptr || expression == nullptr)
+		return;
+
+	gmt::vector<SyntaxSymbol*> locals;
+	gmt::vector<const ExpressionSyntax*> sites;
+	collect_expression_nodes(expression, includeReceivers, locals, sites);
+	collect_call_return_aliases(expression, locals, sites);
+
+	for (SyntaxSymbol* local : locals)
+		escape_local(local);
+
+	for (const ExpressionSyntax* site : sites)
+		escape_site(site);
+}
+
 void PlacementAnalyzer::raise_arguments(const ArgumentsListSyntax* arguments, State state)
 {
 	if (arguments == nullptr)
@@ -485,6 +721,18 @@ void PlacementAnalyzer::raise_arguments(const ArgumentsListSyntax* arguments, St
 	{
 		if (argument != nullptr)
 			raise_expression(argument->get_expression(), state, false);
+	}
+}
+
+void PlacementAnalyzer::escape_arguments(const ArgumentsListSyntax* arguments)
+{
+	if (arguments == nullptr)
+		return;
+
+	for (ArgumentSyntax* argument : arguments->get_arguments())
+	{
+		if (argument != nullptr)
+			escape_expression(argument->get_expression(), false);
 	}
 }
 
@@ -558,7 +806,10 @@ void PlacementAnalyzer::record_return(const ExpressionSyntax* expression)
 
 			// returning a parameter hands the caller back its own object
 			if (symbol != nullptr && symbol->get_kind() != SyntaxKind::Parameter)
+			{
 				raise_local(symbol, placed);
+				mark_local_escaped(symbol);
+			}
 
 			return;
 		}
@@ -568,12 +819,28 @@ void PlacementAnalyzer::record_return(const ExpressionSyntax* expression)
 		case SyntaxKind::LambdaExpression:
 		{
 			raise_site(expression, placed);
+			mark_site_escaped(expression);
 			return;
 		}
 
 		default:
 			break;
 	}
+
+	// a call returning an alias of a frame local or allocation site (e.g. sb.append("x"))
+	// lets that aliased object escape regardless of whether the return type widens it
+	gmt::vector<SyntaxSymbol*> aliasLocals;
+	gmt::vector<const ExpressionSyntax*> aliasSites;
+	collect_call_return_aliases(expression, aliasLocals, aliasSites);
+
+	for (SyntaxSymbol* local : aliasLocals)
+	{
+		if (local != nullptr && local->get_kind() != SyntaxKind::Parameter)
+			escape_local(local);
+	}
+
+	for (const ExpressionSyntax* site : aliasSites)
+		escape_site(site);
 
 	// anything else the expression builds has to reach the caller on its own: a
 	// frame address would outlive this frame
@@ -588,14 +855,14 @@ void PlacementAnalyzer::record_return(const ExpressionSyntax* expression)
 
 		const Node* node = node_of(local);
 		if (node != nullptr && same_shape_of_type(model, m_pragmatic, returnType, node->type))
-			raise_local(local, State::HEAP);
+			escape_local(local);
 	}
 
 	for (const ExpressionSyntax* site : sites)
 	{
 		const Node* node = site_node(site);
 		if (node != nullptr && same_shape_of_type(model, m_pragmatic, returnType, node->type))
-			raise_site(site, State::HEAP);
+			escape_site(site);
 	}
 }
 
@@ -663,8 +930,8 @@ void PlacementAnalyzer::analyze_calls(const InvokationExpressionSyntax* node)
 	{
 		// a delegate or an unresolved call: nothing is declared, so nothing can be
 		// assumed about what the callee keeps
-		raise_expression(receiver, State::HEAP, true);
-		raise_arguments(node->get_arguments(), State::HEAP);
+		escape_expression(receiver, true);
+		escape_arguments(node->get_arguments());
 		return;
 	}
 
@@ -674,10 +941,11 @@ void PlacementAnalyzer::analyze_calls(const InvokationExpressionSyntax* node)
 	// business: a native that keeps its arguments in the receiver (or in storage the
 	// receiver owns) may hand them a lifetime this frame does not have. Until that
 	// transitive case is proved, a receiver of such a native stays on the heap; a
-	// native that only reads its arguments keeps its receiver where it is.
+	// native that only reads its arguments (or returns an alias of its receiver)
+	// keeps its receiver where it is unless the returned alias escapes.
 	const bool opaqueNativeReceiver = receiver != nullptr && !site.managed && !site.summarised;
 	if (opaqueNativeReceiver && stores_into_receiver(callee))
-		raise_expression(receiver, State::HEAP, true);
+		escape_expression(receiver, true);
 
 	if (site.arguments == nullptr)
 		return;
@@ -686,7 +954,7 @@ void PlacementAnalyzer::analyze_calls(const InvokationExpressionSyntax* node)
 	// native receiver keeps the conservative rule at the top of this function.
 	const bool receiverPlaceable = receiver != nullptr && (site.managed || site.summarised);
 	if (receiverPlaceable && receiver_escapes(site))
-		raise_expression(receiver, State::HEAP, true);
+		escape_expression(receiver, true);
 
 	SemanticModel& model = get_model();
 	const std::span<ArgumentSyntax* const> arguments = site.arguments->get_arguments();
@@ -705,7 +973,7 @@ void PlacementAnalyzer::analyze_calls(const InvokationExpressionSyntax* node)
 			kept = is_tracked_type(model, model.get_expression_type(argument->get_expression()));
 
 		if (kept)
-			raise_expression(argument->get_expression(), State::HEAP, false);
+			escape_expression(argument->get_expression(), false);
 	}
 }
 
@@ -738,11 +1006,13 @@ void PlacementAnalyzer::analyze_construction(const ObjectExpressionSyntax* node,
 				continue;
 
 			if (native_parameter_contract(site, index) != EscapeContract::BORROWED_REFERENCE)
-				raise_expression(argument->get_expression(), State::HEAP, false);
+				escape_expression(argument->get_expression(), false);
 		}
 
-		if (constructor->get_instance_escape_contract() != EscapeContract::BORROWED_REFERENCE)
-			raise_expression(node, State::HEAP, false);
+		const EscapeContract instanceContract = constructor->get_instance_escape_contract();
+		if (instanceContract != EscapeContract::BORROWED_REFERENCE
+			&& instanceContract != EscapeContract::RETURNED_ALIAS)
+			escape_expression(node, false);
 
 		return;
 	}
@@ -756,11 +1026,11 @@ void PlacementAnalyzer::analyze_construction(const ObjectExpressionSyntax* node,
 			continue;
 
 		if (construction_argument_escapes(site, index))
-			raise_expression(argument->get_expression(), State::HEAP, false);
+			escape_expression(argument->get_expression(), false);
 	}
 
 	if (keepsReceiver)
-		raise_expression(node, State::HEAP, false);
+		escape_expression(node, false);
 }
 
 EscapeContract PlacementAnalyzer::native_parameter_contract(const CallSite& site, std::size_t parameterIndex) const
@@ -773,15 +1043,22 @@ EscapeContract PlacementAnalyzer::native_parameter_contract(const CallSite& site
 
 bool PlacementAnalyzer::stores_into_receiver(const MethodSymbol* callee) const
 {
-	if (callee->get_instance_escape_contract() != EscapeContract::BORROWED_REFERENCE)
-		return true;
+	if (callee->get_linking() == LINK_INSTANCE)
+	{
+		const EscapeContract instanceContract = callee->get_instance_escape_contract();
+		if (instanceContract != EscapeContract::BORROWED_REFERENCE
+			&& instanceContract != EscapeContract::RETURNED_ALIAS)
+			return true;
+	}
 
 	for (ParameterSymbol* parameter : callee->get_parameters())
 	{
 		if (parameter == nullptr)
 			continue;
 
-		if (parameter->get_escape_contract() != EscapeContract::BORROWED_REFERENCE)
+		const EscapeContract paramContract = parameter->get_escape_contract();
+		if (paramContract != EscapeContract::BORROWED_REFERENCE
+			&& paramContract != EscapeContract::RETURNED_ALIAS)
 			return true;
 	}
 
@@ -828,6 +1105,7 @@ bool PlacementAnalyzer::parameter_escapes(const CallSite& site, std::size_t inde
 		switch (native_parameter_contract(site, parameterIndex))
 		{
 			case EscapeContract::BORROWED_REFERENCE:
+			case EscapeContract::RETURNED_ALIAS:
 				return false;
 
 			case EscapeContract::INSTANCE_BOUNDED:
@@ -958,6 +1236,7 @@ void PlacementAnalyzer::run_fixpoint(Frame& frame)
 		return;
 
 	gmt::vector<State> groupState(groupCount, State::UNKNOWN);
+	gmt::vector<bool> groupEscaped(groupCount, false);
 
 	for (auto& [symbol, node] : frame.locals)
 	{
@@ -967,6 +1246,8 @@ void PlacementAnalyzer::run_fixpoint(Frame& frame)
 		const std::size_t root = static_cast<std::size_t>(find_group(frame, node.group));
 		if (node.state > groupState[root])
 			groupState[root] = node.state;
+		if (node.escaped)
+			groupEscaped[root] = true;
 	}
 
 	for (auto& [site, node] : frame.sites)
@@ -977,16 +1258,20 @@ void PlacementAnalyzer::run_fixpoint(Frame& frame)
 		const std::size_t root = static_cast<std::size_t>(find_group(frame, node.group));
 		if (node.state > groupState[root])
 			groupState[root] = node.state;
+		if (node.escaped)
+			groupEscaped[root] = true;
 	}
 
-	// a closure that reached the heap hands its captures the same fate: the box
-	// outlives the frame that declared it
-	if (!frame.captures.empty())
+	// Propagate escapes across closure captures and call-return alias edges until
+	// fixed point: a closure on the heap escapes its captures, and an escaped alias
+	// local escapes the object(s) it may alias.
+	if (!frame.captures.empty() || !frame.aliasEdges.empty())
 	{
 		bool changed = true;
 		while (changed)
 		{
 			changed = false;
+
 			for (const CaptureEdge& edge : frame.captures)
 			{
 				const auto siteIt = frame.sites.find(edge.closureSite);
@@ -1008,6 +1293,51 @@ void PlacementAnalyzer::run_fixpoint(Frame& frame)
 				if (groupState[capRoot] < State::HEAP)
 				{
 					groupState[capRoot] = State::HEAP;
+					changed = true;
+				}
+				if (!groupEscaped[capRoot])
+				{
+					groupEscaped[capRoot] = true;
+					changed = true;
+				}
+			}
+
+			for (const AliasEdge& edge : frame.aliasEdges)
+			{
+				const auto aliasIt = frame.locals.find(edge.aliasLocal);
+				if (aliasIt == frame.locals.end() || aliasIt->second.group < 0)
+					continue;
+
+				const std::size_t aliasRoot = static_cast<std::size_t>(find_group(frame, aliasIt->second.group));
+				if (!groupEscaped[aliasRoot])
+					continue;
+
+				std::int32_t targetGroup = -1;
+				if (edge.targetLocal != nullptr)
+				{
+					const auto targetIt = frame.locals.find(edge.targetLocal);
+					if (targetIt != frame.locals.end())
+						targetGroup = targetIt->second.group;
+				}
+				else if (edge.targetSite != nullptr)
+				{
+					const auto targetIt = frame.sites.find(edge.targetSite);
+					if (targetIt != frame.sites.end())
+						targetGroup = targetIt->second.group;
+				}
+
+				if (targetGroup < 0)
+					continue;
+
+				const std::size_t targetRoot = static_cast<std::size_t>(find_group(frame, targetGroup));
+				if (groupState[targetRoot] < State::HEAP)
+				{
+					groupState[targetRoot] = State::HEAP;
+					changed = true;
+				}
+				if (!groupEscaped[targetRoot])
+				{
+					groupEscaped[targetRoot] = true;
 					changed = true;
 				}
 			}
@@ -1240,8 +1570,11 @@ void PlacementAnalyzer::visit_variable_statement(const VariableStatementSyntax* 
 	}
 
 	// a call result, a field read or an element read names storage that already
-	// lives elsewhere: the slot only holds the reference
+	// lives elsewhere: the slot only holds the reference. If the expression may
+	// return an alias of a local or allocation site, link them so escaping this
+	// local escapes the aliased storage too.
 	raise_local(symbol, State::HEAP);
+	record_return_aliases(symbol, initializer);
 }
 
 void PlacementAnalyzer::visit_for_in_statement(const ForInStatementSyntax* node)
@@ -1294,7 +1627,7 @@ void PlacementAnalyzer::visit_throw_statement(const ThrowStatementSyntax* node)
 	SyntaxVisitor::visit_throw_statement(node);
 
 	// an exception crosses the frame that raised it
-	raise_expression(node->get_expression(), State::HEAP, false);
+	escape_expression(node->get_expression(), false);
 }
 
 void PlacementAnalyzer::visit_binary_expression(const BinaryExpressionSyntax* node)
@@ -1318,7 +1651,7 @@ void PlacementAnalyzer::visit_binary_expression(const BinaryExpressionSyntax* no
 		case SyntaxKind::IndexatorExpression:
 		{
 			// a field or an element keeps whatever is stored in it
-			raise_expression(value, State::HEAP, false);
+			escape_expression(value, false);
 			break;
 		}
 
@@ -1328,9 +1661,18 @@ void PlacementAnalyzer::visit_binary_expression(const BinaryExpressionSyntax* no
 			declare_local(symbol);
 
 			if (is_allocation_kind(value->get_kind()))
+			{
 				join_site_local(value, symbol);
-			else
+			}
+			else if (value->get_kind() == SyntaxKind::IdentifierNameType)
+			{
 				join(symbol, symbol_of_expression(value));
+			}
+			else
+			{
+				raise_local(symbol, State::HEAP);
+				record_return_aliases(symbol, value);
+			}
 
 			break;
 		}
@@ -1375,7 +1717,7 @@ void PlacementAnalyzer::visit_collection_expression(const CollectionExpressionSy
 
 	// an array literal stores each element into the array, so elements escape just like arr[i] = value
 	for (const ExpressionSyntax* value : node->get_values())
-		raise_expression(value, State::HEAP, false);
+		escape_expression(value, false);
 }
 
 void PlacementAnalyzer::visit_lambda_expression(const LambdaExpressionSyntax* node)

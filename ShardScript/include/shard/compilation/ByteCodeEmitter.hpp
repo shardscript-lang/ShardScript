@@ -141,6 +141,7 @@ namespace shard
 		void emit_method_call_into(MethodSymbol* method, const ExpressionSyntax* receiver, const ArgumentsListSyntax* arguments, std::uint16_t slot, const InvokationExpressionSyntax* callSite = nullptr);
 		void emit_call_method(MethodSymbol* method, std::uint16_t returnSlot = ReturnSlotSentinel, StructSymbol* resultTypeOverride = nullptr, const SyntaxNode* callSite = nullptr, StructSymbol* receiverType = nullptr);
 		bool is_extension_call(MethodSymbol* method, const ExpressionSyntax* receiver, const ArgumentsListSyntax* arguments);
+		bool returns_fresh_owned_value(MethodSymbol* method, StructSymbol* receiverType);
 		MethodSymbol* into_call_method(const ExpressionSyntax* expression);
 		void emit_arguments_reversed(const ArgumentsListSyntax* arguments);
 		void emit_number_constant(std::int64_t value, StructSymbol* boundType);
