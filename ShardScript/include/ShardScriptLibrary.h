@@ -33,10 +33,43 @@
 	#endif
 #endif
 
+#ifndef SHARD_VERSION_PACK
+	#define SHARDSCRIPT_VERSION_RELEASE 0
+	#define SHARDSCRIPT_VERSION_MAJOR   7
+	#define SHARDSCRIPT_VERSION_MINOR   0
+
+	#define SHARDSCRIPT_VERSION_STR  "0.7.0"
+	#define SHARDSCRIPT_WVERSION_STR L"0.7.0"
+
+	#define SHARD_VERSION_PACK(release, major, minor) \
+		((int64_t)((((uint64_t)((uint16_t)(release))) << 32) \
+		| (((uint64_t)((uint16_t)(major))) << 16) \
+		| ((uint64_t)((uint16_t)(minor)))))
+
+	#define SHARD_VERSION_RELEASE(packed) ((int16_t)((((uint64_t)(packed)) >> 32) & 0xFFFFU))
+	#define SHARD_VERSION_MAJOR(packed)   ((int16_t)((((uint64_t)(packed)) >> 16) & 0xFFFFU))
+	#define SHARD_VERSION_MINOR(packed)   ((int16_t)(((uint64_t)(packed)) & 0xFFFFU))
+
+	#define SHARDSCRIPT_VERSION_PACKED \
+		SHARD_VERSION_PACK(SHARDSCRIPT_VERSION_RELEASE, SHARDSCRIPT_VERSION_MAJOR, SHARDSCRIPT_VERSION_MINOR)
+#endif
+
 #ifdef __cplusplus
 extern "C"
 {
 #endif
+	// ========================================================================
+	// Primitive typedefs
+	// ========================================================================
+	typedef void           shard_void_t;
+	typedef bool           shard_bool_t;
+	typedef uint8_t        shard_byte_t;
+	typedef int64_t        shard_int_t;
+	typedef size_t         shard_nint_t;
+	typedef double         shard_float_t;
+	typedef wchar_t        shard_char_t;
+	typedef const wchar_t* shard_string_t;
+
 	// ========================================================================
 	// Status codes
 	// ========================================================================
@@ -1483,6 +1516,7 @@ extern "C"
 		const wchar_t* Name;
 		const wchar_t* Description;
 		const wchar_t* Version;
+		const wchar_t* CoreVersion;
 		const shard_lib_dependency_info_t* Dependencies;
 		size_t DependenciesLength;
 	} shard_lib_metadata_t;
@@ -1502,6 +1536,7 @@ extern "C"
 	//       lib->Name = L"shard.mylib";
 	//       lib->Description = L"My library for ShardScript";
 	//       lib->Version = L"1.0.0";
+	//       lib->CoreVersion = L"^0.7.0";
 	//
 	//       static const shard_lib_dependency_info_t dependencies[] =
 	//       {
@@ -1703,6 +1738,8 @@ extern "C"
 	SHARD_API shard_status_t shard_ObjectInstance_clone(shard_ObjectInstance_t self, shard_ObjectInstance_t* out_value);
 	SHARD_API shard_status_t shard_ObjectInstance_copy_to_raw(shard_ObjectInstance_t self, void* destination, int counted);
 	SHARD_API shard_status_t shard_ObjectInstance_copy_to_instance(shard_ObjectInstance_t self, shard_ObjectInstance_t destination, int counted);
+	SHARD_API int64_t shard_get_corelib_version(void);
+	SHARD_API const wchar_t* shard_get_corelib_version_string(void);
 
 #ifdef __cplusplus
 }

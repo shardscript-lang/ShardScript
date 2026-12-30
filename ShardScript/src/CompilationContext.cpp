@@ -22,6 +22,7 @@
 
 #include <gmt/Strings.hpp>
 
+#include <cwctype>
 #include <optional>
 #include <queue>
 #include <set>
@@ -42,6 +43,7 @@ namespace
 		gmt::wstring name;
 		gmt::wstring description;
 		gmt::wstring version;
+		gmt::wstring coreVersion;
 		gmt::vector<std::pair<gmt::wstring, gmt::wstring>> dependencies;
 	};
 
@@ -81,6 +83,7 @@ namespace
 			outLibrary.name = copy_or_empty(metadata.Name);
 			outLibrary.description = copy_or_empty(metadata.Description);
 			outLibrary.version = copy_or_empty(metadata.Version);
+			outLibrary.coreVersion = copy_or_empty(metadata.CoreVersion);
 
 			if (metadata.Dependencies != nullptr)
 			{
@@ -117,11 +120,89 @@ namespace
 		return gmt::formatw(L"{}@{}", lib->name, lib->version);
 	}
 
+	gmt::wstring trim_constraint(const gmt::wstring& text)
+	{
+		std::size_t start = 0;
+		while (start < text.size() && std::iswspace(static_cast<wint_t>(text[start])) != 0)
+			++start;
+
+		std::size_t end = text.size();
+		while (end > start && std::iswspace(static_cast<wint_t>(text[end - 1])) != 0)
+			--end;
+
+		return text.substr(start, end - start);
+	}
+
+	bool validate_core_version(const ResolvedLibrary& lib, DiagnosticsContext& diagnostics, gmt::wstring* outError = nullptr)
+	{
+		const gmt::wstring constraint = trim_constraint(lib.coreVersion);
+		if (constraint.empty())
+		{
+			gmt::wstring message = gmt::formatw(
+				L"Library '{}' is missing required CoreVersion constraint",
+				get_library_display_name(&lib));
+			diagnostics.report_error(SyntaxToken(), message);
+
+			if (outError != nullptr)
+				*outError = std::move(message);
+
+			return false;
+		}
+
+		if (constraint == L"*")
+			return true;
+
+		std::optional<semver::VersionExpression> expr = semver::VersionExpression::parse(constraint);
+		if (!expr.has_value())
+		{
+			gmt::wstring message = gmt::formatw(
+				L"Library '{}' has invalid CoreVersion constraint '{}'",
+				get_library_display_name(&lib),
+				constraint);
+			diagnostics.report_error(SyntaxToken(), message);
+
+			if (outError != nullptr)
+				*outError = std::move(message);
+
+			return false;
+		}
+
+		const gmt::wstring currentText(get_corelib_version_string());
+		std::optional<semver::SemanticVersion> currentVersion = semver::parse_version(currentText);
+		if (!currentVersion.has_value() || !expr->satisfies(*currentVersion))
+		{
+			gmt::wstring message = gmt::formatw(
+				L"Library '{}' requires ShardScript corelib '{}', but current corelib version is '{}'",
+				get_library_display_name(&lib),
+				constraint,
+				currentText);
+			diagnostics.report_error(SyntaxToken(), message);
+
+			if (outError != nullptr)
+				*outError = std::move(message);
+
+			return false;
+		}
+
+		return true;
+	}
+
 	bool resolve_library_dependencies(
 		const gmt::vector<ResolvedLibrary>& libraries,
 		DiagnosticsContext& diagnostics,
 		gmt::vector<const ResolvedLibrary*>& outLoadOrder)
 	{
+		// Validate required CoreVersion constraints for all candidate libraries first
+		bool allCoreValid = true;
+		for (const ResolvedLibrary& lib : libraries)
+		{
+			if (!validate_core_version(lib, diagnostics))
+				allCoreValid = false;
+		}
+
+		if (!allCoreValid)
+			return false;
+
 		// name -> libraries multimap, so multiple versions can coexist
 		gmt::unordered_multimap<gmt::wstring, const ResolvedLibrary*> librariesByName;
 		for (const ResolvedLibrary& lib : libraries)
@@ -324,6 +405,30 @@ void CompilationContext::add_lib(gmt::SharedLibrary library)
 	if (!library.is_loaded())
 		throw std::runtime_error("library is not loaded");
 
+	GetMetadataFunction getMetadata = library.get_function<GetMetadataFunction>(SHARD_STRINGIFY(SHARDLIB_GETMETADATA_FUNCNAME));
+	if (getMetadata == nullptr)
+	{
+		const std::filesystem::path& path = library.get_path();
+		if (path.empty())
+			throw std::runtime_error("library \"<UNKNOWN>\" does not export ShardLib_GetMetadata");
+
+		throw std::runtime_error(("library \"" + gmt::wide_to_utf8(path.wstring()) + "\" does not export ShardLib_GetMetadata").c_str());
+	}
+
+	ShardLibMetadata metadata;
+	getMetadata(metadata);
+
+	ResolvedLibrary resolvedLib;
+	resolvedLib.path = library.get_path();
+	resolvedLib.name = copy_or_empty(metadata.Name);
+	resolvedLib.description = copy_or_empty(metadata.Description);
+	resolvedLib.version = copy_or_empty(metadata.Version);
+	resolvedLib.coreVersion = copy_or_empty(metadata.CoreVersion);
+
+	gmt::wstring coreError;
+	if (!validate_core_version(resolvedLib, m_diagnostics, &coreError))
+		throw std::runtime_error(gmt::wide_to_utf8(coreError).c_str());
+
 	EntryPointFunction entryPoint = library.get_function<EntryPointFunction>(SHARD_STRINGIFY(SHARDLIB_ENTRYPOINT_FUNCNAME));
 	if (entryPoint == nullptr)
 	{
@@ -416,6 +521,16 @@ SyntaxTree& CompilationContext::get_syntax_tree()
 SemanticModel& CompilationContext::get_semantic_model()
 {
 	return m_model;
+}
+
+std::int64_t shard::get_corelib_version()
+{
+	return SHARDSCRIPT_VERSION_PACKED;
+}
+
+shard_string_t shard::get_corelib_version_string()
+{
+	return SHARDSCRIPT_WVERSION;
 }
 
 PragmaticModel& CompilationContext::get_pragmatic_model()

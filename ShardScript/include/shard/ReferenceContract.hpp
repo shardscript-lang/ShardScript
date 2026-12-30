@@ -3,11 +3,10 @@
 
 namespace shard
 {
-	// How far a value handed to a native callee travels: BORROWED_REFERENCE read/mutate
-	// only, INSTANCE_BOUNDED stored in the receiver, GLOBAL stored anywhere,
-	// RETURNED_ALIAS not stored by the callee, but may be returned as an alias in the
-	// call result so its escape follows the call result's escape. Managed code declares
-	// nothing; the sink analysis infers these from the body.
+	/// <summary>
+	/// Describes how far a value passed to a native callee may escape: read/mutate only,
+	/// retained inside the receiver, stored globally, or returned as an alias in the call result.
+	/// </summary>
 	enum class EscapeContract
 	{
 		BORROWED_REFERENCE,

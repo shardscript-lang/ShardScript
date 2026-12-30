@@ -21,13 +21,10 @@
 
 namespace shard
 {
-	// Infers the retention summary of every method body.
-	//
-	// The state is a sink set per value, not an escape level: a store adds an
-	// edge from the value to its container, a call substitutes the callee's
-	// summary, and a fixpoint propagates. Anything the pass does not understand
-	// is seeded with TOP, so a missed construct loses stack placement but never
-	// safety.
+	/// <summary>
+	/// Infers the retention summary of every method body using a per-value sink-set fixpoint.
+	/// Unknown constructs are seeded with TOP so analysis remains sound.
+	/// </summary>
 	class SHARD_API SinkAnalyzer final : public SemanticVisitor
 	{
 		struct Graph
@@ -42,7 +39,9 @@ namespace shard
 			gmt::vector<SinkSet> sinks;
 			gmt::vector<bool> topSeeds;
 
-			// container -> values that inherit its sinks (a retention edge)
+			/// <summary>
+			/// Retention edges from each container node to values that inherit its sinks.
+			/// </summary>
 			gmt::vector<std::size_t> baseDependentCounts;
 			gmt::vector<gmt::vector<std::int32_t>> dependents;
 
@@ -50,12 +49,19 @@ namespace shard
 			gmt::unordered_map<const ExpressionSyntax*, std::int32_t> sites;
 			gmt::unordered_map<SyntaxSymbol*, SinkSet> origins;
 
-			// nodes stored into a container field/element, mapped to that container's origin
+			/// <summary>
+			/// Nodes stored into a container field or element, mapped to that container's origin.
+			/// </summary>
 			gmt::unordered_map<std::int32_t, SinkSet> retainedIn;
-			// nodes returned from this body, checked against sinks/stores when deriving summary
+
+			/// <summary>
+			/// Nodes returned from this body, checked against sinks and stores when deriving the summary.
+			/// </summary>
 			gmt::vector<std::int32_t> returnNodes;
 
-			// the values the result may alias: THIS, PARAMETER(j), TOP, or none
+			/// <summary>
+			/// Values the call result may alias: THIS, PARAMETER(j), TOP, or none.
+			/// </summary>
 			SinkSet returnAliases;
 		};
 
@@ -69,7 +75,9 @@ namespace shard
 			bool extension = false;
 		};
 
-		// one value of an enclosing frame, reachable by symbol while a closure runs
+		/// <summary>
+		/// One value of an enclosing frame, reachable by symbol while a closure runs.
+		/// </summary>
 		struct ValueNode
 		{
 			Graph* graph = nullptr;

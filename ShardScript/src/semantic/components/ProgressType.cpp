@@ -31,6 +31,7 @@ namespace
 
 		const TypeShape* boxShape = handler.get_concrete_shape();
 		StructSymbol* boxType = boxShape != nullptr ? boxShape->get_base_type() : nullptr;
+
 		if (boxType == nullptr)
 			return;
 
@@ -100,6 +101,7 @@ namespace
 		self.get_field(valueField).write_float(value.as_float());
 
 		ObjectInstance handler = FieldView(self, handlerField).read();
+
 		if (handler.is_null())
 			return;
 
@@ -131,6 +133,7 @@ namespace
 		FieldSymbol* handlerField = static_cast<FieldSymbol*>(table.get_standard_type(StandardTypes::ProgressT_HandlerField));
 
 		ObjectInstance handler = FieldView(state.self(), handlerField).read();
+
 		if (handler.is_null())
 			return;
 

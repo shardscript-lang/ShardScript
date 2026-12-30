@@ -81039,4 +81039,14 @@ extern "C"
 			return SHARD_STATUS_ERROR_UNHANDLED_EXCEPTION;
 		}
 	}
+
+	SHARD_API int64_t shard_get_corelib_version(void)
+	{
+		return shard::get_corelib_version();
+	}
+
+	SHARD_API const wchar_t* shard_get_corelib_version_string(void)
+	{
+		return shard::get_corelib_version_string();
+	}
 }

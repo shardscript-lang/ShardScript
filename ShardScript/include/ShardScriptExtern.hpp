@@ -3564,6 +3564,8 @@ extern "C"
 	SHARD_API shard_status_t shard_DiagnosticsContext_get_diagnostic_at(shard_DiagnosticsContext_t self, size_t index, shard_Diagnostic_t* out_value);
 	SHARD_API shard_status_t shard_VirtualMachine_get_unhandled_message_w(shard_VirtualMachine_t self, wchar_t* buffer, size_t buffer_len, size_t* out_len);
 	SHARD_API shard_status_t shard_CompilationContext_add_libraries_w(shard_CompilationContext_t self, const wchar_t* const* paths, size_t count);
+	SHARD_API int64_t shard_get_corelib_version(void);
+	SHARD_API const wchar_t* shard_get_corelib_version_string(void);
 
 	// ========================================================================
 	// Value cleanup for boxed non-record and string results

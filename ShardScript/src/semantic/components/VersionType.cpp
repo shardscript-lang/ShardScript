@@ -13,11 +13,12 @@
 #include <shard/libframework/FuncCallState.hpp>
 #include <shard/runtime/VirtualMachine.hpp>
 
+#include <gmt/Containers.hpp>
+
 #include <array>
 #include <cstdint>
 #include <cwctype>
 #include <limits>
-#include <string>
 #include <string_view>
 
 using namespace shard;
@@ -39,8 +40,8 @@ namespace
 		std::int64_t major = 0;
 		std::int64_t minor = 0;
 		std::int64_t patch = 0;
-		std::wstring prerelease;
-		std::wstring buildMetadata;
+		gmt::wstring prerelease;
+		gmt::wstring buildMetadata;
 	};
 
 	VersionSymbols resolve_symbols(FuncCallState& state)
@@ -62,12 +63,32 @@ namespace
 		return ch >= L'0' && ch <= L'9';
 	}
 
+	bool is_ascii_alpha(wchar_t ch)
+	{
+		const bool isUpper = ch >= L'A' && ch <= L'Z';
+		const bool isLower = ch >= L'a' && ch <= L'z';
+		return isUpper || isLower;
+	}
+
 	bool is_ident_char(wchar_t ch)
 	{
-		return is_ascii_digit(ch)
-			|| (ch >= L'A' && ch <= L'Z')
-			|| (ch >= L'a' && ch <= L'z')
-			|| ch == L'-';
+		if (is_ascii_digit(ch) || is_ascii_alpha(ch))
+			return true;
+
+		return ch == L'-';
+	}
+
+	bool is_range_separator(wchar_t ch)
+	{
+		return std::iswspace(static_cast<wint_t>(ch)) != 0 || ch == L',';
+	}
+
+	bool has_negative_component(std::int64_t major, std::int64_t minor, std::int64_t patch)
+	{
+		if (major < 0 || minor < 0)
+			return true;
+
+		return patch < 0;
 	}
 
 	bool is_all_digits(std::wstring_view text)
@@ -80,16 +101,19 @@ namespace
 			if (!is_ascii_digit(ch))
 				return false;
 		}
+
 		return true;
 	}
 
 	std::wstring_view trim_ws(std::wstring_view text)
 	{
 		std::size_t start = 0;
+
 		while (start < text.size() && std::iswspace(static_cast<wint_t>(text[start])) != 0)
 			++start;
 
 		std::size_t end = text.size();
+
 		while (end > start && std::iswspace(static_cast<wint_t>(text[end - 1])) != 0)
 			--end;
 
@@ -102,6 +126,7 @@ namespace
 			return true;
 
 		std::size_t pos = 0;
+
 		while (true)
 		{
 			std::size_t dot = text.find(L'.', pos);
@@ -113,15 +138,20 @@ namespace
 				return false;
 
 			bool allDigits = true;
+
 			for (wchar_t ch : part)
 			{
 				if (!is_ident_char(ch))
 					return false;
+
 				if (!is_ascii_digit(ch))
 					allDigits = false;
 			}
 
-			if (forbidNumericLeadingZero && allDigits && part.size() > 1 && part[0] == L'0')
+			const bool hasLeadingZero = part.size() > 1 && part[0] == L'0';
+			const bool numericLeadingZero = allDigits && hasLeadingZero;
+
+			if (forbidNumericLeadingZero && numericLeadingZero)
 				return false;
 
 			if (dot == std::wstring_view::npos)
@@ -155,6 +185,7 @@ namespace
 		while (pos < text.size() && is_ascii_digit(text[pos]))
 		{
 			const std::int64_t digit = static_cast<std::int64_t>(text[pos] - L'0');
+
 			if (value > (maxVal - digit) / 10)
 				return false;
 
@@ -173,6 +204,7 @@ namespace
 	bool parse_version_string(std::wstring_view raw, VersionData& out)
 	{
 		const std::wstring_view input = trim_ws(raw);
+
 		if (input.empty())
 			return false;
 
@@ -186,6 +218,7 @@ namespace
 
 		if (pos >= input.size() || input[pos] != L'.')
 			return false;
+
 		++pos;
 
 		if (!parse_non_negative_component(input, pos, minor))
@@ -204,6 +237,7 @@ namespace
 
 		if (input[pos] != L'.')
 			return false;
+
 		++pos;
 
 		if (!parse_non_negative_component(input, pos, patch))
@@ -231,6 +265,7 @@ namespace
 		{
 			++pos;
 			buildMetadata = input.substr(pos);
+
 			if (buildMetadata.empty() || !is_valid_build_metadata(buildMetadata))
 				return false;
 
@@ -254,6 +289,7 @@ namespace
 			return {};
 
 		ObjectInstance strObj = FieldView(instance, field).read();
+
 		if (strObj.is_null())
 			return {};
 
@@ -263,6 +299,7 @@ namespace
 	VersionData read_version(ObjectInstance instance, const VersionSymbols& sym)
 	{
 		VersionData data;
+
 		if (instance.is_null())
 			return data;
 
@@ -305,6 +342,7 @@ namespace
 		// SemVer 2.0.0 §11.3: a pre-release version has lower precedence than a normal version
 		if (left.empty())
 			return 1;
+
 		if (right.empty())
 			return -1;
 
@@ -345,8 +383,10 @@ namespace
 
 			if (endL && endR)
 				return 0;
+
 			if (endL)
 				return -1;
+
 			if (endR)
 				return 1;
 
@@ -373,8 +413,10 @@ namespace
 	{
 		if (left.is_null() && right.is_null())
 			return 0;
+
 		if (left.is_null())
 			return -1;
+
 		if (right.is_null())
 			return 1;
 
@@ -382,7 +424,7 @@ namespace
 		return compare_versions(read_version(left, sym), read_version(right, sym));
 	}
 
-	void append_int(std::wstring& out, std::int64_t value)
+	void append_int(gmt::wstring& out, std::int64_t value)
 	{
 		wchar_t buffer[32];
 		std::uint64_t u = value < 0
@@ -409,9 +451,9 @@ namespace
 		out.append(p, static_cast<std::size_t>((buffer + 32) - p));
 	}
 
-	std::wstring format_version(const VersionData& data)
+	gmt::wstring format_version(const VersionData& data)
 	{
-		std::wstring out;
+		gmt::wstring out;
 		out.reserve(32 + data.prerelease.size() + data.buildMetadata.size());
 		append_int(out, data.major);
 		out.push_back(L'.');
@@ -436,61 +478,64 @@ namespace
 
 	enum class RangeOp
 	{
-		Equal,
-		Greater,
-		GreaterOrEqual,
-		Less,
-		LessOrEqual,
-		Compatible,
-		Approximately,
+		EQUAL,
+		GREATER,
+		GREATER_OR_EQUAL,
+		LESS,
+		LESS_OR_EQUAL,
+		COMPATIBLE,
+		APPROXIMATELY,
 	};
 
 	bool evaluate_range_constraint(const VersionData& version, std::wstring_view token, bool& valid)
 	{
 		token = trim_ws(token);
+
 		if (token.empty())
 		{
 			valid = false;
 			return false;
 		}
 
-		RangeOp op = RangeOp::Equal;
+		RangeOp op = RangeOp::EQUAL;
 		std::size_t pos = 0;
 
 		if (token[pos] == L'^')
 		{
-			op = RangeOp::Compatible;
+			op = RangeOp::COMPATIBLE;
 			++pos;
 		}
 		else if (token[pos] == L'~')
 		{
-			op = RangeOp::Approximately;
+			op = RangeOp::APPROXIMATELY;
 			++pos;
 		}
 		else if (token[pos] == L'>')
 		{
 			++pos;
+
 			if (pos < token.size() && token[pos] == L'=')
 			{
-				op = RangeOp::GreaterOrEqual;
+				op = RangeOp::GREATER_OR_EQUAL;
 				++pos;
 			}
 			else
 			{
-				op = RangeOp::Greater;
+				op = RangeOp::GREATER;
 			}
 		}
 		else if (token[pos] == L'<')
 		{
 			++pos;
+
 			if (pos < token.size() && token[pos] == L'=')
 			{
-				op = RangeOp::LessOrEqual;
+				op = RangeOp::LESS_OR_EQUAL;
 				++pos;
 			}
 			else
 			{
-				op = RangeOp::Less;
+				op = RangeOp::LESS;
 			}
 		}
 		else if (token[pos] == L'=')
@@ -499,6 +544,7 @@ namespace
 		}
 
 		VersionData target;
+
 		if (!parse_version_string(token.substr(pos), target))
 		{
 			valid = false;
@@ -509,22 +555,22 @@ namespace
 
 		switch (op)
 		{
-			case RangeOp::Equal:
+			case RangeOp::EQUAL:
 				return compare_versions(version, target) == 0;
 
-			case RangeOp::Greater:
+			case RangeOp::GREATER:
 				return compare_versions(version, target) > 0;
 
-			case RangeOp::GreaterOrEqual:
+			case RangeOp::GREATER_OR_EQUAL:
 				return compare_versions(version, target) >= 0;
 
-			case RangeOp::Less:
+			case RangeOp::LESS:
 				return compare_versions(version, target) < 0;
 
-			case RangeOp::LessOrEqual:
+			case RangeOp::LESS_OR_EQUAL:
 				return compare_versions(version, target) <= 0;
 
-			case RangeOp::Compatible:
+			case RangeOp::COMPATIBLE:
 			{
 				if (compare_versions(version, target) < 0)
 					return false;
@@ -534,10 +580,12 @@ namespace
 				upper.buildMetadata.clear();
 
 				constexpr std::int64_t maxVal = std::numeric_limits<std::int64_t>::max();
+
 				if (target.major > 0)
 				{
 					if (target.major == maxVal)
 						return true;
+
 					upper.major = target.major + 1;
 					upper.minor = 0;
 					upper.patch = 0;
@@ -546,6 +594,7 @@ namespace
 				{
 					if (target.minor == maxVal)
 						return true;
+
 					upper.minor = target.minor + 1;
 					upper.patch = 0;
 				}
@@ -553,18 +602,20 @@ namespace
 				{
 					if (target.patch == maxVal)
 						return true;
+
 					upper.patch = target.patch + 1;
 				}
 
 				return compare_versions(version, upper) < 0;
 			}
 
-			case RangeOp::Approximately:
+			case RangeOp::APPROXIMATELY:
 			{
 				if (compare_versions(version, target) < 0)
 					return false;
 
 				constexpr std::int64_t maxVal = std::numeric_limits<std::int64_t>::max();
+
 				if (target.minor == maxVal)
 					return true;
 
@@ -592,6 +643,7 @@ namespace
 	{
 		const std::int64_t major = state.get_integer_argument(1);
 		const std::int64_t minor = state.get_integer_argument(2);
+
 		if (major < 0 || minor < 0)
 		{
 			state.throw_argument_out_of_range(L"Version components cannot be negative.");
@@ -609,7 +661,8 @@ namespace
 		const std::int64_t major = state.get_integer_argument(1);
 		const std::int64_t minor = state.get_integer_argument(2);
 		const std::int64_t patch = state.get_integer_argument(3);
-		if (major < 0 || minor < 0 || patch < 0)
+
+		if (has_negative_component(major, minor, patch))
 		{
 			state.throw_argument_out_of_range(L"Version components cannot be negative.");
 			return;
@@ -627,13 +680,15 @@ namespace
 		const std::int64_t major = state.get_integer_argument(1);
 		const std::int64_t minor = state.get_integer_argument(2);
 		const std::int64_t patch = state.get_integer_argument(3);
-		if (major < 0 || minor < 0 || patch < 0)
+
+		if (has_negative_component(major, minor, patch))
 		{
 			state.throw_argument_out_of_range(L"Version components cannot be negative.");
 			return;
 		}
 
 		std::wstring_view pre;
+
 		if (!state.get_argument(4).is_null())
 			pre = state.get_string_argument(4);
 
@@ -656,17 +711,20 @@ namespace
 		const std::int64_t major = state.get_integer_argument(1);
 		const std::int64_t minor = state.get_integer_argument(2);
 		const std::int64_t patch = state.get_integer_argument(3);
-		if (major < 0 || minor < 0 || patch < 0)
+
+		if (has_negative_component(major, minor, patch))
 		{
 			state.throw_argument_out_of_range(L"Version components cannot be negative.");
 			return;
 		}
 
 		std::wstring_view pre;
+
 		if (!state.get_argument(4).is_null())
 			pre = state.get_string_argument(4);
 
 		std::wstring_view meta;
+
 		if (!state.get_argument(5).is_null())
 			meta = state.get_string_argument(5);
 
@@ -700,6 +758,7 @@ namespace
 		}
 
 		VersionData data;
+
 		if (!parse_version_string(state.get_string_argument(1), data))
 		{
 			state.throw_format(L"Invalid semantic version string.");
@@ -733,6 +792,7 @@ namespace
 	{
 		const VersionSymbols sym = resolve_symbols(state);
 		ObjectInstance strObj = FieldView(state.self(), sym.prereleaseField).read();
+
 		if (strObj.is_null())
 			state.set_return_string(L"");
 		else
@@ -743,6 +803,7 @@ namespace
 	{
 		const VersionSymbols sym = resolve_symbols(state);
 		ObjectInstance strObj = FieldView(state.self(), sym.buildMetadataField).read();
+
 		if (strObj.is_null())
 			state.set_return_string(L"");
 		else
@@ -766,6 +827,7 @@ namespace
 		}
 
 		VersionData data;
+
 		if (!parse_version_string(state.get_string_argument(0), data))
 		{
 			state.throw_format(L"Invalid semantic version string.");
@@ -784,6 +846,7 @@ namespace
 		}
 
 		VersionData data;
+
 		if (!parse_version_string(state.get_string_argument(0), data))
 		{
 			state.set_return(ObjectInstance::null());
@@ -804,6 +867,7 @@ namespace
 	void version_to_string_fields(FuncCallState& state)
 	{
 		const std::int64_t fieldCount = state.get_integer_argument(1);
+
 		if (fieldCount < 0 || fieldCount > 3)
 		{
 			state.throw_argument_out_of_range(L"Version fieldCount must be between 0 and 3.");
@@ -817,7 +881,7 @@ namespace
 		}
 
 		const VersionData data = read_version(state.self(), resolve_symbols(state));
-		std::wstring out;
+		gmt::wstring out;
 		append_int(out, data.major);
 
 		if (fieldCount >= 2)
@@ -848,7 +912,7 @@ namespace
 		std::uint64_t hash = 0xCBF29CE484222325ULL;
 		auto mix_u64 = [&](std::uint64_t v)
 		{
-			for (int shift = 0; shift < 64; shift += 8)
+			for (std::uint32_t shift = 0; shift < 64; shift += 8)
 			{
 				hash ^= (v >> shift) & 0xFFULL;
 				hash *= 0x100000001B3ULL;
@@ -871,6 +935,7 @@ namespace
 	void version_equals_exact(FuncCallState& state)
 	{
 		ObjectInstance other = state.get_argument(1);
+
 		if (other.is_null())
 		{
 			state.set_return_boolean(false);
@@ -881,13 +946,11 @@ namespace
 		const VersionData left = read_version(state.self(), sym);
 		const VersionData right = read_version(other, sym);
 
-		const bool equal = left.major == right.major
-			&& left.minor == right.minor
-			&& left.patch == right.patch
-			&& left.prerelease == right.prerelease
-			&& left.buildMetadata == right.buildMetadata;
+		const bool majorMinorEqual = left.major == right.major && left.minor == right.minor;
+		const bool coreEqual = majorMinorEqual && left.patch == right.patch;
+		const bool suffixEqual = left.prerelease == right.prerelease && left.buildMetadata == right.buildMetadata;
 
-		state.set_return_boolean(equal);
+		state.set_return_boolean(coreEqual && suffixEqual);
 	}
 
 	void version_clone(FuncCallState& state)
@@ -899,6 +962,7 @@ namespace
 	void version_next_major(FuncCallState& state)
 	{
 		VersionData data = read_version(state.self(), resolve_symbols(state));
+
 		if (data.major == std::numeric_limits<std::int64_t>::max())
 		{
 			state.throw_overflow(L"Version major component overflow.");
@@ -916,6 +980,7 @@ namespace
 	void version_next_minor(FuncCallState& state)
 	{
 		VersionData data = read_version(state.self(), resolve_symbols(state));
+
 		if (data.minor == std::numeric_limits<std::int64_t>::max())
 		{
 			state.throw_overflow(L"Version minor component overflow.");
@@ -932,6 +997,7 @@ namespace
 	void version_next_patch(FuncCallState& state)
 	{
 		VersionData data = read_version(state.self(), resolve_symbols(state));
+
 		if (data.patch == std::numeric_limits<std::int64_t>::max())
 		{
 			state.throw_overflow(L"Version patch component overflow.");
@@ -947,6 +1013,7 @@ namespace
 	void version_with_prerelease(FuncCallState& state)
 	{
 		std::wstring_view pre;
+
 		if (!state.get_argument(1).is_null())
 			pre = state.get_string_argument(1);
 
@@ -964,6 +1031,7 @@ namespace
 	void version_with_build_metadata(FuncCallState& state)
 	{
 		std::wstring_view meta;
+
 		if (!state.get_argument(1).is_null())
 			meta = state.get_string_argument(1);
 
@@ -995,18 +1063,20 @@ namespace
 
 		while (start < expr.size())
 		{
-			while (start < expr.size() && (std::iswspace(static_cast<wint_t>(expr[start])) != 0 || expr[start] == L','))
+			while (start < expr.size() && is_range_separator(expr[start]))
 				++start;
 
 			if (start >= expr.size())
 				break;
 
 			std::size_t end = start;
-			while (end < expr.size() && std::iswspace(static_cast<wint_t>(expr[end])) == 0 && expr[end] != L',')
+
+			while (end < expr.size() && !is_range_separator(expr[end]))
 				++end;
 
 			bool valid = false;
 			const bool ok = evaluate_range_constraint(version, expr.substr(start, end - start), valid);
+
 			if (!valid)
 			{
 				state.throw_format(L"Invalid semantic version range expression.");

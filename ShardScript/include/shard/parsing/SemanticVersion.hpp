@@ -3,19 +3,20 @@
 
 #include <gmt/Containers.hpp>
 
+#include <cstdint>
 #include <optional>
-#include <string>
-#include <vector>
 
 namespace shard::semver
 {
-	// A semantic version Major.Minor.Patch with an optional prerelease string;
-	// build metadata is not modeled
+	/// <summary>
+	/// A semantic version Major.Minor.Patch with an optional prerelease string.
+	/// Build metadata is accepted during parsing and ignored in comparisons.
+	/// </summary>
 	struct SemanticVersion
 	{
-		int major = 0;
-		int minor = 0;
-		int patch = 0;
+		std::int32_t major = 0;
+		std::int32_t minor = 0;
+		std::int32_t patch = 0;
 		gmt::wstring prerelease;
 
 		bool operator==(const SemanticVersion& other) const;
@@ -26,24 +27,28 @@ namespace shard::semver
 		bool operator>=(const SemanticVersion& other) const;
 	};
 
-	// Parses "MAJOR.MINOR.PATCH" or "MAJOR.MINOR.PATCH-prerelease"
+	/// <summary>
+	/// Parses a semantic version string such as "1.2.3", "1.2.3-alpha.1", or "1.2.3+build".
+	/// </summary>
 	SHARD_API std::optional<SemanticVersion> parse_version(const gmt::wstring& text);
 
-	// A version range expression such as "1.2.3", "^1.2.3", ">=1.0.0 <2.0.0"
-	class SHARD_API VersionExpression
+	/// <summary>
+	/// A version range expression such as "1.2.3", "^1.2.3", ">=1.0.0 <2.0.0", or "^0.6.0 || ^0.7.0".
+	/// </summary>
+	class SHARD_API VersionExpression final
 	{
 	public:
 		struct Constraint
 		{
 			enum class Operator
 			{
-				Equal,          // = or no operator (exact)
-				Greater,        // >
-				GreaterOrEqual, // >=
-				Less,           // <
-				LessOrEqual,    // <=
-				Compatible,     // ^
-				Approximately   // ~
+				Equal,
+				Greater,
+				GreaterOrEqual,
+				Less,
+				LessOrEqual,
+				Compatible,
+				Approximately
 			};
 
 			Operator op = Operator::Equal;
@@ -51,7 +56,7 @@ namespace shard::semver
 		};
 
 	private:
-		gmt::vector<Constraint> m_constraints;
+		gmt::vector<gmt::vector<Constraint>> m_groups;
 
 		VersionExpression() = default;
 
