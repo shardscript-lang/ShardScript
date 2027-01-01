@@ -3,7 +3,7 @@ using stdio;
 struct CustomError : IThrowable
 {
     private storedMessage: string;
-    private storedTrace: string;
+    private storedTrace: StackTrace;
 
     public message -> string
     {
@@ -11,7 +11,7 @@ struct CustomError : IThrowable
         set => storedMessage = value;
     }
 
-    public stackTrace -> string
+    public stackTrace -> StackTrace
     {
         get => storedTrace;
         set => storedTrace = value;
@@ -20,11 +20,13 @@ struct CustomError : IThrowable
     new()
     {
         storedMessage = "Unexpected error occured";
+        storedTrace = new StackTrace();
     }
 
     new(msg: string)
     {
         storedMessage = msg;
+        storedTrace = new StackTrace();
     }
 }
 

@@ -26,7 +26,7 @@ func Main() -> void
     catch error: RuntimeException
     {
         println(error.stackTrace);
-        error.stackTrace = "custom";
-        println(error.stackTrace);
+        error.stackTrace = new StackTrace();
+        println(error.stackTrace.count);
     }
 }

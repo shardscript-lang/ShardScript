@@ -56,6 +56,14 @@ namespace
 
 void SymbolTable::resolve_interfaces()
 {
+	// StackTrace shell created before IThrowable so IThrowable.stackTrace can
+	// reference it; resolve_stack_trace() populates its members afterward.
+	StructSymbol* stackTraceType = m_arena.emplace_obj<StructSymbol>(L"StackTrace", SyntaxKind::StructDeclaration, m_rootNamespace);
+	stackTraceType->set_accesibility(ACS_PUBLIC);
+	stackTraceType->set_linking(LINK_INSTANCE);
+	m_rootNamespace->members.push_back(stackTraceType);
+	set_standard_type(StandardTypes::StackTrace, stackTraceType);
+
 	// IThrowable
 	{
 		InterfaceSymbol* throwable = m_arena.emplace_obj<InterfaceSymbol>(L"IThrowable", m_rootNamespace);
@@ -66,13 +74,13 @@ void SymbolTable::resolve_interfaces()
 		message->set_linking(LINK_INSTANCE);
 
 		PropertySymbol* stackTrace = m_arena.emplace_obj<PropertySymbol>(L"stackTrace", SyntaxKind::PropertyDeclaration, throwable);
-		stackTrace->set_return_type(m_string);
+		stackTrace->set_return_type(stackTraceType);
 		stackTrace->set_accesibility(ACS_PUBLIC);
 		stackTrace->set_linking(LINK_INSTANCE);
 
 		AccessorSymbol* messageGetter = make_virtual_getter(*this, message, m_string);
-		AccessorSymbol* stackTraceGetter = make_virtual_getter(*this, stackTrace, m_string);
-		AccessorSymbol* stackTraceSetter = make_virtual_setter(*this, stackTrace, m_string);
+		AccessorSymbol* stackTraceGetter = make_virtual_getter(*this, stackTrace, stackTraceType);
+		AccessorSymbol* stackTraceSetter = make_virtual_setter(*this, stackTrace, stackTraceType);
 
 		throwable->properties.push_back(message);
 		throwable->properties.push_back(stackTrace);

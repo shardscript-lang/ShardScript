@@ -196,8 +196,7 @@ namespace shard
 
 		void throw_value(CallStackFrame* frame, ObjectInstance value);
 		void propagate_exception(CallStackFrame* into, ObjectInstance exception);
-		gmt::wstring build_stack_trace(CallStackFrame* frame) const;
-		void inject_stack_trace(ObjectInstance exception, CallStackFrame* frame);
+		void assign_stack_trace(ObjectInstance exception, CallStackFrame* frame);
 
 		// ---- async -------------------------------------------------------------
 

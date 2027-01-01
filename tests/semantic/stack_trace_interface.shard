@@ -14,7 +14,7 @@ func Main() -> void
     catch error: IThrowable
     {
         println(error.stackTrace);
-        error.stackTrace = "iface";
-        println(error.stackTrace);
+        error.stackTrace = new StackTrace();
+        println(error.stackTrace.count);
     }
 }

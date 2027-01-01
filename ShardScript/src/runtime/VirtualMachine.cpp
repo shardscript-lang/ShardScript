@@ -43,6 +43,11 @@
 
 using namespace shard;
 
+namespace shard
+{
+	ObjectInstance capture_stack_trace(VirtualMachine& vm, CallStackFrame* startFrame);
+}
+
 namespace
 {
 	std::size_t native_argument_count(MethodSymbol* method)
@@ -454,111 +459,49 @@ void VirtualMachine::throw_value(CallStackFrame* frame, ObjectInstance value)
 		std::memcpy(payload.get_memory(), &scratch, shape->get_size());
 	}
 
-	inject_stack_trace(payload, frame);
+	assign_stack_trace(payload, frame);
 	propagate_exception(frame, payload);
 }
 
-gmt::wstring VirtualMachine::build_stack_trace(CallStackFrame* frame) const
-{
-	gmt::wstring trace;
-
-	for (CallStackFrame* current = frame; current != nullptr; current = current->get_previous())
-	{
-		MethodSymbol* method = current->get_method();
-		if (method == nullptr)
-			continue;
-
-		// a native frame is engine code, not a script frame
-		const CallingConvention convention = method->get_calling_convention();
-		if (convention == CallingConvention::NativeSync
-			|| convention == CallingConvention::NativeAsync
-			|| convention == CallingConvention::CDecl)
-			continue;
-
-		trace.append(L"    at ");
-		trace.append(method->get_full_name());
-		trace.append(L"\n");
-	}
-
-	if (!trace.empty())
-		trace.shrink_to_fit();
-
-	return trace;
-}
-
-void VirtualMachine::inject_stack_trace(ObjectInstance exception, CallStackFrame* frame)
+void VirtualMachine::assign_stack_trace(ObjectInstance exception, CallStackFrame* frame)
 {
 	if ((exception == nullptr) || (exception.get_shape() == nullptr))
 		return;
 
 	const TypeShape* shape = exception.get_shape();
+
 	if (!shape->is_reference())
 		return;
 
 	StructSymbol* baseType = shape->get_base_type();
+
 	if (baseType == nullptr)
 		return;
 
 	SymbolTable& table = m_model.get_table();
 	StructSymbol* throwableType = static_cast<StructSymbol*>(table.get_standard_type(StandardTypes::IThrowable));
+
+	// Do not capture or build a StackTrace if the thrown value is not IThrowable
 	if (!is_instance_of(shape, throwableType))
 		return;
 
-	gmt::wstring trace = build_stack_trace(frame);
-	if (trace.empty())
+	SyntaxSymbol* interfaceSetter = table.get_standard_type(StandardTypes::IThrowable_setStackTrace);
+
+	if ((interfaceSetter == nullptr) || !interfaceSetter->is_method())
 		return;
 
-	// the standard exceptions expose a dedicated backing field; other
-	// implementations are traced through the interface property setter
-	FieldSymbol* stackTraceField = nullptr;
-	if (baseType == table.get_standard_type(StandardTypes::RuntimeException))
-	{
-		stackTraceField = static_cast<FieldSymbol*>(table.get_standard_type(StandardTypes::RuntimeException_StackTraceField));
-	}
-	else if (baseType == table.get_standard_type(StandardTypes::UndefinedBehaviour))
-	{
-		stackTraceField = static_cast<FieldSymbol*>(table.get_standard_type(StandardTypes::UndefinedBehaviour_StackTraceField));
-	}
-	else
-	{
-		for (FieldSymbol* field : baseType->fields)
-		{
-			if (field == nullptr)
-				continue;
+	AccessorSymbol* setter = static_cast<AccessorSymbol*>(interfaceSetter);
 
-			if (field->get_name() == L"_stackTrace")
-			{
-				stackTraceField = field;
-				break;
-			}
-		}
-	}
-
-	AccessorSymbol* setter = nullptr;
-	if (stackTraceField == nullptr)
-	{
-		SyntaxSymbol* interfaceSetter = table.get_standard_type(StandardTypes::IThrowable_setStackTrace);
-		if ((interfaceSetter == nullptr) || !interfaceSetter->is_method())
-			return;
-
-		setter = static_cast<AccessorSymbol*>(interfaceSetter);
-	}
-
-	// the allocations below may trigger a collection; keep the exception alive
+	// The allocations below may trigger a collection; keep exception and trace alive
 	m_collector.add_root(exception);
-	ObjectInstance traceString = create_string(trace);
+	ObjectInstance trace = capture_stack_trace(*this, frame);
+	m_collector.add_root(trace);
 
-	if (stackTraceField != nullptr)
-	{
-		exception.set_field(stackTraceField, traceString);
-	}
-	else
-	{
-		ObjectInstance arguments[2] = { exception, traceString };
-		ObjectInstance ignored;
-		try_invoke(setter, std::span<const ObjectInstance>(arguments, 2), ignored);
-	}
+	ObjectInstance arguments[2] = { exception, trace };
+	ObjectInstance ignored;
+	try_invoke(setter, std::span<const ObjectInstance>(arguments, 2), ignored);
 
+	m_collector.remove_root(trace);
 	m_collector.remove_root(exception);
 }
 
@@ -595,28 +538,25 @@ ObjectInstance VirtualMachine::build_exception(StructSymbol* exceptionType, std:
 	m_collector.add_root(exception);
 
 	FieldSymbol* messageField = nullptr;
-	FieldSymbol* stackTraceField = nullptr;
+
 	for (FieldSymbol* field : exceptionType->fields)
 	{
 		if (field == nullptr)
 			continue;
 
-		const std::wstring_view fieldName = field->get_name();
-		if (fieldName == L"_message")
+		if (field->get_name() == L"_message")
+		{
 			messageField = field;
-		else if (fieldName == L"_stackTrace")
-			stackTraceField = field;
+			break;
+		}
 	}
 
 	if (messageField != nullptr)
 		exception.set_field(messageField, create_string(message));
 
-	if (stackTraceField != nullptr)
-		exception.set_field(stackTraceField, create_string(L""));
-
 	m_collector.remove_root(exception);
 
-	inject_stack_trace(exception, m_currentFrame);
+	assign_stack_trace(exception, m_currentFrame);
 
 	return exception;
 }

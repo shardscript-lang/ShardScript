@@ -690,6 +690,25 @@ namespace shard
 	{
 		return sizeof(StackTraceStorage);
 	}
+
+	ObjectInstance capture_stack_trace(VirtualMachine& vm, CallStackFrame* startFrame)
+	{
+		SemanticModel& model = vm.get_model();
+		SymbolTable& table = model.get_table();
+		StructSymbol* traceType = static_cast<StructSymbol*>(table.get_standard_type(StandardTypes::StackTrace));
+		const TypeShape* shape = vm.get_pragmatic().find_or_create_type_shape(model, traceType);
+
+		ObjectInstance instance = vm.get_collector().allocate_instance(shape);
+		StackTraceStorage* storage = storage_of(instance);
+
+		if (storage != nullptr)
+		{
+			reset_storage(storage);
+			capture_frames(*storage, startFrame, table);
+		}
+
+		return instance;
+	}
 }
 
 void SymbolTable::resolve_stack_trace()
@@ -770,16 +789,12 @@ void SymbolTable::resolve_stack_trace()
 	NullableTypeSymbol* nullableFrame = find_or_create_nullable_type(frameType);
 
 	// ---- StackTrace : IPrintable, IEnumerable<StackFrame> ------------------
-	StructSymbol* traceType = nullptr;
+	StructSymbol* traceType = static_cast<StructSymbol*>(get_standard_type(StandardTypes::StackTrace));
 	{
-		SymbolBuilder<StructSymbol> builder(*this, L"StackTrace", m_rootNamespace);
-		traceType = builder.get();
-		traceType->set_accesibility(ACS_PUBLIC);
-		traceType->set_linking(LINK_INSTANCE);
+		SymbolBuilder<StructSymbol> builder(*this, traceType);
 
 		builder.implements(printable);
 		builder.implements(iEnumerableFrame);
-		set_standard_type(StandardTypes::StackTrace, traceType);
 
 		builder.add_constructor(ACS_PUBLIC)
 			.set_instance_escape(ESC_BORROW)

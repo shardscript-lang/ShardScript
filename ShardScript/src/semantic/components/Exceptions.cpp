@@ -12,6 +12,8 @@
 #include <shard/libframework/FuncCallState.hpp>
 #include <shard/runtime/VirtualMachine.hpp>
 
+#include <cstring>
+
 using namespace shard;
 
 namespace
@@ -29,8 +31,24 @@ namespace
 
 	void exception_stack_trace_get(FuncCallState& context)
 	{
-		ObjectInstance slot = context.get_argument(0).get_field(EXCEPTION_STACK_TRACE_SLOT);
-		context.set_return(ObjectInstance(slot.get_shape(), slot.as_pointer()));
+		ObjectInstance self = context.get_argument(0);
+		ObjectInstance slot = self.get_field(EXCEPTION_STACK_TRACE_SLOT);
+		ObjectInstance current(slot.get_shape(), slot.as_pointer());
+
+		if (current != nullptr)
+		{
+			context.set_return(current);
+			return;
+		}
+
+		// Lazily materialize an empty StackTrace for unthrown exceptions
+		SymbolTable& table = context.get_vm().get_model().get_table();
+		StructSymbol* traceType = static_cast<StructSymbol*>(table.get_standard_type(StandardTypes::StackTrace));
+		const TypeShape* shape = context.get_type_shape(traceType);
+		ObjectInstance emptyTrace = context.get_vm().get_collector().allocate_instance(shape);
+		std::memset(emptyTrace.get_memory(), 0, shape->get_size());
+		self.set_field(EXCEPTION_STACK_TRACE_SLOT, emptyTrace);
+		context.set_return(emptyTrace);
 	}
 
 	void exception_stack_trace_set(FuncCallState& context)
@@ -45,7 +63,7 @@ namespace
 			return;
 
 		self.set_field(EXCEPTION_MESSAGE_SLOT, context.get_vm().create_string(L""));
-		self.set_field(EXCEPTION_STACK_TRACE_SLOT, context.get_vm().create_string(L""));
+		self.set_field(EXCEPTION_STACK_TRACE_SLOT, ObjectInstance::null());
 	}
 
 	void exception_ctor_message(FuncCallState& context)
@@ -59,13 +77,13 @@ namespace
 			message = context.get_vm().create_string(L"");
 
 		self.set_field(EXCEPTION_MESSAGE_SLOT, message);
-		self.set_field(EXCEPTION_STACK_TRACE_SLOT, context.get_vm().create_string(L""));
+		self.set_field(EXCEPTION_STACK_TRACE_SLOT, ObjectInstance::null());
 	}
 
-	FieldSymbol* make_backing_field(SymbolTable& table, StructSymbol* owner, const wchar_t* name)
+	FieldSymbol* make_backing_field(SymbolTable& table, StructSymbol* owner, const wchar_t* name, StructSymbol* type)
 	{
 		FieldSymbol* field = table.emplace<FieldSymbol>(name, owner);
-		field->set_return_type(table.get_string_primitive());
+		field->set_return_type(type);
 		field->set_accesibility(ACS_PRIVATE);
 		field->set_linking(LINK_INSTANCE);
 
@@ -73,15 +91,15 @@ namespace
 		return field;
 	}
 
-	void make_throwable_property(SymbolTable& table, StructSymbol* owner, const wchar_t* name, FuncHandler getterCallback, FuncHandler setterCallback = nullptr)
+	void make_throwable_property(SymbolTable& table, StructSymbol* owner, const wchar_t* name, StructSymbol* type, FuncHandler getterCallback, FuncHandler setterCallback = nullptr)
 	{
 		PropertySymbol* property = table.emplace<PropertySymbol>(name, SyntaxKind::PropertyDeclaration, owner);
-		property->set_return_type(table.get_string_primitive());
+		property->set_return_type(type);
 		property->set_accesibility(ACS_PUBLIC);
 		property->set_linking(LINK_INSTANCE);
 
 		AccessorSymbol* getter = table.emplace<AccessorSymbol>(L"get", property);
-		getter->set_return_type(table.get_string_primitive());
+		getter->set_return_type(type);
 		getter->set_linking(LINK_INSTANCE);
 		getter->set_accesibility(ACS_PUBLIC);
 		getter->set_calling_convention(CallingConvention::NativeSync);
@@ -101,7 +119,7 @@ namespace
 			setter->set_effects_computed(true);
 
 			ParameterSymbol* value = table.emplace<ParameterSymbol>(L"value", setter);
-			value->set_type(table.get_string_primitive());
+			value->set_type(type);
 			setter->on_symbol_declared(value);
 
 			property->set_setter(setter);
@@ -133,11 +151,14 @@ namespace
 	{
 		exception->interfaces.push_back(throwable);
 
-		FieldSymbol* messageField = make_backing_field(table, exception, L"_message");
-		FieldSymbol* stackTraceField = make_backing_field(table, exception, L"_stackTrace");
+		StructSymbol* stringType = table.get_string_primitive();
+		StructSymbol* stackTraceType = static_cast<StructSymbol*>(table.get_standard_type(StandardTypes::StackTrace));
 
-		make_throwable_property(table, exception, L"message", &exception_message_get);
-		make_throwable_property(table, exception, L"stackTrace", &exception_stack_trace_get, &exception_stack_trace_set);
+		FieldSymbol* messageField = make_backing_field(table, exception, L"_message", stringType);
+		FieldSymbol* stackTraceField = make_backing_field(table, exception, L"_stackTrace", stackTraceType);
+
+		make_throwable_property(table, exception, L"message", stringType, &exception_message_get);
+		make_throwable_property(table, exception, L"stackTrace", stackTraceType, &exception_stack_trace_get, &exception_stack_trace_set);
 		make_exception_constructors(table, exception);
 
 		return { exception, messageField, stackTraceField };
