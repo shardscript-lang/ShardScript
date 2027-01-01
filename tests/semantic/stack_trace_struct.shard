@@ -31,6 +31,17 @@ func deep_capture(depth: int) -> StackTrace
     return deep_capture(depth - 1);
 }
 
+func count_via_interface(seq: IEnumerable<StackFrame>) -> int
+{
+    n := 0;
+    for frame in seq
+    {
+        n = n + 1;
+    }
+
+    return n;
+}
+
 func Main() -> void
 {
     failures := 0;
@@ -41,6 +52,13 @@ func Main() -> void
     failures = failures + check(empty.isEmpty, "empty.isEmpty");
     failures = failures + check(empty.to_string() == "", "empty.to_string() == empty");
     failures = failures + check(StackTrace.inlineCapacity == 16, "inlineCapacity == 16");
+
+    emptyIter := 0;
+    for frame in empty
+    {
+        emptyIter = emptyIter + 1;
+    }
+    failures = failures + check(emptyIter == 0, "for-in over empty yields 0 frames");
 
     // Shallow capture (stays in inline array)
     shallow := middle_capture();
@@ -53,7 +71,30 @@ func Main() -> void
     failures = failures + check(shallow.get_frame_line(0) > 0, "frame 0 line > 0");
     failures = failures + check(shallow.get_frame_file(0) != "", "frame 0 file not empty");
     failures = failures + check(shallow.to_string() != "", "shallow.to_string() not empty");
-    println(shallow.to_string());
+
+    // get_frame()
+    first := shallow.get_frame(0);
+    failures = failures + check(first.name == "inner_capture", "get_frame(0).name");
+    failures = failures + check(first.line > 0, "get_frame(0).line > 0");
+    failures = failures + check(first.file != "", "get_frame(0).file != empty");
+    failures = failures + check(first.to_string() != "", "get_frame(0).to_string() != empty");
+
+    // for-in iteration over StackTrace (IEnumerable<StackFrame>)
+    seen := 0;
+    firstName := "";
+    for frame2 in shallow
+    {
+        if (seen == 0)
+        {
+            firstName = frame2.name;
+        }
+        seen = seen + 1;
+    }
+    failures = failures + check(seen == shallow.count, "for-in count matches shallow.count");
+    failures = failures + check(firstName == "inner_capture", "for-in frame 0 is inner_capture");
+
+    // Iteration via IEnumerable<StackFrame> interface
+    failures = failures + check(count_via_interface(shallow) == shallow.count, "interface dispatch count");
 
     // Deep capture (spills past inlineCapacity into overflow buffer, freed by drop)
     deep := deep_capture(24);
@@ -61,6 +102,40 @@ func Main() -> void
     failures = failures + check(deep.get_frame_name(0) == "deep_capture", "deep frame 0 is deep_capture");
     failures = failures + check(deep.get_frame_name(deep.count - 1) == "Main", "deep last frame is Main");
     failures = failures + check(deep.to_string() != "", "deep.to_string() not empty");
+    failures = failures + check(count_via_interface(deep) == deep.count, "deep interface iteration count");
+
+    // break inside for-in
+    stopped := 0;
+    for frame3 in deep
+    {
+        stopped = stopped + 1;
+        if (stopped == 5)
+        {
+            break;
+        }
+    }
+    failures = failures + check(stopped == 5, "break stops iteration at 5");
+
+    // Manual enumerator lifecycle
+    en := shallow.get_enumerator();
+    caughtBefore := false;
+    try
+    {
+        bad := en.current;
+    }
+    catch e0: InvalidOperationException
+    {
+        caughtBefore = true;
+    }
+    failures = failures + check(caughtBefore, "current before move_next throws InvalidOperationException");
+
+    manualCount := 0;
+    while (en.move_next())
+    {
+        f := en.current;
+        manualCount = manualCount + 1;
+    }
+    failures = failures + check(manualCount == shallow.count, "manual enumerator count");
 
     // Out-of-range checks
     caughtNeg := false;
@@ -77,7 +152,7 @@ func Main() -> void
     caughtPast := false;
     try
     {
-        shallow.get_frame_line(shallow.count);
+        shallow.get_frame(shallow.count);
     }
     catch e2: IndexOutOfRangeException
     {
