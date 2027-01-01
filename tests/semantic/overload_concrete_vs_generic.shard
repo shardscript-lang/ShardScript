@@ -1,0 +1,73 @@
+using stdio;
+
+struct PrintableBox : IPrintable
+{
+    public val: string;
+    public new(v: string) { this.val = v; }
+    public func to_string() -> string { return this.val; }
+}
+
+struct PlainBox
+{
+    public val: int;
+    public new(v: int) { this.val = v; }
+}
+
+struct SpecificBox : IPrintable
+{
+    public val: string;
+    public new(v: string) { this.val = v; }
+    public func to_string() -> string { return this.val; }
+}
+
+func pick(x: int) -> string { return "int"; }
+func pick(x: IPrintable) -> string { return "IPrintable"; }
+func pick<T>(x: T) -> string { return "generic"; }
+
+func pick_exact(x: SpecificBox) -> string { return "SpecificBox"; }
+func pick_exact(x: IPrintable) -> string { return "IPrintable"; }
+func pick_exact<T>(x: T) -> string { return "generic"; }
+
+func pick_pair(a: int, b: IPrintable) -> string { return "concrete_pair"; }
+func pick_pair<T, U>(a: T, b: U) -> string { return "generic_pair"; }
+
+func pick_partial<T>(a: int, b: T) -> string { return "partial"; }
+func pick_partial<T, U>(a: T, b: U) -> string { return "all_generic"; }
+
+func check(got: string, expected: string, label: string) -> int
+{
+    if (got != expected)
+    {
+        println("FAIL: " + label + " got=" + got + " expected=" + expected);
+        return 1;
+    }
+
+    return 0;
+}
+
+func Main() -> void
+{
+    failures := 0;
+
+    pb := new PrintableBox("hello");
+    plain := new PlainBox(7);
+    sb := new SpecificBox("spec");
+    iface: IPrintable = pb;
+
+    failures = failures + check(pick(42), "int", "int beats generic");
+    failures = failures + check(pick(pb), "IPrintable", "IPrintable beats generic for concrete implementor");
+    failures = failures + check(pick(iface), "IPrintable", "IPrintable beats generic for interface value");
+    failures = failures + check(pick(plain), "generic", "generic fallback for non-IPrintable");
+    failures = failures + check(pick_exact(sb), "SpecificBox", "exact concrete beats interface and generic");
+    failures = failures + check(pick_pair(1, pb), "concrete_pair", "concrete pair beats generic pair");
+    failures = failures + check(pick_partial(1, "hi"), "partial", "partial generic beats all-generic");
+
+    if (failures == 0)
+    {
+        println("PASS: overload_concrete_vs_generic");
+    }
+    else
+    {
+        println("FAILURES: " + failures.to_string());
+    }
+}

@@ -76,6 +76,30 @@ namespace
 		return false;
 	}
 
+	int count_substituted_parameters(const MethodSymbol* method)
+	{
+		if (method == nullptr)
+			return 0;
+
+		int count = 0;
+
+		for (ParameterSymbol* parameter : method->get_parameters())
+		{
+			if (parameter != nullptr && contains_type_parameter(parameter->get_type()))
+				++count;
+		}
+
+		return count;
+	}
+
+	bool is_better_match(int score, int substitutedCount, int bestScore, int bestSubstitutedCount)
+	{
+		if (substitutedCount != bestSubstitutedCount)
+			return substitutedCount < bestSubstitutedCount;
+
+		return score < bestScore;
+	}
+
 	// lower is better; negative means no conversion
 	int numeric_rank(const StructSymbol* type, const SymbolTable& table)
 	{
@@ -1094,6 +1118,7 @@ MethodSymbol* ExpressionBinder::resolve_method(const InvokationExpressionSyntax*
 	std::pmr::vector<StructSymbol*> bestTypeArgs;
 	bool bestExtension = false;
 	int bestScore = -1;
+	int bestSubstituted = 0;
 	bool ambiguous = false;
 
 	for (const candidate& item : candidates.get_vector())
@@ -1114,20 +1139,25 @@ MethodSymbol* ExpressionBinder::resolve_method(const InvokationExpressionSyntax*
 
 		gmt::inline_vector<StructSymbol*, 4> candidateTypeArgs;
 		int score = score_method_match(item.method, candidateArgs, within, candidateTypeArgs.get_vector(), explicitTypeArgs.get_vector());
+
 		if (score < 0)
 			continue;
 
-		if ((best == nullptr) || score < bestScore)
+		const int substituted = count_substituted_parameters(item.method);
+
+		if ((best == nullptr) || is_better_match(score, substituted, bestScore, bestSubstituted))
 		{
 			best = item.method;
 			bestScore = score;
+			bestSubstituted = substituted;
 			bestTypeArgs = std::move(candidateTypeArgs.get_vector());
 			bestExtension = item.as_extension;
 			ambiguous = false;
 		}
-
-		else if (score == bestScore)
+		else if (score == bestScore && substituted == bestSubstituted)
+		{
 			ambiguous = true;
+		}
 	}
 
 	if (best  == nullptr)
@@ -1588,6 +1618,7 @@ StructSymbol* ExpressionBinder::analyze_qualified_invokation_expression(const In
 	MethodSymbol* best = nullptr;
 	std::pmr::vector<StructSymbol*> bestTypeArgs;
 	int bestScore = -1;
+	int bestSubstituted = 0;
 
 	for (SyntaxSymbol* member : namespaceSymbol->members)
 	{
@@ -1603,13 +1634,17 @@ StructSymbol* ExpressionBinder::analyze_qualified_invokation_expression(const In
 
 		gmt::inline_vector<StructSymbol*, 4> candidateTypeArgs;
 		int score = score_method_match(method, argTypes.get_vector(), nullptr, candidateTypeArgs.get_vector(), explicitTypeArgs.get_vector());
+
 		if (score < 0)
 			continue;
 
-		if ((best == nullptr) || score < bestScore)
+		const int substituted = count_substituted_parameters(method);
+
+		if ((best == nullptr) || is_better_match(score, substituted, bestScore, bestSubstituted))
 		{
 			best = method;
 			bestScore = score;
+			bestSubstituted = substituted;
 			bestTypeArgs = std::move(candidateTypeArgs.get_vector());
 		}
 	}

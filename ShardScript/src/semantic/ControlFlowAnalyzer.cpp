@@ -1417,24 +1417,40 @@ void ControlFlowAnalyzer::visit_await_expression(const AwaitExpressionSyntax* no
 	if (m_currentMethod != nullptr && !(node->get_expression() == nullptr))
 	{
 		const ExpressionSyntax* awaited = node->get_expression();
+		bool unwrappedTry = false;
+
+		// Unwrap prefix 'try' so 'await try expr' and 'try await expr' record
+		// the exact same awaited call edge and effect summary.
+		while (awaited != nullptr && awaited->get_kind() == SyntaxKind::UnaryExpression)
+		{
+			const auto* unary = static_cast<const UnaryExpressionSyntax*>(awaited);
+
+			if (unary->get_operator_token().get_type() != TokenType::TryKeyword)
+				break;
+
+			unwrappedTry = true;
+			awaited = unary->get_operand();
+		}
 
 		// direct await of an async method call: record the await edge so the
 		// async callee's captured exceptions can propagate to this method
-		if (awaited->get_kind() == SyntaxKind::InvokationExpression)
+		if (awaited != nullptr && awaited->get_kind() == SyntaxKind::InvokationExpression)
 		{
 			const InvokationExpressionSyntax* invocation = static_cast<const InvokationExpressionSyntax*>(awaited);
 
 			MethodSymbol* callee = lookup_symbol<MethodSymbol>(invocation);
-			bool isTryWrapped = is_try_wrapped(invocation) || is_try_wrapped(node);
+			const bool isTryWrapped = unwrappedTry || is_try_wrapped(invocation) || is_try_wrapped(node);
 
-			bool isAsyncCallee = callee != nullptr && callee->get_is_async();
+			const bool isAsyncCallee = callee != nullptr && callee->get_is_async();
+
 			if (isAsyncCallee)
 				record_callee_effects(callee, invocation->get_identifier(), true, isTryWrapped);
 		}
 
 		// awaiting an unknown or non-async expression that could hold a faulted task
 		// is treated conservatively as a potential throw
-		StructSymbol* awaitedType = get_model().get_expression_type(awaited);
+		StructSymbol* awaitedType = awaited != nullptr ? get_model().get_expression_type(awaited) : nullptr;
+
 		if (awaitedType != nullptr && get_model().is_task_or_task_like(awaitedType))
 		{
 			if (awaited->get_kind() != SyntaxKind::InvokationExpression)

@@ -1,0 +1,82 @@
+using stdio;
+
+async func fail_async(msg: string) -> int
+{
+    throw new FormatException(msg);
+}
+
+async func ok_async(v: int) -> int
+{
+    return v * 2;
+}
+
+async func via_try_await(shouldFail: bool) -> int
+{
+    if (shouldFail)
+    {
+        return try await fail_async("try_await");
+    }
+
+    return try await ok_async(21);
+}
+
+async func via_await_try(shouldFail: bool) -> int
+{
+    if (shouldFail)
+    {
+        return await try fail_async("await_try");
+    }
+
+    return await try ok_async(21);
+}
+
+// Callers must BOTH see FormatException propagated from via_try_await / via_await_try!
+func check(cond: bool, label: string) -> int
+{
+    if (!cond)
+    {
+        println("FAIL: " + label);
+        return 1;
+    }
+
+    return 0;
+}
+
+func Main() -> void
+{
+    failures := 0;
+
+    failures = failures + check((try await via_try_await(false)) == 42, "try await ok");
+    failures = failures + check((await try via_await_try(false)) == 42, "await try ok");
+
+    caught1 := false;
+    try
+    {
+        await via_try_await(true);
+    }
+    catch err: FormatException
+    {
+        caught1 = err.message == "try_await";
+    }
+    failures = failures + check(caught1, "try await propagates FormatException");
+
+    caught2 := false;
+    try
+    {
+        await via_await_try(true);
+    }
+    catch err: FormatException
+    {
+        caught2 = err.message == "await_try";
+    }
+    failures = failures + check(caught2, "await try propagates FormatException");
+
+    if (failures == 0)
+    {
+        println("PASS: try_await_equivalence");
+    }
+    else
+    {
+        println("FAILURES: " + failures.to_string());
+    }
+}
