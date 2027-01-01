@@ -1,0 +1,96 @@
+using stdio;
+
+func check(cond: bool, msg: string) -> int
+{
+    if (!cond)
+    {
+        println("FAIL: " + msg);
+        return 1;
+    }
+
+    return 0;
+}
+
+func inner_capture() -> StackTrace
+{
+    return StackTrace.capture();
+}
+
+func middle_capture() -> StackTrace
+{
+    return inner_capture();
+}
+
+func deep_capture(depth: int) -> StackTrace
+{
+    if (depth <= 0)
+    {
+        return StackTrace.capture();
+    }
+
+    return deep_capture(depth - 1);
+}
+
+func Main() -> void
+{
+    failures := 0;
+
+    // Empty StackTrace
+    empty := new StackTrace();
+    failures = failures + check(empty.count == 0, "empty.count == 0");
+    failures = failures + check(empty.isEmpty, "empty.isEmpty");
+    failures = failures + check(empty.to_string() == "", "empty.to_string() == empty");
+    failures = failures + check(StackTrace.inlineCapacity == 16, "inlineCapacity == 16");
+
+    // Shallow capture (stays in inline array)
+    shallow := middle_capture();
+    failures = failures + check(!shallow.isEmpty, "shallow not empty");
+    failures = failures + check(shallow.count >= 3, "shallow has at least 3 frames");
+    failures = failures + check(shallow.count <= StackTrace.inlineCapacity, "shallow fits inline");
+    failures = failures + check(shallow.get_frame_name(0) == "inner_capture", "frame 0 is inner_capture");
+    failures = failures + check(shallow.get_frame_name(1) == "middle_capture", "frame 1 is middle_capture");
+    failures = failures + check(shallow.get_frame_name(2) == "Main", "frame 2 is Main");
+    failures = failures + check(shallow.get_frame_line(0) > 0, "frame 0 line > 0");
+    failures = failures + check(shallow.get_frame_file(0) != "", "frame 0 file not empty");
+    failures = failures + check(shallow.to_string() != "", "shallow.to_string() not empty");
+    println(shallow.to_string());
+
+    // Deep capture (spills past inlineCapacity into overflow buffer, freed by drop)
+    deep := deep_capture(24);
+    failures = failures + check(deep.count > StackTrace.inlineCapacity, "deep overflows inline buffer");
+    failures = failures + check(deep.get_frame_name(0) == "deep_capture", "deep frame 0 is deep_capture");
+    failures = failures + check(deep.get_frame_name(deep.count - 1) == "Main", "deep last frame is Main");
+    failures = failures + check(deep.to_string() != "", "deep.to_string() not empty");
+
+    // Out-of-range checks
+    caughtNeg := false;
+    try
+    {
+        shallow.get_frame_name(-1);
+    }
+    catch e: IndexOutOfRangeException
+    {
+        caughtNeg = true;
+    }
+    failures = failures + check(caughtNeg, "negative index throws IndexOutOfRangeException");
+
+    caughtPast := false;
+    try
+    {
+        shallow.get_frame_line(shallow.count);
+    }
+    catch e2: IndexOutOfRangeException
+    {
+        caughtPast = true;
+    }
+    failures = failures + check(caughtPast, "past-end index throws IndexOutOfRangeException");
+
+    if (failures == 0)
+    {
+        println("PASS: stack_trace_struct");
+    }
+    else
+    {
+        println("FAILURES: " + failures.to_string());
+    }
+}

@@ -50,6 +50,7 @@ SymbolTable::SymbolTable()
 	resolve_equality();
 	resolve_enumerables();
 	resolve_exceptions();
+	resolve_stack_trace();
 	resolve_version();
 	resolve_progress();
 	resolve_async_types();

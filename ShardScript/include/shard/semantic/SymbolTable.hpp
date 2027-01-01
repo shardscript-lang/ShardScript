@@ -83,6 +83,7 @@ namespace shard
 		void resolve_equality();
 		void resolve_enumerables();
 		void resolve_exceptions();
+		void resolve_stack_trace();
 		void resolve_version();
 		void resolve_progress();
 		void resolve_async_types();

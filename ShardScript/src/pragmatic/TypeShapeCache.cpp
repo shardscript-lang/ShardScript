@@ -3,6 +3,7 @@
 #include <shard/parsing/SyntaxKind.hpp>
 
 #include <shard/semantic/SemanticModel.hpp>
+#include <shard/semantic/StandardTypes.hpp>
 #include <shard/semantic/SymbolTable.hpp>
 #include <shard/semantic/symbols/ArrayTypeSymbol.hpp>
 #include <shard/semantic/symbols/FieldSymbol.hpp>
@@ -24,6 +25,11 @@
 #include <string>
 
 using namespace shard;
+
+namespace shard
+{
+	std::size_t get_stack_trace_storage_size();
+}
 
 namespace
 {
@@ -318,7 +324,8 @@ void TypeShapeCache::build(TypeShape* shape, SemanticModel& model)
 
 	// an FFI struct publishes a packed C layout: its fields sit inline and the
 	// collector must leave the payload alone
-	const bool nativeLayout = is_native_layout(baseType);
+	const bool isStackTrace = baseType == table.get_standard_type(StandardTypes::StackTrace);
+	const bool nativeLayout = is_native_layout(baseType) || isStackTrace;
 	if (nativeLayout)
 		flags = flags | TypeShape::ShapeFlag::NativeLayout;
 
@@ -432,7 +439,9 @@ void TypeShapeCache::build(TypeShape* shape, SemanticModel& model)
 
 	if (nativeLayout)
 	{
-		const std::uint32_t declared = get_declared_native_bytes(fieldOwner);
+		const std::uint32_t declared = isStackTrace
+			? static_cast<std::uint32_t>(get_stack_trace_storage_size())
+			: get_declared_native_bytes(fieldOwner);
 		shape->m_size = declared > 0 ? declared : static_cast<std::uint32_t>(offset);
 	}
 	else if (offset == 0)
@@ -448,7 +457,7 @@ void TypeShapeCache::build(TypeShape* shape, SemanticModel& model)
 
 	// a fieldless struct occupies one byte by convention: an empty payload has no
 	// address to hand out, and in-place frame storage is gated on size > 0
-	if (offset == 0 && fieldOwner->get_kind() == SyntaxKind::StructDeclaration)
+	if (offset == 0 && !nativeLayout && fieldOwner->get_kind() == SyntaxKind::StructDeclaration)
 	{
 		const bool builtinStorage = model.is_primitive_type(baseType)
 			|| baseType == table.get_void_primitive()

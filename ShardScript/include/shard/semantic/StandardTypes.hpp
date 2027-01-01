@@ -141,6 +141,8 @@ namespace shard
 		Progress_T,
 		ProgressT_HandlerField,
 
+		StackTrace,
+
 		Count
 	};
 }

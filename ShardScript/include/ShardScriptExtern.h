@@ -383,7 +383,8 @@ extern "C"
 		shard_StandardTypes_Progress_ValueField = 108,
 		shard_StandardTypes_Progress_T = 109,
 		shard_StandardTypes_ProgressT_HandlerField = 110,
-		shard_StandardTypes_Count = 111
+		shard_StandardTypes_StackTrace = 111,
+		shard_StandardTypes_Count = 112
 	} shard_StandardTypes_t;
 
 	typedef enum shard_EscapeContract
