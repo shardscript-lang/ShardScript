@@ -95,6 +95,7 @@ namespace shard
 
 		gmt::unordered_map<MethodSymbol*, gmt::vector<CallEdge>> m_callGraph;
 		gmt::unordered_set<const ExpressionSyntax*> m_tryWrappedExpressions;
+		std::int32_t m_tryExpressionDepth = 0;
 
 		void enter_member_body(MethodSymbol* method);
 		void leave_member_body(MethodSymbol* method);

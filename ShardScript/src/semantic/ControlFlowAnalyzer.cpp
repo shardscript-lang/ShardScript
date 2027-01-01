@@ -175,6 +175,9 @@ void ControlFlowAnalyzer::visit_accessor_declaration(const AccessorDeclarationSy
 	if (body == nullptr)
 		return;
 
+	const std::int32_t savedTryDepth = m_tryExpressionDepth;
+	m_tryExpressionDepth = 0;
+
 	enter_member_body(symbol);
 	push_scope(symbol);
 	declare_parameters(symbol);
@@ -183,6 +186,8 @@ void ControlFlowAnalyzer::visit_accessor_declaration(const AccessorDeclarationSy
 
 	pop_scope();
 	leave_member_body(symbol);
+
+	m_tryExpressionDepth = savedTryDepth;
 }
 
 void ControlFlowAnalyzer::visit_lambda_expression(const LambdaExpressionSyntax* node)
@@ -202,6 +207,9 @@ void ControlFlowAnalyzer::visit_lambda_expression(const LambdaExpressionSyntax* 
 	if (body == nullptr)
 		return;
 
+	const std::int32_t savedTryDepth = m_tryExpressionDepth;
+	m_tryExpressionDepth = 0;
+
 	enter_member_body(symbol);
 	push_scope(symbol);
 	declare_parameters(symbol);
@@ -210,6 +218,8 @@ void ControlFlowAnalyzer::visit_lambda_expression(const LambdaExpressionSyntax* 
 
 	pop_scope();
 	leave_member_body(symbol);
+
+	m_tryExpressionDepth = savedTryDepth;
 }
 
 void ControlFlowAnalyzer::declare_parameters(MethodSymbol* method)
@@ -1073,6 +1083,9 @@ void ControlFlowAnalyzer::record_callee_effects(MethodSymbol* callee, const Synt
 
 bool ControlFlowAnalyzer::is_try_wrapped(const ExpressionSyntax* expression) const
 {
+	if (m_tryExpressionDepth > 0)
+		return true;
+
 	return m_tryWrappedExpressions.find(expression) != m_tryWrappedExpressions.end();
 }
 
@@ -1295,22 +1308,33 @@ void ControlFlowAnalyzer::visit_unary_expression(const UnaryExpressionSyntax* no
 	if (node == nullptr)
 		return;
 
-	// 'try <invokation>' explicitly allows the callee's exceptions to unwind
-	// further; mark the operand so the invokation visit can recognize it
-	if (node->get_operator_token().get_type() == TokenType::TryKeyword && !(node->get_operand() == nullptr))
+	// 'try <expr>' explicitly allows exceptions from the operand expression
+	// (including constructors, fluent chains, and nested calls) to unwind
+	// further without leaking into lambda bodies.
+	const bool isTryExpr = node->get_operator_token().get_type() == TokenType::TryKeyword && node->get_operand() != nullptr;
+
+	if (isTryExpr)
 		m_tryWrappedExpressions.insert(node->get_operand());
 
 	bool isIncrement = is_increment_decrement_operator(node->get_operator_token().get_type());
+
 	if (m_currentMethod != nullptr && isIncrement && !(node->get_operand() == nullptr))
 	{
 		const ExpressionSyntax* operand = node->get_operand();
+
 		if (operand->get_kind() == SyntaxKind::MemberAccessExpression || operand->get_kind() == SyntaxKind::IdentifierNameType)
 			record_field_or_property_write(operand);
 		else if (operand->get_kind() == SyntaxKind::IndexatorExpression)
 			record_indexator_write(static_cast<const IndexatorExpressionSyntax*>(operand));
 	}
 
+	if (isTryExpr)
+		++m_tryExpressionDepth;
+
 	SyntaxVisitor::visit_unary_expression(node);
+
+	if (isTryExpr)
+		--m_tryExpressionDepth;
 }
 
 void ControlFlowAnalyzer::visit_invokation_expression(const InvokationExpressionSyntax* node)
@@ -1379,7 +1403,7 @@ void ControlFlowAnalyzer::visit_object_creation_expression(const ObjectExpressio
 			ctor = static_cast<ConstructorSymbol*>(bound);
 
 		if (ctor != nullptr)
-			record_callee_effects(ctor, node->get_new_token());
+			record_callee_effects(ctor, node->get_new_token(), false, is_try_wrapped(node));
 	}
 
 	SyntaxVisitor::visit_object_creation_expression(node);

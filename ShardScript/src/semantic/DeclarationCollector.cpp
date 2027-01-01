@@ -1068,15 +1068,18 @@ void DeclarationCollector::visit_try_statement(const TryStatementSyntax* node)
 			continue;
 		}
 
+		// Scope the catch variable to the catch clause itself so sibling catch
+		// clauses in the same function may reuse the same identifier.
 		VariableSymbol* symbol = lookup_symbol<VariableSymbol>(clause);
+
 		if (symbol == nullptr)
 		{
 			symbol = m_factory.create_variable(clause->get_identifier().get_lexeme(), get_owner_symbol());
-			declare(symbol);
 			get_symbol_table().bind_symbol<VariableSymbol>(clause, symbol);
 		}
 
 		push_scope(symbol);
+		declare(symbol);
 
 		if (!(clause->get_body() == nullptr))
 			clause->get_body()->accept(*this);

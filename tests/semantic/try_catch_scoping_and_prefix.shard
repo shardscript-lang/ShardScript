@@ -1,0 +1,112 @@
+using stdio;
+
+struct Risky
+{
+    public value: string;
+
+    public new(v: string)
+    {
+        if (v == "")
+        {
+            throw new FormatException("empty");
+        }
+
+        this.value = v;
+    }
+
+    public func append(part: string) -> Risky
+    {
+        if (part == "!")
+        {
+            throw new InvalidOperationException("bad part");
+        }
+
+        this.value = this.value + part;
+        return this;
+    }
+}
+
+func make_risky(v: string) -> Risky
+{
+    return try new Risky(v);
+}
+
+func chain_risky(a: string, b: string) -> string
+{
+    r := try new Risky("ok");
+    return (try r.append(a).append(b)).value;
+}
+
+func Main() -> void
+{
+    failures := 0;
+
+    // 1. Prefix try on constructor
+    try
+    {
+        ok := make_risky("hi");
+        if (ok.value != "hi")
+        {
+            failures = failures + 1;
+        }
+        make_risky("");
+        failures = failures + 1;
+    }
+    catch err: FormatException
+    {
+        if (err.message != "empty")
+        {
+            failures = failures + 1;
+        }
+    }
+
+    // 2. Prefix try on fluent chain (same 'err' name reused in sibling catch!)
+    try
+    {
+        s := chain_risky("_a", "_b");
+        if (s != "ok_a_b")
+        {
+            failures = failures + 1;
+        }
+        chain_risky("!", "_b");
+        failures = failures + 1;
+    }
+    catch err: InvalidOperationException
+    {
+        if (err.message != "bad part")
+        {
+            failures = failures + 1;
+        }
+    }
+    catch err: FormatException
+    {
+        failures = failures + 1;
+    }
+
+    // 3. Another sibling catch reusing 'err' in the same function
+    try
+    {
+        chain_risky("_x", "!");
+        failures = failures + 1;
+    }
+    catch err: InvalidOperationException
+    {
+        if (err.message != "bad part")
+        {
+            failures = failures + 1;
+        }
+    }
+    catch err: FormatException
+    {
+        failures = failures + 1;
+    }
+
+    if (failures == 0)
+    {
+        println("PASS: try_catch_scoping_and_prefix");
+    }
+    else
+    {
+        println("FAILURES: " + failures.to_string());
+    }
+}

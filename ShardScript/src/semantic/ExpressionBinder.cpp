@@ -1291,10 +1291,11 @@ void ExpressionBinder::visit_catch_clause(const CatchClauseSyntax* node)
 		return;
 
 	VariableSymbol* variable = lookup_symbol<VariableSymbol>(node);
+
 	if (variable != nullptr)
 	{
-		get_current_scope()->declare_symbol(variable);
 		push_scope(variable);
+		get_current_scope()->declare_symbol(variable);
 	}
 
 	if (!(node->get_body() == nullptr))
