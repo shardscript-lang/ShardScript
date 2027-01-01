@@ -3,6 +3,7 @@
 #include "CompletionEngine.hpp"
 #include "InputCompleteness.hpp"
 
+#include "../StandardLibrary.hpp"
 #include "../utilities/console.hpp"
 
 #include <exception>
@@ -411,7 +412,7 @@ void InteractiveConsole::run_line(const gmt::wstring& line, gmt::wstring& fullIn
 	print_result(result);
 
 	if (m_runtimer->get_has_unhandled_exception())
-		std::wcerr << L"### Unhandled exception: " << m_runtimer->get_unhandled_message() << std::endl;
+		write_exception_pretty(std::wcerr, *m_runtimer, m_runtimer->get_unhandled_exception(), true);
 }
 
 void InteractiveConsole::Run(ApplicationDomain& domain)

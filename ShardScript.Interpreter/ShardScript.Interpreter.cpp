@@ -242,7 +242,7 @@ namespace
 
 		if (machine.get_has_unhandled_exception())
 		{
-			std::cerr << "Unhandled exception: " << gmt::wide_to_utf8(machine.get_unhandled_message()) << std::endl;
+			write_exception_pretty(std::wcerr, machine, machine.get_unhandled_exception(), true);
 			return 1;
 		}
 
